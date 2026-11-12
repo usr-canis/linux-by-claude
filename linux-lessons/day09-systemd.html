@@ -1,0 +1,941 @@
+<title>Linux Day 9: systemd</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 9 of 30</div>
+  <h1>systemd: the manager behind everything</h1>
+  <p class="lede">Yesterday ended with the kernel starting systemd as PID 1. From that moment on, almost everything that runs on your machine without you typing it (your network, your login screen, your SSH server, the job that rotates logs at midnight) is started, watched, restarted, logged and stopped by systemd. Today you'll learn how it thinks: in <em>units</em>, connected by <em>dependencies</em> and <em>ordering</em>, grouped into <em>targets</em>, logged into the <em>journal</em> and triggered by <em>timers</em>. Then you'll write your own services and timers and break them on purpose.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (processes), Day 5 (signals), Day 8 (boot, targets)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#what">What systemd actually is</a></li>
+      <li><a href="#units">Units: one model for everything</a></li>
+      <li><a href="#where">Where unit files live, and who wins</a></li>
+      <li><a href="#anatomy">Anatomy of a service</a></li>
+      <li><a href="#deps">Dependencies vs ordering</a></li>
+      <li><a href="#enable">start vs enable, and targets</a></li>
+      <li><a href="#journal">The journal</a></li>
+      <li><a href="#timers">Timers: cron, rebuilt</a></li>
+      <li><a href="#lifecycle">Stopping, killing and restarting</a></li>
+      <li><a href="#user">User services</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="what">1. What systemd actually is</h2>
+  <p>"systemd" is two things at once. Narrowly, it's the program running as PID 1: the <strong>service manager</strong>. Broadly, it's a project that ships that manager plus a family of helper daemons and tools: <code>journald</code> (logs), <code>logind</code> (user sessions, seats, power keys), <code>udevd</code> (device events, Day 18), and optionally <code>resolved</code>, <code>networkd</code> and <code>timesyncd</code>. Your distro chooses which of the optional ones to use; Ubuntu uses resolved, many desktops use NetworkManager instead of networkd.</p>
+  <p>The manager's job fits in one sentence: <strong>read a set of unit files, turn them into a dependency graph, and run "jobs" (start, stop, restart) over that graph, tracking every process it starts in its own cgroup.</strong> You talk to it with <code>systemctl</code>, which sends requests over D-Bus. You never edit its state directly.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Unit files from /usr/lib/systemd/system, /etc/systemd/system and /run/systemd/system are loaded by systemd running as PID 1, which builds a dependency graph and runs jobs. It produces running services in their own cgroups, mounted filesystems, listening sockets and armed timers. Below, the tools systemctl and journalctl talk to it and to journald; companion daemons journald, logind and udevd run alongside.">
+        <defs>
+          <marker id="s1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="s1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="95" y="24" text-anchor="middle" class="th">Unit files</text>
+        <rect x="10" y="36" width="170" height="36" rx="5" class="box"/><text x="95" y="59" text-anchor="middle" class="ts">/etc/systemd/system</text>
+        <rect x="10" y="80" width="170" height="36" rx="5" class="box"/><text x="95" y="103" text-anchor="middle" class="ts">/run/systemd/system</text>
+        <rect x="10" y="124" width="170" height="36" rx="5" class="box"/><text x="95" y="147" text-anchor="middle" class="ts">/usr/lib/systemd/system</text>
+        <line x1="184" y1="98" x2="262" y2="98" class="ln" marker-end="url(#s1a)"/>
+        <rect x="266" y="36" width="220" height="124" rx="8" class="box-a"/>
+        <text x="376" y="66" text-anchor="middle" class="th">systemd (PID 1)</text>
+        <text x="376" y="92" text-anchor="middle" class="ts">load units</text>
+        <text x="376" y="112" text-anchor="middle" class="ts">build dependency graph</text>
+        <text x="376" y="132" text-anchor="middle" class="ts">run jobs · track cgroups</text>
+        <line x1="490" y1="98" x2="568" y2="98" class="la" marker-end="url(#s1b)"/>
+        <text x="660" y="24" text-anchor="middle" class="th">What it manages</text>
+        <rect x="572" y="36" width="178" height="26" rx="5" class="box-w"/><text x="661" y="54" text-anchor="middle" class="ts">services (processes)</text>
+        <rect x="572" y="68" width="178" height="26" rx="5" class="box-w"/><text x="661" y="86" text-anchor="middle" class="ts">mounts &amp; swap</text>
+        <rect x="572" y="100" width="178" height="26" rx="5" class="box-w"/><text x="661" y="118" text-anchor="middle" class="ts">sockets &amp; paths</text>
+        <rect x="572" y="132" width="178" height="26" rx="5" class="box-w"/><text x="661" y="150" text-anchor="middle" class="ts">timers · targets · slices</text>
+        <rect x="266" y="220" width="104" height="36" rx="5" class="box"/><text x="318" y="243" text-anchor="middle" class="ts">systemctl</text>
+        <rect x="382" y="220" width="104" height="36" rx="5" class="box"/><text x="434" y="243" text-anchor="middle" class="ts">journalctl</text>
+        <line x1="318" y1="216" x2="318" y2="164" class="ln" marker-end="url(#s1a)"/>
+        <text x="300" y="196" text-anchor="end" class="ts">D-Bus</text>
+        <rect x="572" y="200" width="178" height="80" rx="6" class="box"/>
+        <text x="661" y="222" text-anchor="middle" class="th">Companions</text>
+        <text x="661" y="244" text-anchor="middle" class="ts">journald · logind · udevd</text>
+        <text x="661" y="264" text-anchor="middle" class="ts">(resolved, networkd…)</text>
+        <line x1="490" y1="238" x2="568" y2="238" class="ln dash" marker-end="url(#s1a)"/>
+        <text x="529" y="230" text-anchor="middle" class="ts">reads</text>
+      </svg>
+    </div>
+    <figcaption>systemd reads declarative files, not shell scripts. Everything it starts ends up tracked in a cgroup, so it always knows exactly which processes belong to which service.</figcaption>
+  </figure>
+
+  <p>Why replace the old SysV init scripts? Three reasons you'll feel in practice. <strong>Parallelism:</strong> init scripts ran one after another; systemd starts everything whose dependencies are satisfied at once. <strong>Supervision:</strong> an init script started a daemon and forgot it; systemd knows the main PID, notices when it dies, and can restart it. <strong>Tracking:</strong> a daemon that double-forks can't escape its cgroup, so <code>systemctl stop</code> really stops all of it.</p>
+
+  <h2 id="units">2. Units: one model for everything</h2>
+  <p>A <strong>unit</strong> is anything systemd manages. The suffix of the name tells you its type, and every type shares the same machinery: states, dependencies, ordering, logs.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Type</th><th>Represents</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><code>.service</code></td><td>A process (or processes) to run and supervise</td><td><code>ssh.service</code>, <code>cron.service</code></td></tr>
+      <tr><td><code>.socket</code></td><td>A listening socket; starts a service on first connection</td><td><code>ssh.socket</code>, <code>systemd-journald.socket</code></td></tr>
+      <tr><td><code>.target</code></td><td>A named group / sync point; does nothing itself</td><td><code>multi-user.target</code>, <code>network-online.target</code></td></tr>
+      <tr><td><code>.timer</code></td><td>A schedule that activates another unit</td><td><code>logrotate.timer</code>, <code>fstrim.timer</code></td></tr>
+      <tr><td><code>.mount</code> / <code>.automount</code></td><td>A mounted filesystem (often generated from fstab)</td><td><code>boot-efi.mount</code>, <code>-.mount</code> (root)</td></tr>
+      <tr><td><code>.path</code></td><td>Watch a file or directory; activate a unit when it changes</td><td><code>cups.path</code></td></tr>
+      <tr><td><code>.device</code></td><td>A kernel device that udev tagged for systemd</td><td><code>dev-nvme0n1.device</code></td></tr>
+      <tr><td><code>.swap</code></td><td>A swap device or file</td><td><code>swap.img.swap</code></td></tr>
+      <tr><td><code>.slice</code> / <code>.scope</code></td><td>cgroup nodes for resource control (Day 21)</td><td><code>user.slice</code>, <code>session-2.scope</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Every loaded unit has three state columns you'll see in <code>systemctl list-units</code>:</p>
+  <ul>
+    <li><strong>LOAD</strong>: did the file parse? <code>loaded</code>, <code>not-found</code>, <code>masked</code>, <code>bad-setting</code>, <code>error</code>.</li>
+    <li><strong>ACTIVE</strong>: the high-level state: <code>active</code>, <code>inactive</code>, <code>activating</code>, <code>deactivating</code>, <code>failed</code>.</li>
+    <li><strong>SUB</strong>: the type-specific detail: <code>running</code>, <code>exited</code>, <code>dead</code>, <code>listening</code>, <code>mounted</code>, <code>waiting</code>…</li>
+  </ul>
+  <p>Names are paths too: <code>boot-efi.mount</code> is the mount at <code>/boot/efi</code> (slashes become dashes), and <code>-.mount</code> is <code>/</code>. <code>systemd-escape --path /boot/efi</code> does the conversion for you.</p>
+
+  <h2 id="where">3. Where unit files live, and who wins</h2>
+  <p>The same unit name can exist in several directories. systemd searches them in priority order and the first match wins:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Three stacked layers. Top, highest priority: /etc/systemd/system, the administrator's files. Middle: /run/systemd/system, runtime and generated files, lost at reboot. Bottom, lowest: /usr/lib/systemd/system, the package vendor's files. On the right, drop-in files from name.service.d/*.conf in any of these layers are merged on top of whichever main file won, producing the effective unit shown by systemctl cat.">
+        <defs>
+          <marker id="s2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="20" width="330" height="56" rx="6" class="box-a"/><text x="24" y="44" class="th">/etc/systemd/system</text><text x="24" y="64" class="ts">you, the admin · highest priority</text>
+        <rect x="10" y="88" width="330" height="56" rx="6" class="box"/><text x="24" y="112" class="th">/run/systemd/system</text><text x="24" y="132" class="ts">runtime + generators · gone at reboot</text>
+        <rect x="10" y="156" width="330" height="56" rx="6" class="box"/><text x="24" y="180" class="th">/usr/lib/systemd/system</text><text x="24" y="200" class="ts">package vendor · lowest · don't edit</text>
+        <text x="360" y="120" class="ts">first full file</text><text x="360" y="136" class="ts">found wins</text>
+        <line x1="350" y1="146" x2="460" y2="146" class="la" marker-end="url(#s2a)"/>
+        <rect x="470" y="20" width="280" height="76" rx="6" class="box-w"/><text x="484" y="44" class="th">Drop-ins</text><text x="484" y="64" class="ts">foo.service.d/*.conf (any layer)</text><text x="484" y="82" class="ts">merged on top, in name order</text>
+        <line x1="610" y1="100" x2="610" y2="128" class="la" marker-end="url(#s2a)"/>
+        <rect x="470" y="132" width="280" height="80" rx="6" class="box-a"/><text x="610" y="164" text-anchor="middle" class="th">Effective unit</text><text x="610" y="188" text-anchor="middle" class="ts">what systemctl cat shows</text>
+      </svg>
+    </div>
+    <figcaption>Debian and Ubuntu historically used <code>/lib/systemd/system</code>; on modern "merged /usr" systems <code>/lib</code> is a symlink to <code>/usr/lib</code>, so they're the same place. A few more directories exist (<code>/usr/local/lib/systemd/system</code>, generator outputs), but these three are the ones you'll touch.</figcaption>
+  </figure>
+  <p>The rule of thumb: <strong>never edit files under <code>/usr/lib</code></strong>. A package upgrade will overwrite them. Instead, either drop in an override or copy the whole file to <code>/etc</code>:</p>
+<pre><span class="p">$ </span>sudo systemctl edit cron.service          <span class="c"># creates /etc/systemd/system/cron.service.d/override.conf</span>
+<span class="p">$ </span>sudo systemctl edit --full cron.service   <span class="c"># copies the whole file to /etc/systemd/system/</span>
+<span class="p">$ </span>systemctl cat cron.service                <span class="c"># shows the main file + every drop-in, with paths</span>
+<span class="p">$ </span>systemd-delta                             <span class="c"># lists everything overridden or extended on this system</span></pre>
+  <p>A drop-in only needs the lines you want to change, under the right section header. One trap: settings that can appear multiple times (like <code>ExecStart=</code>) <em>accumulate</em>. To replace one, clear it first with an empty assignment:</p>
+<pre>[Service]
+ExecStart=
+ExecStart=/usr/sbin/cron -f -L 15</pre>
+  <p>If you edit files by hand instead of with <code>systemctl edit</code>, run <code>sudo systemctl daemon-reload</code> afterwards. systemd caches parsed units, and <code>systemctl status</code> will warn you "unit file changed on disk" until you reload.</p>
+
+  <h2 id="anatomy">4. Anatomy of a service</h2>
+  <p>Unit files are INI-style: <code>[Section]</code> headers, <code>Key=Value</code> lines, <code>#</code> comments. Here's a realistic service for a small web app, annotated:</p>
+<pre>[Unit]
+Description=Inventory web app            <span class="c"># shown in status and logs</span>
+Documentation=https://example.internal/inventory
+Wants=network-online.target              <span class="c"># pull this target in...</span>
+After=network-online.target postgresql.service   <span class="c"># ...and start after it (and the DB)</span>
+
+[Service]
+Type=notify                              <span class="c"># app tells systemd "I'm ready" (see below)</span>
+User=inventory                           <span class="c"># drop root before exec</span>
+WorkingDirectory=/srv/inventory
+Environment=PORT=8080
+EnvironmentFile=-/etc/default/inventory  <span class="c"># "-" = OK if the file is missing</span>
+ExecStart=/srv/inventory/bin/server --port ${PORT}
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target               <span class="c"># used only by "enable"</span></pre>
+  <p>The three sections have three different audiences. <code>[Unit]</code> is generic (any unit type has it): description and relationships. <code>[Service]</code> is type-specific: how to run the thing. <code>[Install]</code> is read only by <code>systemctl enable</code>/<code>disable</code>, never at runtime; section 6 explains why that matters.</p>
+
+  <h3>Type=: when is a service "started"?</h3>
+  <p>This is the single most misunderstood setting. It doesn't change how the process runs; it changes <em>when systemd considers the start job finished</em>, which is when units ordered <code>After=</code> it are allowed to begin.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Type</th><th>"Started" when…</th><th>Use for</th></tr></thead>
+    <tbody>
+      <tr><td><code>simple</code> (default)</td><td>right after <code>fork()</code>, before the program even executes</td><td>quick and dirty; avoid if others depend on you</td></tr>
+      <tr><td><code>exec</code></td><td>after <code>execve()</code> succeeded (a missing binary fails the start)</td><td>most long-running programs that don't signal readiness</td></tr>
+      <tr><td><code>notify</code></td><td>the program sends <code>READY=1</code> via <code>sd_notify()</code></td><td>daemons that support it (many modern ones do)</td></tr>
+      <tr><td><code>forking</code></td><td>the launched process exits after forking a daemon child</td><td>legacy daemons; usually with <code>PIDFile=</code></td></tr>
+      <tr><td><code>oneshot</code></td><td>the process has <em>exited</em> successfully</td><td>setup scripts, jobs run by timers</td></tr>
+    </tbody>
+  </table></div>
+  <p>A <code>oneshot</code> unit is normally <code>inactive (dead)</code> again after it finishes. Add <code>RemainAfterExit=yes</code> and it stays <code>active (exited)</code>, which is how "the firewall rules are loaded" can be a state other units depend on.</p>
+
+  <h3>Specifiers and escaping</h3>
+  <p>Inside unit files, <code>%</code> introduces a <strong>specifier</strong>: <code>%n</code> is the unit name, <code>%h</code> the user's home, <code>%i</code> a template instance, <code>%T</code> the temp directory. And <code>$NAME</code> or <code>${NAME}</code> expands an environment variable. So if you want a literal <code>%</code> or <code>$</code> (say, for <code>date +%T</code> in a shell one-liner), you must double it: <code>%%</code> and <code>$$</code>. Forgetting this produces bugs that look like magic; you'll meet one in the lab.</p>
+  <p>Also note: <code>ExecStart=</code> is <strong>not a shell</strong>. Pipes, <code>&amp;&amp;</code>, redirections and globs don't work unless you explicitly run <code>/bin/sh -c '…'</code>. Anything more than a one-liner belongs in a script that ExecStart calls.</p>
+
+  <h2 id="deps">5. Dependencies vs ordering</h2>
+  <p>Here's the idea that separates people who use systemd from people who understand it. systemd has <strong>two independent kinds of relationships</strong>:</p>
+  <ul>
+    <li><strong>Requirement</strong> (<code>Wants=</code>, <code>Requires=</code>…) answers: <em>if I start, what else must be started too?</em></li>
+    <li><strong>Ordering</strong> (<code>After=</code>, <code>Before=</code>) answers: <em>if both are starting, which goes first?</em></li>
+  </ul>
+  <p>They don't imply each other. <code>Requires=db.service</code> alone starts the database <em>at the same time</em> as your app. <code>After=db.service</code> alone does nothing unless something else starts the database. You almost always want both.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="Three timelines. Row 1, app has Wants=db only: db and app bars start at the same moment and overlap. Row 2, app has Wants=db plus After=db: the app bar starts only when the db bar has finished starting. Row 3, app has Requires=db plus After=db and db fails: the db bar ends in failure and the app is never started, shown as a dashed empty bar.">
+        <defs>
+          <marker id="s3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <line x1="210" y1="270" x2="740" y2="270" class="ln" marker-end="url(#s3a)"/><text x="740" y="286" text-anchor="end" class="ts">time →</text>
+        <text x="10" y="40" class="th">Wants=db</text><text x="10" y="58" class="ts">(no ordering)</text>
+        <rect x="220" y="24" width="220" height="20" rx="4" class="box-w"/><text x="230" y="39" class="ts">db starting</text>
+        <rect x="220" y="50" width="160" height="20" rx="4" class="box-a"/><text x="230" y="65" class="ts">app starting</text>
+        <text x="460" y="62" class="ts">app may connect before db is up ✗</text>
+        <text x="10" y="120" class="th">Wants=db</text><text x="10" y="138" class="ts">+ After=db</text>
+        <rect x="220" y="104" width="220" height="20" rx="4" class="box-w"/><text x="230" y="119" class="ts">db starting</text>
+        <rect x="440" y="130" width="160" height="20" rx="4" class="box-a"/><text x="450" y="145" class="ts">app starting</text>
+        <line x1="440" y1="98" x2="440" y2="156" class="ln dash"/>
+        <text x="610" y="145" class="ts">waits ✓</text>
+        <text x="10" y="200" class="th">Requires=db</text><text x="10" y="218" class="ts">+ After=db, db fails</text>
+        <rect x="220" y="184" width="220" height="20" rx="4" class="box-w"/><text x="230" y="199" class="ts">db starting… failed</text>
+        <rect x="440" y="210" width="160" height="20" rx="4" class="box dash"/><text x="450" y="225" class="ts">app not started</text>
+        <text x="610" y="225" class="ts">dependency failed</text>
+      </svg>
+    </div>
+    <figcaption>Requirement decides <em>whether</em>; ordering decides <em>when</em>. Only with ordering can a requirement's failure stop you from starting: <code>Requires=</code> without <code>After=</code> means you're already running by the time the dependency fails.</figcaption>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead><tr><th>Directive</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>Wants=</code></td><td>Start these too. If they fail, carry on. The recommended default.</td></tr>
+      <tr><td><code>Requires=</code></td><td>Start these too. If one fails to start (and you're ordered <code>After=</code> it), don't start. If it's stopped later, stop too.</td></tr>
+      <tr><td><code>Requisite=</code></td><td>Must <em>already</em> be active; don't start it, just fail.</td></tr>
+      <tr><td><code>BindsTo=</code></td><td>Like Requires, but also stop when it goes inactive for any reason (a device unplugged, say).</td></tr>
+      <tr><td><code>PartOf=</code></td><td>One-way: when it is stopped or restarted, do the same to me.</td></tr>
+      <tr><td><code>Conflicts=</code></td><td>Starting me stops it, and vice versa.</td></tr>
+      <tr><td><code>After=</code> / <code>Before=</code></td><td>Ordering only. On shutdown the order is reversed automatically.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Each has a reverse form that lives in the <em>other</em> unit's world: <code>WantedBy=</code> and <code>RequiredBy=</code> (in <code>[Install]</code>), or a <code>foo.target.wants/</code> directory full of symlinks. And systemd adds many dependencies <em>implicitly</em>: every service gets <code>Requires=</code> and <code>After=</code> on <code>sysinit.target</code> and <code>After=basic.target</code> unless it sets <code>DefaultDependencies=no</code> (which early-boot units do). <code>systemctl list-dependencies foo</code> shows the full tree, implicit ones included.</p>
+  <div class="note">
+    <p><span class="tag">The network-online trap</span> <code>After=network.target</code> only means "the network <em>management</em> stack has been started", not "we have an IP address". If your service must reach the network at start, use <code>Wants=network-online.target</code> plus <code>After=network-online.target</code>. Better still, make the program retry, because networks come and go after boot too.</p>
+  </div>
+
+  <h2 id="enable">6. start vs enable, and targets</h2>
+  <p>Two verbs, two completely different actions:</p>
+  <ul>
+    <li><code>systemctl start foo</code>: run it <strong>now</strong>. Doesn't survive a reboot.</li>
+    <li><code>systemctl enable foo</code>: hook it into boot <strong>later</strong>, by reading <code>[Install]</code> and creating symlinks. Doesn't start anything now.</li>
+  </ul>
+  <p><code>enable --now</code> does both; <code>disable --now</code> undoes both. Here's what <code>enable</code> physically does:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 220" role="img" aria-label="Left: foo.service with an Install section saying WantedBy=multi-user.target. An arrow labelled systemctl enable points to the middle: a symlink created at /etc/systemd/system/multi-user.target.wants/foo.service pointing back to the unit file. Right: at boot, multi-user.target is being started and pulls in everything in its .wants directory, including foo.service.">
+        <defs>
+          <marker id="s4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+          <marker id="s4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="40" width="200" height="110" rx="6" class="box"/>
+        <text x="24" y="66" class="th">foo.service</text>
+        <text x="24" y="92" class="ts">[Install]</text>
+        <text x="24" y="112" class="ts">WantedBy=</text>
+        <text x="24" y="130" class="ts">  multi-user.target</text>
+        <line x1="214" y1="95" x2="282" y2="95" class="la" marker-end="url(#s4a)"/>
+        <text x="248" y="84" text-anchor="middle" class="ts">enable</text>
+        <rect x="286" y="40" width="250" height="110" rx="6" class="box-a"/>
+        <text x="300" y="66" class="th">symlink</text>
+        <text x="300" y="92" class="ts">/etc/systemd/system/</text>
+        <text x="300" y="110" class="ts">multi-user.target.wants/</text>
+        <text x="300" y="128" class="ts">foo.service → unit file</text>
+        <line x1="540" y1="95" x2="590" y2="95" class="ln" marker-end="url(#s4b)"/>
+        <rect x="594" y="40" width="156" height="110" rx="6" class="box-w"/>
+        <text x="672" y="66" text-anchor="middle" class="th">at boot</text>
+        <text x="672" y="92" text-anchor="middle" class="ts">multi-user.target</text>
+        <text x="672" y="110" text-anchor="middle" class="ts">pulls in its</text>
+        <text x="672" y="128" text-anchor="middle" class="ts">.wants/ entries</text>
+        <text x="380" y="190" text-anchor="middle" class="ts">The [Install] section is never read at runtime: "enable" turns it into a symlink, which is a Wants= dependency.</text>
+      </svg>
+    </div>
+  </figure>
+  <p><code>systemctl is-enabled foo</code> reports one of a handful of states. The ones you'll meet: <code>enabled</code>, <code>disabled</code> (has an <code>[Install]</code> section, not hooked in), <code>static</code> (no <code>[Install]</code> section: it's only ever started by something else, like a timer or socket), <code>masked</code>, <code>generated</code> (made by a generator, like fstab mounts), and <code>alias</code>.</p>
+  <p><strong>Masking</strong> is the big hammer: <code>systemctl mask foo</code> symlinks <code>/etc/systemd/system/foo.service</code> to <code>/dev/null</code>. Because <code>/etc</code> wins, the unit becomes impossible to start, by you, by dependencies, or by sockets. <code>unmask</code> removes the link. Use it when "disabled" isn't enough because something keeps pulling the unit in.</p>
+
+  <h3>Targets</h3>
+  <p>You met targets yesterday as the boot milestones. A target is just a unit with no action of its own that groups other units via <code>Wants=</code>/<code>Requires=</code> and gives everyone a common point to order against. The common ones:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Target</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>default.target</code></td><td>Alias for what boot aims at; usually <code>graphical.target</code> on desktops, <code>multi-user.target</code> on servers</td></tr>
+      <tr><td><code>multi-user.target</code></td><td>Full system with networking and services, no GUI (the old runlevel 3)</td></tr>
+      <tr><td><code>graphical.target</code></td><td>multi-user + display manager</td></tr>
+      <tr><td><code>rescue.target</code> / <code>emergency.target</code></td><td>Root shell with minimal (rescue) or almost nothing (emergency) started</td></tr>
+      <tr><td><code>network-online.target</code></td><td>Waits until the network manager says "configured"</td></tr>
+      <tr><td><code>timers.target</code>, <code>sockets.target</code></td><td>Where timers and sockets are hooked in at boot</td></tr>
+    </tbody>
+  </table></div>
+<pre><span class="p">$ </span>systemctl get-default
+<span class="p">$ </span>sudo systemctl set-default multi-user.target   <span class="c"># boot without GUI from now on</span>
+<span class="p">$ </span>sudo systemctl isolate multi-user.target       <span class="c"># switch NOW: stops everything not wanted by it (kills your desktop!)</span></pre>
+
+  <h2 id="journal">7. The journal</h2>
+  <p>Every service's stdout and stderr goes, by default, to <strong>systemd-journald</strong>. So do classic <code>syslog()</code> messages, kernel messages from <code>/dev/kmsg</code>, and structured entries sent with <code>sd_journal_send()</code>. journald stores them as indexed binary files, and attaches trusted metadata that the sender can't fake: PID, UID, the command, the systemd unit, the boot ID.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 240" role="img" aria-label="Sources on the left: service stdout and stderr, syslog and the logger command, the kernel via /dev/kmsg, and native structured logging. All flow into systemd-journald, which adds trusted fields like _PID, _UID, _SYSTEMD_UNIT and _BOOT_ID. It writes to /var/log/journal if that directory exists (persistent) or /run/log/journal (in RAM, lost at reboot). journalctl reads the files with filters like -u, -b, -p and --since. Optionally journald also forwards to rsyslog, which writes /var/log/syslog.">
+        <defs>
+          <marker id="s5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="s5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="20" width="170" height="34" rx="5" class="box"/><text x="95" y="42" text-anchor="middle" class="ts">service stdout/stderr</text>
+        <rect x="10" y="62" width="170" height="34" rx="5" class="box"/><text x="95" y="84" text-anchor="middle" class="ts">syslog() · logger</text>
+        <rect x="10" y="104" width="170" height="34" rx="5" class="box"/><text x="95" y="126" text-anchor="middle" class="ts">kernel (/dev/kmsg)</text>
+        <rect x="10" y="146" width="170" height="34" rx="5" class="box"/><text x="95" y="168" text-anchor="middle" class="ts">sd_journal_send()</text>
+        <line x1="184" y1="37" x2="252" y2="90" class="ln" marker-end="url(#s5a)"/>
+        <line x1="184" y1="79" x2="252" y2="96" class="ln" marker-end="url(#s5a)"/>
+        <line x1="184" y1="121" x2="252" y2="104" class="ln" marker-end="url(#s5a)"/>
+        <line x1="184" y1="163" x2="252" y2="110" class="ln" marker-end="url(#s5a)"/>
+        <rect x="256" y="50" width="200" height="100" rx="8" class="box-a"/>
+        <text x="356" y="80" text-anchor="middle" class="th">systemd-journald</text>
+        <text x="356" y="104" text-anchor="middle" class="ts">adds _PID _UID _COMM</text>
+        <text x="356" y="122" text-anchor="middle" class="ts">_SYSTEMD_UNIT _BOOT_ID</text>
+        <line x1="460" y1="80" x2="512" y2="56" class="la" marker-end="url(#s5b)"/>
+        <line x1="460" y1="120" x2="512" y2="132" class="la" marker-end="url(#s5b)"/>
+        <rect x="516" y="20" width="234" height="58" rx="5" class="box-w"/><text x="530" y="44" class="ts">/var/log/journal (persistent)</text><text x="530" y="64" class="ts">if the directory exists</text>
+        <rect x="516" y="104" width="234" height="58" rx="5" class="box"/><text x="530" y="128" class="ts">/run/log/journal (RAM)</text><text x="530" y="148" class="ts">otherwise; lost at reboot</text>
+        <rect x="516" y="186" width="234" height="40" rx="5" class="box-a"/><text x="633" y="211" text-anchor="middle" class="ts">journalctl -u -b -p --since</text>
+        <line x1="633" y1="182" x2="633" y2="166" class="ln" marker-end="url(#s5a)"/>
+        <line x1="356" y1="154" x2="356" y2="196" class="ln dash" marker-end="url(#s5a)"/>
+        <text x="356" y="216" text-anchor="middle" class="ts">optional: rsyslog → /var/log/syslog</text>
+      </svg>
+    </div>
+    <figcaption>With the default <code>Storage=auto</code>, the journal is persistent only if <code>/var/log/journal</code> exists. Most current desktop installs have it; minimal or container images often don't, and then <code>journalctl -b -1</code> (previous boot) will find nothing.</figcaption>
+  </figure>
+  <p>The commands that cover 90% of real use:</p>
+<pre><span class="p">$ </span>journalctl -u ssh                 <span class="c"># one unit (sshd on Fedora)</span>
+<span class="p">$ </span>journalctl -u ssh -f              <span class="c"># follow, like tail -f</span>
+<span class="p">$ </span>journalctl -b                      <span class="c"># this boot; -b -1 previous boot; --list-boots</span>
+<span class="p">$ </span>journalctl -b -p err               <span class="c"># priority err and worse (emerg..err)</span>
+<span class="p">$ </span>journalctl -k                      <span class="c"># kernel only, like dmesg</span>
+<span class="p">$ </span>journalctl --since "10 min ago"    <span class="c"># or --since 09:00 --until 09:30</span>
+<span class="p">$ </span>journalctl -xe                     <span class="c"># jump to end, with explanations</span>
+<span class="p">$ </span>journalctl _UID=1000 _COMM=sudo    <span class="c"># match trusted fields directly</span>
+<span class="p">$ </span>journalctl -o verbose -n 1         <span class="c"># show every field of the newest entry</span>
+<span class="p">$ </span>journalctl --disk-usage
+<span class="p">$ </span>sudo journalctl --vacuum-size=500M <span class="c"># shrink archived files</span></pre>
+  <p>Filters combine: different fields are ANDed, the same field repeated is ORed (<code>-u a -u b</code> means either). Priorities are the syslog ones: 0 emerg, 1 alert, 2 crit, 3 err, 4 warning, 5 notice, 6 info, 7 debug.</p>
+  <p>Who can read what: by default you see your own user's entries. Members of <code>adm</code> or <code>systemd-journal</code> (and on most distros <code>wheel</code>) can read everything; otherwise use <code>sudo</code>. journalctl tells you with a "Hint: You are currently not seeing messages from other users and the system" line.</p>
+  <p>Size is self-limiting: by default journald caps itself at 10% of the filesystem (max 4&nbsp;GB), and it rate-limits services that flood it (10,000 messages per 30 seconds per service by default; check <code>man journald.conf</code> on your version). Settings live in <code>/etc/systemd/journald.conf</code> or a drop-in in <code>journald.conf.d/</code>.</p>
+  <div class="note warm">
+    <p><span class="tag">Buffered output</span> If your Python service shows no logs, it's probably not systemd: Python buffers stdout when it isn't a terminal. Use <code>python3 -u</code> or <code>Environment=PYTHONUNBUFFERED=1</code>. Same idea applies to other languages with block buffering.</p>
+  </div>
+
+  <h2 id="timers">8. Timers: cron, rebuilt</h2>
+  <p>A <code>.timer</code> unit activates another unit (by default the <code>.service</code> with the same name) on a schedule. Compared to cron you get: logs in the journal per run, no overlapping runs (a still-running service isn't started twice), dependencies, resource limits and sandboxing on the job, and catch-up after downtime.</p>
+<pre><span class="c"># backup.timer</span>
+[Unit]
+Description=Nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00      <span class="c"># every day at 02:30 local time</span>
+RandomizedDelaySec=15min       <span class="c"># spread load across a fleet</span>
+Persistent=true                <span class="c"># missed while off? run at next boot</span>
+
+[Install]
+WantedBy=timers.target
+
+<span class="c"># backup.service: no [Install] needed, the timer starts it</span>
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/backup.sh</pre>
+  <p>Two families of triggers:</p>
+  <ul>
+    <li><strong>Realtime</strong> (wall clock): <code>OnCalendar=</code>, with expressions like <code>daily</code>, <code>Mon..Fri 09:00</code>, <code>*-*-01 00:00</code> (first of each month), <code>*:0/15</code> (every 15 minutes). Test any expression with <code>systemd-analyze calendar '…'</code>.</li>
+    <li><strong>Monotonic</strong> (relative): <code>OnBootSec=10min</code>, <code>OnUnitActiveSec=1h</code> (an hour after it last ran), <code>OnActiveSec=</code>. Good for "every hour, but measured from the last run".</li>
+  </ul>
+  <p>Note <code>AccuracySec=</code> defaults to <strong>1 minute</strong>: systemd may fire a timer up to a minute late so it can batch wakeups and save power. Set <code>AccuracySec=1s</code> when precision matters. You enable and start the <em>timer</em>, not the service: <code>systemctl enable --now backup.timer</code>. <code>systemctl list-timers</code> shows when each fires next and last fired.</p>
+  <p>For one-off delayed jobs, skip the files entirely: <code>systemd-run --on-active=30min /usr/local/bin/remind.sh</code> creates a transient timer and service on the fly.</p>
+
+  <h2 id="lifecycle">9. Stopping, killing and restarting</h2>
+  <p>Day 5's signals come back here. When you <code>systemctl stop</code> a service, systemd runs <code>ExecStop=</code> if there is one, then sends <code>SIGTERM</code> (configurable with <code>KillSignal=</code>) to the processes in the service's cgroup, waits up to <code>TimeoutStopSec=</code> (default 90&nbsp;s, the famous "A stop job is running…" countdown at shutdown), and then sends <code>SIGKILL</code> to whatever is left. The default <code>KillMode=control-group</code> means every process in the cgroup, so forked children can't linger.</p>
+  <p><code>Restart=</code> decides what happens when the service ends <em>without</em> you asking:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Exit reason</th><th><code>no</code></th><th><code>on-failure</code></th><th><code>on-abnormal</code></th><th><code>always</code></th></tr></thead>
+    <tbody>
+      <tr><td>Clean exit (code 0, or SIGHUP/INT/TERM/PIPE)</td><td></td><td></td><td></td><td>✓</td></tr>
+      <tr><td>Non-zero exit code</td><td></td><td>✓</td><td></td><td>✓</td></tr>
+      <tr><td>Killed by another signal (SIGKILL, SIGSEGV…)</td><td></td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Timeout / watchdog</td><td></td><td>✓</td><td>✓</td><td>✓</td></tr>
+    </tbody>
+  </table></div>
+  <p>Notice SIGTERM counts as a clean exit. That's deliberate: it's what systemd itself sends to stop you. Restarts are rate-limited: by default, more than 5 starts within 10 seconds (<code>StartLimitBurst=</code> / <code>StartLimitIntervalSec=</code> in <code>[Unit]</code>) puts the unit into <code>failed</code> with "Start request repeated too quickly". <code>systemctl reset-failed foo</code> clears the counter. A crash loop thus fails loudly instead of eating a CPU forever.</p>
+
+  <h2 id="user">10. User services</h2>
+  <p>You don't need root to use any of this. When you log in, logind starts a <strong>per-user systemd instance</strong> (<code>user@1000.service</code>), and it manages units for you alone. Add <code>--user</code> to <code>systemctl</code> and <code>journalctl</code>, and put unit files in <code>~/.config/systemd/user/</code>. Desktop environments use this heavily; your audio server (PipeWire) is likely a user service right now.</p>
+  <p>Differences from the system instance: the user manager has its own small set of targets (<code>default.target</code>, <code>timers.target</code>, <code>sockets.target</code>; there's no <code>multi-user.target</code>), user units can't switch to another user, and by default they all stop when your last session ends. <code>loginctl enable-linger $USER</code> keeps your user manager running without a login, which is how you run a personal service on a server. The lab uses user units exclusively, so you can experiment without touching the system.</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <h3>Template units</h3>
+  <p>A file named <code>foo@.service</code> is a template; starting <code>foo@bar.service</code> instantiates it with <code>%i</code> = <code>bar</code>. That's how you get one getty per terminal (<code>getty@tty1.service</code>) or one VPN tunnel per config (<code>wg-quick@wg0.service</code>) from a single file.</p>
+  <h3>Socket activation</h3>
+  <p>systemd can open a listening socket itself and start the service only when the first connection arrives, passing the open socket in as file descriptor 3. Boot gets faster (sockets exist instantly, so clients just queue), and services can restart without dropping the port. Ubuntu since 22.10 runs OpenSSH this way: <code>ssh.socket</code> listens, <code>ssh.service</code> starts on demand.</p>
+  <h3>Generators</h3>
+  <p>Small programs run very early (and at every <code>daemon-reload</code>) that translate other configuration into units under <code>/run/systemd/generator*</code>. <code>systemd-fstab-generator</code> is the one you met yesterday: every <code>/etc/fstab</code> line becomes a <code>.mount</code> unit. That's why fstab edits need a <code>daemon-reload</code> to take effect for systemd.</p>
+  <h3>Sandboxing in one line each</h3>
+  <p>Service units can confine themselves with no code changes: <code>ProtectSystem=strict</code> (read-only <code>/usr</code>, <code>/etc</code>…), <code>ProtectHome=yes</code>, <code>PrivateTmp=yes</code>, <code>NoNewPrivileges=yes</code>, <code>DynamicUser=yes</code> (a throwaway UID per run), <code>CapabilityBoundingSet=</code>, <code>SystemCallFilter=</code>. <code>systemd-analyze security foo.service</code> scores a unit's exposure from 0 to 10 and lists what to tighten. You'll learn what's under these (namespaces, capabilities, seccomp) on Days 20–23.</p>
+  <h3>Transient units and resource control</h3>
+  <p><code>systemd-run</code> turns any command into a unit, with all the properties: <code>systemd-run --user --scope -p MemoryMax=500M firefox</code> runs Firefox in its own cgroup capped at 500&nbsp;MB. <code>systemctl set-property foo.service CPUQuota=50%</code> changes limits on a running service. Day 21 covers the cgroups behind this.</p>
+  <h3>Debugging toolkit</h3>
+  <ul>
+    <li><code>systemd-analyze verify foo.service</code>: lint a unit file before you use it.</li>
+    <li><code>systemctl show foo</code>: every property, including defaults you didn't set (<code>-p Name</code> to pick one).</li>
+    <li><code>systemctl list-dependencies --reverse foo</code>: who pulls this in?</li>
+    <li><code>journalctl -u foo -o cat</code>: messages only, no metadata, for piping.</li>
+    <li><code>SYSTEMD_LOG_LEVEL=debug systemd-analyze …</code> or <code>systemctl log-level debug</code> (then back to <code>info</code>): verbose manager logs.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>systemd (PID 1) loads unit files, builds a dependency graph, runs jobs, and tracks every process in a cgroup.</li>
+    <li>Unit types share one model: service, socket, target, timer, mount, path, device, slice, scope.</li>
+    <li>File priority: <code>/etc</code> &gt; <code>/run</code> &gt; <code>/usr/lib</code>. Override with drop-ins via <code>systemctl edit</code>; <code>daemon-reload</code> after hand edits.</li>
+    <li><code>Type=</code> decides when a service counts as started; it matters to everything ordered after it.</li>
+    <li>Requirement (<code>Wants</code>/<code>Requires</code>) and ordering (<code>After</code>/<code>Before</code>) are independent. You usually need both.</li>
+    <li><code>start</code> = now; <code>enable</code> = symlink from <code>[Install]</code> for next boot. <code>mask</code> = link to <code>/dev/null</code>.</li>
+    <li>The journal collects everything with trusted metadata; filter with <code>-u</code>, <code>-b</code>, <code>-p</code>, <code>--since</code>, field matches.</li>
+    <li>Timers replace cron with logging, no overlaps, catch-up (<code>Persistent=</code>), and <code>systemd-analyze calendar</code> to test.</li>
+    <li>Stop = SIGTERM → wait → SIGKILL to the whole cgroup. <code>Restart=</code> plus start limits handle crashes.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. Your app has <code>Requires=postgresql.service</code> but still crashes at boot with "connection refused". What's missing?</summary><p><code>After=postgresql.service</code>. Without ordering, both start in parallel. Even with it, PostgreSQL must signal readiness properly (its unit uses <code>Type=notify</code>) for "after" to mean "after it accepts connections".</p></details>
+  <details><summary>2. You edited <code>/usr/lib/systemd/system/nginx.service</code> to add a flag. It worked until the next update. Why, and what should you have done?</summary><p>The package manager owns <code>/usr/lib</code> and replaced the file. Use <code>sudo systemctl edit nginx</code> to create a drop-in in <code>/etc/systemd/system/nginx.service.d/</code>. If you're changing <code>ExecStart=</code>, clear it with an empty <code>ExecStart=</code> line first.</p></details>
+  <details><summary>3. <code>systemctl enable backup.service</code> says the unit has no installation config. Is something broken?</summary><p>No. The service is <code>static</code>: it's meant to be started by <code>backup.timer</code>. Enable the timer instead: <code>systemctl enable --now backup.timer</code>.</p></details>
+  <details><summary>4. A service with <code>Restart=on-failure</code> is killed with <code>kill -TERM</code> and stays down. With <code>kill -KILL</code> it comes back. Why the difference?</summary><p>SIGTERM is treated as a clean exit (systemd uses it for normal stops), so on-failure doesn't restart. SIGKILL is an unclean signal, which counts as a failure.</p></details>
+  <details><summary>5. What's the difference between <code>disable</code> and <code>mask</code>?</summary><p><code>disable</code> removes the <code>[Install]</code> symlinks, so boot won't pull it in, but you or another unit can still start it. <code>mask</code> links the unit name to <code>/dev/null</code> in <code>/etc</code>, so nothing can start it until you unmask.</p></details>
+  <details><summary>6. A unit has <code>ExecStart=/bin/sh -c 'echo $(date +%T)'</code>. What gets logged?</summary><p><code>/tmp</code> (or your temp dir). <code>%T</code> is a systemd specifier for the temporary directory, expanded before the shell ever runs, so <code>date</code> receives the format <code>+/tmp</code> and prints it literally. Write <code>%%T</code>.</p></details>
+  <details><summary>7. Your laptop was off at 02:30, when <code>backup.timer</code> should have fired. What happens at the next boot?</summary><p>With <code>Persistent=true</code>, systemd remembers the last run (in <code>/var/lib/systemd/timers/</code>) and fires once shortly after boot, since a scheduled run was missed. Without it, the run is skipped until the next 02:30.</p></details>
+  <details><summary>8. Why might <code>journalctl -b -1</code> print "Specifying boot ID or boot offset has no effect, no persistent journal was found"?</summary><p>The journal lives in <code>/run/log/journal</code> (RAM), because <code>/var/log/journal</code> doesn't exist. Create it (<code>sudo mkdir -p /var/log/journal</code> then <code>sudo systemctl restart systemd-journald</code>) or set <code>Storage=persistent</code>.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: write, wire and break your own units</h2>
+    <p>Everything you <em>create</em> today is a <strong>user unit</strong> under <code>~/.config/systemd/user/</code>, run by your personal systemd instance, so nothing touches the system configuration. System-wide commands are read-only, and a few use <code>sudo</code> only to read. Sample outputs are typical of Ubuntu 24.04 (systemd 255); Fedora differences are noted. Exact wording, column spacing and timestamps will differ on your machine.</p>
+    <p>If <code>systemctl --user</code> says "Failed to connect to bus", you're in a container, in WSL without systemd enabled, or in a shell opened with <code>su</code>/<code>sudo</code> as another user. Use a normal login session (desktop terminal or SSH).</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day09 ~/.config/systemd/user &amp;&amp; cd ~/linux-lab/day09</pre>
+
+    <div class="ex"><h3>1. Survey the system <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>systemctl --version | head -1
+<span class="p">$ </span>systemctl list-units --type=service --state=running --no-pager | head -8
+<span class="p">$ </span>systemctl --failed --no-pager
+<span class="p">$ </span>systemctl list-units --no-pager | tail -4</pre>
+<pre class="out">systemd 255 (255.4-1ubuntu8)
+  UNIT                     LOAD   ACTIVE SUB     DESCRIPTION
+  accounts-daemon.service  loaded active running Accounts Service
+  avahi-daemon.service     loaded active running Avahi mDNS/DNS-SD Stack
+  bluetooth.service        loaded active running Bluetooth service
+  cron.service             loaded active running Regular background program processing daemon
+  dbus.service             loaded active running D-Bus System Message Bus
+  …
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+0 loaded units listed.
+…
+Legend: LOAD   → Reflects whether the unit definition was properly loaded.
+…
+243 loaded units listed. Pass --all to see loaded but inactive units, too.</pre>
+      <p><strong>Look for:</strong> the LOAD / ACTIVE / SUB columns from section 2. Any line in <code>--failed</code> is worth a <code>systemctl status</code> later; a failed unit on a desktop is often harmless (a modem manager with no modem). On Fedora, cron is <code>crond.service</code>.</p>
+    </div>
+
+    <div class="ex"><h3>2. Read real units, including generated ones <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>systemctl cat systemd-journald.service | head -20
+<span class="p">$ </span>systemctl show -p FragmentPath,UnitFileState,Type,Restart systemd-journald
+<span class="p">$ </span>ls /run/systemd/generator/
+<span class="p">$ </span>systemctl cat -- -.mount</pre>
+<pre class="out"># /usr/lib/systemd/system/systemd-journald.service
+#  SPDX-License-Identifier: LGPL-2.1-or-later
+…
+[Unit]
+Description=Journal Service
+Documentation=man:systemd-journald.service(8) man:journald.conf(5)
+DefaultDependencies=no
+Requires=systemd-journald.socket
+After=systemd-journald.socket systemd-journald-dev-log.socket syslog.socket
+Before=sysinit.target
+…
+Type=notify
+Restart=always
+FragmentPath=/usr/lib/systemd/system/systemd-journald.service
+UnitFileState=static
+-.mount  boot-efi.mount  local-fs.target.requires  local-fs.target.wants  swap.target.requires  swap.img.swap
+# /run/systemd/generator/-.mount
+# Automatically generated by systemd-fstab-generator
+
+[Unit]
+Documentation=man:fstab(5) man:systemd-fstab-generator(8)
+SourcePath=/etc/fstab
+Before=local-fs.target
+…
+[Mount]
+What=/dev/disk/by-uuid/3c5a…
+Where=/
+Type=ext4</pre>
+      <p><code>systemctl show</code> prints properties in its own order, not the order you asked. <strong>Look for:</strong> journald uses <code>DefaultDependencies=no</code> and <code>Before=sysinit.target</code> because it must start before almost everything; it's <code>Type=notify</code> and <code>static</code> (pulled in by its socket). The <code>-.mount</code> unit is your fstab root line, translated by the generator. The <code>--</code> stops <code>systemctl</code> treating <code>-.mount</code> as an option. Your generator directory may also hold <code>systemd-cryptsetup@…</code> or other entries.</p>
+    </div>
+
+    <div class="ex"><h3>3. Precedence and overrides on your system <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>systemd-delta --no-pager | tail -6
+<span class="p">$ </span>systemctl list-unit-files --type=service --state=enabled --no-pager | head -6
+<span class="p">$ </span>ls /etc/systemd/system/</pre>
+<pre class="out">[EXTENDED]   /usr/lib/systemd/system/user@.service → /usr/lib/systemd/system/user@.service.d/timeout.conf
+[EXTENDED]   /usr/lib/systemd/system/systemd-localed.service → /usr/lib/systemd/system/systemd-localed.service.d/locale-gen.conf
+[MASKED]     /etc/systemd/system/…
+…
+16 overridden configuration files found.
+UNIT FILE                    STATE   PRESET
+accounts-daemon.service      enabled enabled
+anacron.service              enabled enabled
+apparmor.service             enabled enabled
+…
+dbus-org.freedesktop….service  display-manager.service  getty.target.wants  multi-user.target.wants  sockets.target.wants  timers.target.wants …</pre>
+      <p><strong>Look for:</strong> <code>[EXTENDED]</code> means drop-ins exist, <code>[OVERRIDDEN]</code> means a whole file in a higher layer replaces the vendor one, <code>[MASKED]</code> means a <code>/dev/null</code> link. The <code>*.target.wants</code> directories in <code>/etc/systemd/system</code> are exactly the enable-symlinks from section 6: try <code>ls -l /etc/systemd/system/multi-user.target.wants/</code>. Your counts and entries will differ.</p>
+    </div>
+
+    <div class="ex"><h3>4. Your first service <label><input type="checkbox" id="ex4"> done</label></h3>
+      <p>A ticker that prints the time every 5 seconds. Note the doubled <code>%%</code> and <code>$$</code> from section 4.</p>
+<pre><span class="p">$ </span>cat &gt; ~/.config/systemd/user/hello.service &lt;&lt;'EOF'
+[Unit]
+Description=Day 9 hello ticker
+
+[Service]
+ExecStart=/bin/sh -c 'while true; do echo "tick $$(date +%%T)"; sleep 5; done'
+
+[Install]
+WantedBy=default.target
+EOF
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>systemctl --user start hello.service
+<span class="p">$ </span>systemctl --user status hello.service --no-pager</pre>
+<pre class="out">● hello.service - Day 9 hello ticker
+     Loaded: loaded (/home/you/.config/systemd/user/hello.service; disabled; preset: enabled)
+     Active: active (running) since Sat 2026-10-31 05:10:02 IST; 7s ago
+   Main PID: 41210 (sh)
+      Tasks: 2 (limit: 18975)
+     Memory: 584.0K (peak: 1.1M)
+        CPU: 6ms
+     CGroup: /user.slice/user-1000.slice/user@1000.service/app.slice/hello.service
+             ├─41210 /bin/sh -c "while true; do echo \"tick \$(date +%T)\"; sleep 5; done"
+             └─41218 sleep 5
+
+Oct 31 05:10:02 laptop systemd[2104]: Started hello.service - Day 9 hello ticker.
+Oct 31 05:10:02 laptop sh[41210]: tick 05:10:02
+Oct 31 05:10:07 laptop sh[41210]: tick 05:10:07</pre>
+      <p>Now follow its log live for ~15 seconds, then press <kbd>Ctrl</kbd>+<kbd>C</kbd>:</p>
+<pre><span class="p">$ </span>journalctl --user -u hello -f</pre>
+      <p><strong>Look for:</strong> the CGroup tree shows both the shell and its current <code>sleep</code> child: that's the tracking from section 1. <code>systemd[2104]</code> is your <em>user</em> manager, not PID 1. The status lines include <code>disabled</code>: it runs, but isn't hooked into anything yet. The cgroup path may lack <code>app.slice</code> on older systemd.</p>
+      <p>If <code>journalctl --user</code> shows nothing, your journal is probably volatile (no <code>/var/log/journal</code>), where per-user journal files don't exist. Use <code>sudo journalctl --user-unit hello -f</code> instead for the rest of the lab.</p>
+    </div>
+
+    <div class="ex"><h3>5. Drop-ins and restart policy <label><input type="checkbox" id="ex5"> done</label></h3>
+      <p>Add a restart policy without touching the original file, exactly as you would for a vendor unit:</p>
+<pre><span class="p">$ </span>mkdir -p ~/.config/systemd/user/hello.service.d
+<span class="p">$ </span>cat &gt; ~/.config/systemd/user/hello.service.d/restart.conf &lt;&lt;'EOF'
+[Service]
+Restart=on-failure
+RestartSec=3
+EOF
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>systemctl --user cat hello | grep '^#'
+<span class="p">$ </span>systemctl --user restart hello</pre>
+<pre class="out"># /home/you/.config/systemd/user/hello.service
+# /home/you/.config/systemd/user/hello.service.d/restart.conf</pre>
+      <p>Now kill it two ways, and check after each (wait ~5 s before the check so the restart delay can pass):</p>
+<pre><span class="p">$ </span>systemctl --user kill --signal=KILL hello
+<span class="p">$ </span>sleep 5; systemctl --user is-active hello; systemctl --user show -p NRestarts --value hello
+<span class="p">$ </span>systemctl --user kill --signal=TERM hello
+<span class="p">$ </span>sleep 5; systemctl --user is-active hello; systemctl --user show -p NRestarts --value hello</pre>
+<pre class="out">active
+1
+inactive
+1</pre>
+      <p><strong>Look for:</strong> SIGKILL counted as a failure, so systemd restarted it after 3 s (<code>NRestarts</code> went to 1). SIGTERM counted as a clean exit, so it stayed down, matching the table in section 9. <code>journalctl --user -u hello -n 8</code> shows "Main process exited, code=killed, status=9/KILL" and "Scheduled restart job". Start it again: <code>systemctl --user start hello</code>.</p>
+    </div>
+
+    <div class="ex"><h3>6. Requirement vs ordering, measured <label><input type="checkbox" id="ex6"> done</label></h3>
+      <p>A helper script that logs start and end times, sleeps 2 s, and fails if a flag file exists:</p>
+<pre><span class="p">$ </span>cat &gt; step.sh &lt;&lt;'EOF'
+#!/bin/sh
+log="$HOME/linux-lab/day09/order.log"
+echo "$1 start $(date +%T.%3N)" &gt;&gt; "$log"
+sleep 2
+echo "$1 end   $(date +%T.%3N)" &gt;&gt; "$log"
+[ ! -e "$HOME/linux-lab/day09/fail-$1" ]
+EOF
+<span class="p">$ </span>chmod +x step.sh
+<span class="p">$ </span>for u in a b; do cat &gt; ~/.config/systemd/user/day9-$u.service &lt;&lt;EOF
+[Unit]
+Description=Day 9 step $u
+
+[Service]
+Type=oneshot
+ExecStart=%h/linux-lab/day09/step.sh $u
+EOF
+done
+<span class="p">$ </span>mkdir -p ~/.config/systemd/user/day9-b.service.d
+<span class="p">$ </span>printf '[Unit]\nWants=day9-a.service\n' &gt; ~/.config/systemd/user/day9-b.service.d/deps.conf
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>rm -f order.log; systemctl --user start day9-b; cat order.log</pre>
+<pre class="out">a start 05:14:20.118
+b start 05:14:20.121
+a end   05:14:22.124
+b end   05:14:22.127</pre>
+      <p>Starting <code>b</code> pulled in <code>a</code> (requirement), but they ran <strong>in parallel</strong>. Now add ordering:</p>
+<pre><span class="p">$ </span>printf '[Unit]\nWants=day9-a.service\nAfter=day9-a.service\n' &gt; ~/.config/systemd/user/day9-b.service.d/deps.conf
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>rm -f order.log; systemctl --user start day9-b; cat order.log</pre>
+<pre class="out">a start 05:15:02.540
+a end   05:15:04.546
+b start 05:15:04.560
+b end   05:15:06.566</pre>
+      <p><strong>Look for:</strong> b now starts only after a <em>ends</em>, because a is <code>Type=oneshot</code> (it counts as started once it exits). The start command itself took ~4 s, since <code>systemctl start</code> waits for the oneshot job. In the heredoc, <code>$u</code> was filled in by your shell and <code>%h</code> is left for systemd to expand to your home directory.</p>
+    </div>
+
+    <div class="ex"><h3>7. When a dependency fails: Wants vs Requires <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>touch fail-a
+<span class="p">$ </span>rm -f order.log; systemctl --user start day9-b; echo "exit=$?"; cat order.log</pre>
+<pre class="out">exit=0
+a start 05:16:10.002
+a end   05:16:12.008
+b start 05:16:12.020
+b end   05:16:14.026</pre>
+      <p>With <code>Wants=</code>, a's failure is noted but b runs anyway. Switch to <code>Requires=</code>:</p>
+<pre><span class="p">$ </span>printf '[Unit]\nRequires=day9-a.service\nAfter=day9-a.service\n' &gt; ~/.config/systemd/user/day9-b.service.d/deps.conf
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>rm -f order.log; systemctl --user start day9-b; echo "exit=$?"; cat order.log
+<span class="p">$ </span>systemctl --user --failed --no-pager</pre>
+<pre class="out">A dependency job for day9-b.service failed. See 'journalctl -xe' for details.
+exit=1
+a start 05:17:40.311
+a end   05:17:42.317
+  UNIT            LOAD   ACTIVE SUB    DESCRIPTION
+● day9-a.service  loaded failed failed Day 9 step a</pre>
+      <p><strong>Look for:</strong> no "b start" line. b's start job was cancelled because a required, earlier-ordered unit failed. That's the bottom row of the section 5 diagram. Tidy up: <code>rm fail-a; systemctl --user reset-failed</code>.</p>
+    </div>
+
+    <div class="ex"><h3>8. enable, is-enabled, and the symlink <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>systemctl --user is-enabled hello day9-a
+<span class="p">$ </span>systemctl --user enable hello
+<span class="p">$ </span>ls -l ~/.config/systemd/user/default.target.wants/
+<span class="p">$ </span>systemctl --user list-dependencies default.target --no-pager | head -6
+<span class="p">$ </span>systemctl --user disable hello</pre>
+<pre class="out">disabled
+static
+Created symlink /home/you/.config/systemd/user/default.target.wants/hello.service → /home/you/.config/systemd/user/hello.service.
+lrwxrwxrwx 1 you you 47 Oct 31 05:19 hello.service -> /home/you/.config/systemd/user/hello.service
+default.target
+● ├─hello.service
+● ├─pipewire.service
+● ├─…
+● └─basic.target
+Removed "/home/you/.config/systemd/user/default.target.wants/hello.service".</pre>
+      <p><strong>Look for:</strong> <code>day9-a</code> is <code>static</code> (no <code>[Install]</code>), <code>hello</code> is <code>disabled</code> (has one). <code>enable</code> did nothing but create a symlink derived from <code>WantedBy=default.target</code>, and <code>disable</code> removed it; the running service was never touched. Recent systemd versions quote the paths in these messages.</p>
+    </div>
+
+    <div class="ex"><h3>9. Query the journal like a pro <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>logger -t day9 -p user.warning "hello from the lab"
+<span class="p">$ </span>journalctl -t day9 -n 1 -o verbose --no-pager | grep -E '^\s+(MESSAGE|PRIORITY|SYSLOG_IDENTIFIER|_UID|_COMM|_BOOT_ID)='
+<span class="p">$ </span>journalctl --list-boots --no-pager | tail -3
+<span class="p">$ </span>journalctl --disk-usage
+<span class="p">$ </span>sudo journalctl -b -p err --no-pager | tail -5
+<span class="p">$ </span>journalctl --user -u hello --since "15 min ago" -o cat | head -3</pre>
+<pre class="out">    PRIORITY=4
+    SYSLOG_IDENTIFIER=day9
+    MESSAGE=hello from the lab
+    _UID=1000
+    _COMM=logger
+    _BOOT_ID=9f1c…
+ -2 4b6e… Wed 2026-10-28 07:02:11 IST Wed 2026-10-28 23:40:05 IST
+ -1 a1d7… Thu 2026-10-29 08:15:30 IST Fri 2026-10-30 22:58:44 IST
+  0 9f1c… Sat 2026-10-31 04:50:12 IST Sat 2026-10-31 05:21:03 IST
+Archived and active journals take up 312.4M in the file system.
+…your recent errors, if any…
+Started hello.service - Day 9 hello ticker.
+tick 05:10:02
+tick 05:10:07</pre>
+      <p><strong>Look for:</strong> <code>PRIORITY=4</code> is "warning", from <code>-p user.warning</code>. Fields starting with <code>_</code> were added by journald and can't be forged by the sender. <code>--list-boots</code> showing only boot 0 means your journal is volatile (quiz question 8). Read the <code>-p err</code> list for anything recurring; a few harmless errors on every boot are normal. If <code>journalctl -t day9</code> prints nothing, add <code>sudo</code> (volatile journal, same reason as exercise 4).</p>
+    </div>
+
+    <div class="ex"><h3>10. Timers: transient and permanent <label><input type="checkbox" id="ex10"> done</label></h3>
+      <p>First a one-off, no files needed:</p>
+<pre><span class="p">$ </span>systemd-run --user --on-active=15s /bin/sh -c 'date &gt;&gt; ~/linux-lab/day09/once.log'
+<span class="p">$ </span>systemctl --user list-timers --no-pager
+<span class="p">$ </span>sleep 20; cat once.log</pre>
+<pre class="out">Running timer as unit: run-r3b0….timer
+Will run service as unit: run-r3b0….service
+NEXT                         LEFT LAST PASSED UNIT             ACTIVATES
+Sat 2026-10-31 05:22:41 IST  14s  -    -      run-r3b0….timer  run-r3b0….service
+…
+Sat Oct 31 05:22:41 AM IST 2026</pre>
+      <p>Now test calendar expressions before trusting them:</p>
+<pre><span class="p">$ </span>systemd-analyze calendar 'Mon..Fri 09:00' '*:*:0/20' --iterations=3</pre>
+<pre class="out">  Original form: Mon..Fri 09:00
+Normalized form: Mon..Fri *-*-* 09:00:00
+    Next elapse: Mon 2026-11-02 09:00:00 IST
+       (in UTC): Mon 2026-11-02 03:30:00 UTC
+       From now: 2 days left
+       Iter. #2: Tue 2026-11-03 09:00:00 IST
+…
+  Original form: *:*:0/20
+Normalized form: *-*-* *:*:00/20
+    Next elapse: Sat 2026-10-31 05:23:00 IST
+…</pre>
+      <p>Then a real timer and its service, firing every 20 seconds:</p>
+<pre><span class="p">$ </span>cat &gt; ~/.config/systemd/user/day9-stamp.service &lt;&lt;'EOF'
+[Unit]
+Description=Day 9 stamp
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'date +%%T &gt;&gt; %h/linux-lab/day09/stamp.log'
+EOF
+<span class="p">$ </span>cat &gt; ~/.config/systemd/user/day9-stamp.timer &lt;&lt;'EOF'
+[Unit]
+Description=Day 9 stamp every 20 s
+
+[Timer]
+OnCalendar=*:*:0/20
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+EOF
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>systemctl --user enable --now day9-stamp.timer
+<span class="p">$ </span>sleep 65; cat stamp.log; systemctl --user list-timers day9-stamp.timer --no-pager</pre>
+<pre class="out">Created symlink …/timers.target.wants/day9-stamp.timer → …/day9-stamp.timer.
+05:24:00
+05:24:20
+05:24:40
+NEXT                         LEFT LAST                         PASSED UNIT             ACTIVATES
+Sat 2026-10-31 05:25:00 IST  14s  Sat 2026-10-31 05:24:40 IST  5s ago day9-stamp.timer day9-stamp.service</pre>
+      <p><strong>Look for:</strong> stamps on :00, :20, :40, the calendar slots, not "20 s after I started". Remove <code>AccuracySec=1s</code> and they'd drift by up to a minute. Each run is its own log entry: <code>journalctl --user -u day9-stamp -n 4</code>. Stop it now so it doesn't keep writing: <code>systemctl --user disable --now day9-stamp.timer</code>.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the clock that tells the wrong time</h4>
+      <p>A teammate wrote this unit to log the time once. It has <strong>four</strong> problems. Install it, see what happens, then use <code>systemd-analyze --user verify</code>, <code>status</code> and the journal to find and fix them all.</p>
+<pre><span class="p">$ </span>cat &gt; ~/.config/systemd/user/day9-clock.service &lt;&lt;'EOF'
+[Unit]
+Description=Day 9 broken clock
+
+[Service]
+ExecStar=/bin/sh -c 'echo now $$(date +%T)'
+Restart=alwys
+EOF
+<span class="p">$ </span>systemd-analyze --user verify ~/.config/systemd/user/day9-clock.service
+<span class="p">$ </span>systemctl --user daemon-reload; systemctl --user start day9-clock</pre>
+      <details><summary>Hint</summary><p>Read the verify output line by line: there's an unknown key and a value that couldn't be parsed. After fixing those two, start it again, check <code>journalctl --user -u day9-clock -n 20</code> and look at what "now" prints. And ask: what does <code>Restart=always</code> do to a command that exits after one echo?</p></details>
+      <details><summary>Solution</summary>
+        <p>Verify reports something like:</p>
+<pre class="out">day9-clock.service:5: Unknown key name 'ExecStar' in section 'Service', ignoring.
+day9-clock.service:6: Failed to parse service restart specifier, ignoring: alwys
+day9-clock.service: Service has no ExecStart=, ExecStop=, or SuccessAction=. Refusing.</pre>
+        <p><strong>(1)</strong> <code>ExecStar</code> → <code>ExecStart</code>. Unknown keys are only warnings, so the unit loaded with no command at all. <strong>(2)</strong> <code>alwys</code> is ignored, so it silently falls back to <code>Restart=no</code>. <strong>(3)</strong> <code>%T</code> is the temp-dir specifier: the log says <code>now /tmp</code>. Write <code>%%T</code>. <strong>(4)</strong> Once you spell it <code>always</code>, a command that exits in milliseconds gets restarted every 100&nbsp;ms (default <code>RestartSec</code>), hits the start limit of 5 in 10 s, and ends <code>failed</code> with "Start request repeated too quickly". A run-once job wants <code>Type=oneshot</code> and no restart:</p>
+<pre>[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo now $$(date +%%T)'</pre>
+        <p>Then <code>systemctl --user daemon-reload; systemctl --user reset-failed day9-clock; systemctl --user start day9-clock</code> and the journal shows <code>now 05:31:12</code>.</p>
+      </details>
+
+      <h4>Challenge B: the timer that never fires</h4>
+<pre><span class="p">$ </span>cat &gt; ~/.config/systemd/user/day9-nap.service &lt;&lt;'EOF'
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'date &gt;&gt; %h/linux-lab/day09/nap.log'
+EOF
+<span class="p">$ </span>cat &gt; ~/.config/systemd/user/day9-nap.timer &lt;&lt;'EOF'
+[Timer]
+OnCalendar=*:*:0/30
+AccuracySec=1s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>systemctl --user enable day9-nap.service day9-nap.timer
+<span class="p">$ </span>sleep 40; ls nap.log</pre>
+      <p>The teammate swears "I enabled both!" yet <code>nap.log</code> doesn't exist, and it wouldn't fire after a re-login either. Find the two mistakes (plus one harmless misunderstanding) and fix them.</p>
+      <details><summary>Hint</summary><p>What did <code>enable</code> print for the service? What does <code>enable</code> do (and not do) right now? Which targets exist in a <em>user</em> manager: try <code>systemctl --user list-units --type=target</code>.</p></details>
+      <details><summary>Solution</summary>
+        <p><strong>Harmless misunderstanding:</strong> enabling the service does nothing; it has no <code>[Install]</code> section (systemctl warns about that). It's <code>static</code> and is meant to be started by the timer.</p>
+        <p><strong>Mistake 1:</strong> <code>enable</code> without <code>--now</code> only creates symlinks for the next start of the manager; nothing was started now. <strong>Mistake 2:</strong> <code>multi-user.target</code> doesn't exist in the user manager, so the symlink in <code>multi-user.target.wants/</code> would never be followed, even after re-login. Timers belong in <code>timers.target</code>.</p>
+<pre><span class="p">$ </span>systemctl --user disable day9-nap.timer
+<span class="p">$ </span>sed -i 's/multi-user.target/timers.target/' ~/.config/systemd/user/day9-nap.timer
+<span class="p">$ </span>systemctl --user daemon-reload
+<span class="p">$ </span>systemctl --user enable --now day9-nap.timer
+<span class="p">$ </span>systemctl --user list-timers day9-nap.timer --no-pager</pre>
+        <p><code>disable</code> removes every symlink pointing at the unit, including the useless one in <code>multi-user.target.wants/</code>. Within 30 s <code>nap.log</code> appears. Then <code>systemctl --user disable --now day9-nap.timer</code>.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>systemctl --user disable --now hello.service day9-stamp.timer day9-nap.timer 2&gt;/dev/null
+<span class="p">$ </span>systemctl --user stop day9-clock 2&gt;/dev/null
+<span class="p">$ </span>cd ~/.config/systemd/user &amp;&amp; rm -rf hello.service hello.service.d day9-*
+<span class="p">$ </span>rmdir default.target.wants timers.target.wants multi-user.target.wants 2&gt;/dev/null
+<span class="p">$ </span>systemctl --user daemon-reload; systemctl --user reset-failed
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day09</pre>
+    <p><code>rmdir</code> only removes those directories if they're empty, so any of your own (or your desktop's) user units stay untouched. Nothing system-wide was changed; the <code>logger</code> line stays in the journal until it rotates out.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Run <code>systemd-analyze security --no-pager | head -15</code> and pick a high-exposure system service. Read its unit with <code>systemctl cat</code> and list three sandboxing options from section 11 it could add.</li>
+      <li>Turn <code>hello.service</code> into a template <code>hello@.service</code> that prints <code>tick %i</code>, then start <code>hello@red</code> and <code>hello@blue</code> side by side.</li>
+      <li>Write a <code>.path</code> unit that starts a service whenever a file appears in <code>~/inbox</code> (<code>PathExistsGlob=</code> or <code>DirectoryNotEmpty=</code>; see <code>man systemd.path</code>).</li>
+      <li>Read <code>man systemd.unit</code> (section "Specifiers") and <code>man systemd.time</code> (calendar syntax). They're the two pages you'll come back to most.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 10:</strong> the storage stack: block devices, partitions and GPT, LVM, RAID, device mapper, and how an I/O request travels down to the disk.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day09-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

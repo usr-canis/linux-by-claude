@@ -1,0 +1,757 @@
+<title>Linux Day 14: Building Software</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 14 of 30</div>
+  <h1>Building software: from C source to a running ELF</h1>
+  <p class="lede">Yesterday you watched <code>ld.so</code> load the libraries a program needs. Today you'll see where that program came from. A single <code>gcc hello.c</code> secretly runs four tools in a row: the preprocessor, the compiler, the assembler and the linker. The result is an <strong>ELF</strong> file whose layout the kernel and the loader both understand. You'll learn what's inside object files and executables, what the linker actually does (and why its error messages read the way they do), static vs dynamic linking, how calls to shared libraries are wired up through the PLT and GOT, and how <code>make</code> rebuilds only what changed. The lab takes a tiny program through every stage, then breaks a link and a Makefile in the two ways that catch everybody.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 6 (execve, syscalls), Day 13 (shared libraries, ld.so)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#pipeline">The four-stage pipeline</a></li>
+      <li><a href="#cpp">Preprocessing</a></li>
+      <li><a href="#cc">Compiling</a></li>
+      <li><a href="#obj">Assembling: object files</a></li>
+      <li><a href="#elf">The ELF format</a></li>
+      <li><a href="#link">What the linker does</a></li>
+      <li><a href="#static">Static vs dynamic, PIE and ASLR</a></li>
+      <li><a href="#plt">Calling into a shared library: PLT and GOT</a></li>
+      <li><a href="#debug">Debug info and stripping</a></li>
+      <li><a href="#make">make: rebuild only what changed</a></li>
+      <li><a href="#beyond">configure, CMake, Meson, and installing from source</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="pipeline">1. The four-stage pipeline</h2>
+  <p><code>gcc</code> is a <strong>driver</strong>: it doesn't compile anything itself, it runs other programs in order and passes temporary files between them. <code>gcc -v</code> shows each step.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 270" role="img" aria-label="Left to right: hello.c goes into the preprocessor cpp, producing hello.i, expanded C with all headers pasted in. The compiler cc1 turns that into hello.s, assembly text. The assembler as turns that into hello.o, an ELF relocatable object with machine code, symbols and relocations. The linker ld, run via collect2, combines hello.o with startup files crt1.o, crti.o and others and with libc, producing hello, an ELF executable. At run time the kernel's execve maps it and ld.so loads libc.so.6. Flags to stop early: -E after preprocessing, -S after compiling, -c after assembling.">
+        <defs>
+          <marker id="b1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="b1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="40" width="96" height="44" rx="5" class="box"/><text x="58" y="67" text-anchor="middle" class="t">hello.c</text>
+        <line x1="108" y1="62" x2="134" y2="62" class="ln" marker-end="url(#b1a)"/>
+        <rect x="138" y="30" width="100" height="64" rx="6" class="box-a"/><text x="188" y="56" text-anchor="middle" class="th">cpp</text><text x="188" y="76" text-anchor="middle" class="ts">preprocess</text>
+        <line x1="240" y1="62" x2="266" y2="62" class="ln" marker-end="url(#b1a)"/><text x="253" y="110" text-anchor="middle" class="ts">.i</text>
+        <rect x="270" y="30" width="100" height="64" rx="6" class="box-a"/><text x="320" y="56" text-anchor="middle" class="th">cc1</text><text x="320" y="76" text-anchor="middle" class="ts">compile</text>
+        <line x1="372" y1="62" x2="398" y2="62" class="ln" marker-end="url(#b1a)"/><text x="385" y="110" text-anchor="middle" class="ts">.s</text>
+        <rect x="402" y="30" width="100" height="64" rx="6" class="box-a"/><text x="452" y="56" text-anchor="middle" class="th">as</text><text x="452" y="76" text-anchor="middle" class="ts">assemble</text>
+        <line x1="504" y1="62" x2="530" y2="62" class="ln" marker-end="url(#b1a)"/><text x="517" y="110" text-anchor="middle" class="ts">.o</text>
+        <rect x="534" y="30" width="100" height="64" rx="6" class="box-a"/><text x="584" y="56" text-anchor="middle" class="th">ld</text><text x="584" y="76" text-anchor="middle" class="ts">link</text>
+        <line x1="636" y1="62" x2="662" y2="62" class="ln" marker-end="url(#b1a)"/>
+        <rect x="666" y="40" width="84" height="44" rx="5" class="box-w"/><text x="708" y="67" text-anchor="middle" class="t">hello</text>
+        <text x="188" y="126" text-anchor="middle" class="ts">gcc -E</text><text x="320" y="126" text-anchor="middle" class="ts">gcc -S</text><text x="452" y="126" text-anchor="middle" class="ts">gcc -c</text><text x="584" y="126" text-anchor="middle" class="ts">gcc</text>
+        <rect x="470" y="160" width="230" height="40" rx="5" class="box"/><text x="585" y="185" text-anchor="middle" class="ts">crt1.o crti.o … + libc</text>
+        <line x1="584" y1="156" x2="584" y2="98" class="ln dash" marker-end="url(#b1a)"/>
+        <line x1="708" y1="88" x2="708" y2="222" class="la" marker-end="url(#b1b)"/>
+        <rect x="430" y="226" width="320" height="34" rx="5" class="box-w"/><text x="590" y="248" text-anchor="middle" class="ts">run: execve → ld.so → libc.so.6 → main (Day 13)</text>
+        <text x="20" y="180" class="ts">Stop after any stage with the flag beneath it,</text><text x="20" y="198" class="ts">and look at the intermediate file.</text>
+      </svg>
+    </div>
+    <figcaption>The first three stages run once per <code>.c</code> file (a "translation unit"); the linker runs once, combining all of them. That split is what lets <code>make</code> recompile only the files that changed.</figcaption>
+  </figure>
+  <p>On Debian and Ubuntu install the toolchain with <code>sudo apt install build-essential</code> (gcc, g++, make, libc headers). On Fedora: <code>sudo dnf install gcc make</code>, or the whole <code>sudo dnf group install development-tools</code>. <code>clang</code> works as a drop-in alternative for almost everything today.</p>
+
+  <h2 id="cpp">2. Preprocessing</h2>
+  <p>The preprocessor is a text-substitution engine that runs before the compiler sees any C. It handles every line starting with <code>#</code>:</p>
+  <ul>
+    <li><code>#include &lt;stdio.h&gt;</code> pastes in the entire header file, recursively. A five-line hello world becomes ~800 lines after preprocessing. Angle brackets search the system include paths (<code>/usr/include</code> and friends, listed by <code>gcc -v</code>); quotes search the source file's own directory first.</li>
+    <li><code>#define GREETING "Hello"</code> replaces every later <code>GREETING</code> token. <code>-DNAME=value</code> on the command line does the same.</li>
+    <li><code>#if</code>/<code>#ifdef</code> include or drop blocks of code: that's how one source tree supports Linux, BSD and Windows, and how <strong>include guards</strong> (<code>#ifndef MATHX_H</code> / <code>#define MATHX_H</code>) stop a header from being pasted twice.</li>
+  </ul>
+  <p>Headers contain <strong>declarations</strong> ("a function <code>printf</code> exists, taking these arguments"), not the code itself. The code lives in libc, and only the linker connects the two. Keep that split in mind: it explains most errors in section 6.</p>
+
+  <h2 id="cc">3. Compiling</h2>
+  <p><code>cc1</code> parses the preprocessed C, checks types, converts it to an internal representation, optimises it, and emits <strong>assembly</strong> for the target CPU. The optimisation level changes the output dramatically:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Flag</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>-O0</code> (default)</td><td>No optimisation: every variable lives in memory, code maps line by line to source. Best for debugging.</td></tr>
+      <tr><td><code>-O1</code>, <code>-O2</code></td><td>Standard optimisations. <code>-O2</code> is what distros build packages with.</td></tr>
+      <tr><td><code>-O3</code></td><td>Aggressive: more inlining and vectorisation; bigger code, not always faster.</td></tr>
+      <tr><td><code>-Os</code>, <code>-Oz</code></td><td>Optimise for size.</td></tr>
+      <tr><td><code>-g</code></td><td>Add debug information (section 9). Independent of <code>-O</code>.</td></tr>
+      <tr><td><code>-Wall -Wextra</code></td><td>Turn on most useful warnings. Always use them; add <code>-Werror</code> in CI to make them fatal.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Distributions also enable <strong>hardening</strong> options: <code>-D_FORTIFY_SOURCE</code> (checked versions of risky libc calls like <code>memcpy</code> and <code>printf</code>), <code>-fstack-protector-strong</code> (stack canaries against buffer overflows), <code>-fstack-clash-protection</code>, <code>-fcf-protection</code> (control-flow integrity on x86), PIE, and full RELRO. Ubuntu's gcc turns several of these on <em>by default</em> for everything you compile. That's why, at <code>-O1</code> and above on Ubuntu, a call to <code>printf</code> may turn into <code>__printf_chk</code> in the assembly. Fedora's gcc applies them through the flags its package builds use (<code>rpm --eval %optflags</code>), so a plain <code>gcc</code> on Fedora gives you fewer of them. <code>gcc -Q --help=common | grep -E 'stack-protector|pie'</code> shows what's enabled.</p>
+
+  <h2 id="obj">4. Assembling: object files</h2>
+  <p>The assembler <code>as</code> turns assembly text into machine code in a <strong>relocatable object file</strong> (<code>.o</code>). It's machine code with holes in it: the compiler couldn't know where <code>printf</code> or even your own global variables will end up in memory. So the object file contains three things:</p>
+  <ul>
+    <li><strong>Sections</strong> of bytes: <code>.text</code> (code), <code>.rodata</code> (read-only data: string literals), <code>.data</code> (initialised globals), <code>.bss</code> (zero-initialised globals; it takes no space in the file, only a size).</li>
+    <li>A <strong>symbol table</strong>: names this file <em>defines</em> (<code>main</code>, <code>counter</code>) and names it <em>uses but doesn't define</em> (<code>printf</code>, marked <code>U</code> for undefined).</li>
+    <li><strong>Relocations</strong>: a to-do list for the linker, such as "at offset 0x2a in .text, put the address of <code>printf</code>, PC-relative".</li>
+  </ul>
+<pre><span class="p">$ </span>nm hello.o
+0000000000000000 D counter      <span class="c">D = initialised data</span>
+0000000000000000 T main         <span class="c">T = text (code)</span>
+                 U printf       <span class="c">U = undefined here, must come from elsewhere</span>
+0000000000000000 B scratch      <span class="c">B = bss (zero-initialised)</span></pre>
+  <p>All addresses are 0: nothing has been placed yet. That's the linker's job.</p>
+
+  <h2 id="elf">5. The ELF format</h2>
+  <p><strong>ELF</strong> (Executable and Linkable Format) is the one file format Linux uses for object files, executables, shared libraries and core dumps. Its key idea is two parallel views of the same bytes:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 330" role="img" aria-label="An ELF file in the middle: ELF header at the start, program header table, then sections .interp, .text, .rodata, .data, .bss (no file space), .symtab, .strtab, .debug sections, and the section header table at the end. On the left, the linking view: the section header table lists every section by name, used by the linker, nm, readelf -S and objdump. On the right, the execution view: the program header table groups sections into a few segments: a read-only LOAD segment, an executable LOAD segment containing .text, a read-only LOAD containing .rodata, and a read-write LOAD containing .data and .bss, plus INTERP naming ld.so. The kernel and ld.so use only segments; symbol tables and debug sections are not loaded.">
+        <defs>
+          <marker id="b2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <text x="380" y="18" text-anchor="middle" class="th">the file</text>
+        <rect x="280" y="28" width="200" height="26" rx="3" class="box-a"/><text x="380" y="46" text-anchor="middle" class="ts">ELF header</text>
+        <rect x="280" y="54" width="200" height="26" rx="3" class="box-a"/><text x="380" y="72" text-anchor="middle" class="ts">program header table</text>
+        <rect x="280" y="80" width="200" height="22" rx="3" class="box"/><text x="380" y="96" text-anchor="middle" class="ts">.interp</text>
+        <rect x="280" y="102" width="200" height="30" rx="3" class="box-w"/><text x="380" y="122" text-anchor="middle" class="ts">.text (code)</text>
+        <rect x="280" y="132" width="200" height="22" rx="3" class="box"/><text x="380" y="148" text-anchor="middle" class="ts">.rodata</text>
+        <rect x="280" y="154" width="200" height="22" rx="3" class="box"/><text x="380" y="170" text-anchor="middle" class="ts">.data · (.bss: size only)</text>
+        <rect x="280" y="176" width="200" height="22" rx="3" class="box dash"/><text x="380" y="192" text-anchor="middle" class="ts">.symtab · .strtab</text>
+        <rect x="280" y="198" width="200" height="22" rx="3" class="box dash"/><text x="380" y="214" text-anchor="middle" class="ts">.debug_* (with -g)</text>
+        <rect x="280" y="220" width="200" height="26" rx="3" class="box-a"/><text x="380" y="238" text-anchor="middle" class="ts">section header table</text>
+        <text x="120" y="96" text-anchor="middle" class="th">linking view</text>
+        <text x="120" y="118" text-anchor="middle" class="ts">sections, by name</text>
+        <text x="120" y="138" text-anchor="middle" class="ts">used by ld, nm, objdump,</text>
+        <text x="120" y="156" text-anchor="middle" class="ts">readelf -S</text>
+        <line x1="210" y1="232" x2="274" y2="232" class="ln" marker-end="url(#b2a)"/>
+        <text x="640" y="96" text-anchor="middle" class="th">execution view</text>
+        <text x="640" y="118" text-anchor="middle" class="ts">segments, by permission</text>
+        <text x="640" y="138" text-anchor="middle" class="ts">used by the kernel and ld.so,</text>
+        <text x="640" y="156" text-anchor="middle" class="ts">readelf -l</text>
+        <line x1="550" y1="66" x2="486" y2="66" class="ln" marker-end="url(#b2a)"/>
+        <rect x="560" y="176" width="190" height="24" rx="3" class="box-w"/><text x="655" y="193" text-anchor="middle" class="ts">LOAD R E ← .text</text>
+        <rect x="560" y="204" width="190" height="24" rx="3" class="box"/><text x="655" y="221" text-anchor="middle" class="ts">LOAD R ← .rodata</text>
+        <rect x="560" y="232" width="190" height="24" rx="3" class="box"/><text x="655" y="249" text-anchor="middle" class="ts">LOAD RW ← .data .bss</text>
+        <rect x="560" y="260" width="190" height="24" rx="3" class="box"/><text x="655" y="277" text-anchor="middle" class="ts">INTERP → ld.so path</text>
+        <text x="380" y="300" text-anchor="middle" class="ts">Dashed sections are never loaded into memory; strip removes them.</text>
+        <text x="380" y="318" text-anchor="middle" class="ts">Separate segments mean code is never writable and data is never executable (W^X).</text>
+      </svg>
+    </div>
+  </figure>
+  <p>The ELF header's <code>Type</code> tells you what kind of file you have:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Type</th><th>What</th><th><code>file</code> says</th></tr></thead>
+    <tbody>
+      <tr><td><code>REL</code></td><td>Object file (<code>.o</code>), not yet linked</td><td>relocatable</td></tr>
+      <tr><td><code>EXEC</code></td><td>Executable at a fixed address (non-PIE)</td><td>executable</td></tr>
+      <tr><td><code>DYN</code></td><td>Shared library, <em>or</em> a position-independent executable (PIE, the modern default)</td><td>shared object / pie executable</td></tr>
+      <tr><td><code>CORE</code></td><td>Core dump of a crashed process</td><td>core file</td></tr>
+    </tbody>
+  </table></div>
+  <p>The tools: <code>file</code> (quick identification), <code>readelf -h/-S/-l/-d/-s/-r</code> (header, sections, segments, dynamic section, symbols, relocations), <code>objdump -d</code> (disassemble), <code>nm</code> (symbols), <code>size</code> (text/data/bss totals), <code>strings</code>. All of them only read the file, so they're safe on untrusted binaries, unlike <code>ldd</code> (Day 13).</p>
+
+  <h2 id="link">6. What the linker does</h2>
+  <p>The linker (<code>ld</code>, invoked by gcc through <code>collect2</code>) takes object files and libraries and does two jobs:</p>
+  <ol>
+    <li><strong>Symbol resolution:</strong> every <code>U</code> symbol must match exactly one definition somewhere. Zero matches gives "undefined reference"; two strong definitions give "multiple definition".</li>
+    <li><strong>Relocation:</strong> lay out all sections into the final address space (all <code>.text</code> together, all <code>.data</code> together…), then work through every relocation entry, patching in real addresses or offsets.</li>
+  </ol>
+  <p>gcc also adds files you never mention: <code>crt1.o</code>, <code>crti.o</code>, <code>crtbegin.o</code>… (the "C runtime"). They contain <code>_start</code>, the real entry point: it sets up the stack and calls <code>__libc_start_main</code>, which runs constructors, calls your <code>main</code>, and passes its return value to <code>exit()</code>. That's why the ELF header's entry point is <code>_start</code>, not <code>main</code>.</p>
+  <h3>Reading linker errors</h3>
+<pre>/usr/bin/ld: /tmp/ccZkGvz8.o: in function `main':
+main.c:(.text+0x13): undefined reference to `cube'
+collect2: error: ld returned 1 exit status</pre>
+  <p>Translation: "<code>main()</code> in main.c calls <code>cube</code>, and none of the inputs you gave me defines it." The compiler was happy because a header <em>declared</em> <code>cube</code>; only the linker discovered nobody <em>defined</em> it. Usual causes: forgot to compile or link a <code>.c</code> file, forgot <code>-lfoo</code>, wrong library order (below), or a C++ name-mangling mismatch (<code>extern "C"</code> missing).</p>
+  <h3>Static libraries and the order rule</h3>
+  <p>A static library (<code>libfoo.a</code>) is just an <code>ar</code> archive of <code>.o</code> files. The linker processes its inputs <strong>left to right</strong>, and from an archive it pulls in only the members that define a symbol that is <em>currently</em> undefined. So the order matters:</p>
+<pre><span class="p">$ </span>gcc -L. -lmathx main.c -o calc     <span class="c"># ✗ library scanned first: nothing undefined yet, nothing taken</span>
+<span class="p">$ </span>gcc main.c -L. -lmathx -o calc     <span class="c"># ✓ main.o first creates the need, then the library fills it</span></pre>
+  <p>Rule of thumb: <strong>libraries after the objects that use them</strong>, and a library after any library that depends on it. Shared libraries are more forgiving on some systems, but don't rely on it: Ubuntu's linker uses <code>--as-needed</code> by default, which applies the same left-to-right logic to <code>.so</code> files too.</p>
+
+  <h2 id="static">7. Static vs dynamic, PIE and ASLR</h2>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Dynamic (default)</th><th>Static (<code>-static</code>)</th></tr></thead>
+    <tbody>
+      <tr><td>Library code</td><td>Loaded at run time by ld.so, shared between processes</td><td>Copied into the executable</td></tr>
+      <tr><td>Size of hello world</td><td>~16 KB</td><td>~800 KB</td></tr>
+      <tr><td>Security fixes in libc</td><td>Apply on next start</td><td>Need a rebuild</td></tr>
+      <tr><td>Portability</td><td>Needs compatible libs on the target</td><td>Runs on any Linux of the same architecture</td></tr>
+      <tr><td>Startup</td><td>Loader resolves symbols</td><td>Slightly faster, no loader</td></tr>
+    </tbody>
+  </table></div>
+  <p>Static linking with glibc needs <code>libc.a</code>: on Ubuntu it's in <code>libc6-dev</code> (already installed with gcc), on Fedora install <code>glibc-static</code>. glibc also discourages it, since features like name lookup (NSS) still try to load shared libraries at run time. Go and Rust-with-musl binaries, and tools like busybox, are often static for portability.</p>
+  <h3>PIE and ASLR</h3>
+  <p>A <strong>position-independent executable</strong> is compiled so its code works at any address (it refers to its own data relative to the instruction pointer). The kernel then loads it at a random base each run: <strong>ASLR</strong> (address space layout randomisation). Libraries, the stack and the heap are randomised too. Attackers exploiting a memory bug can no longer hard-code where code lives. PIE is the default on all major distros; <code>-no-pie</code> produces an old-style <code>EXEC</code> at a fixed address (0x400000 on x86-64). You'll see the difference in lab exercise 5. <code>cat /proc/sys/kernel/randomize_va_space</code> should print <code>2</code> (full randomisation).</p>
+
+  <h2 id="plt">8. Calling into a shared library: PLT and GOT</h2>
+  <p>Your code calls <code>printf</code>, but at link time nobody knows where libc will be loaded, and the code pages must stay read-only and shareable. The solution is one level of indirection:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 240" role="img" aria-label="In the program's read-only code, main executes call printf@plt. The PLT stub for printf, also read-only code, executes an indirect jump through a GOT slot. The GOT is a small table of addresses in a writable data page of the program. ld.so fills the GOT slot with the real address of printf inside libc.so.6, either at startup (BIND_NOW, the Ubuntu default) or on the first call (lazy binding). After that, the jump lands directly in libc's printf. With full RELRO, the GOT is made read-only once ld.so has filled it.">
+        <defs>
+          <marker id="b3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="b3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="30" width="170" height="70" rx="6" class="box"/><text x="95" y="54" text-anchor="middle" class="th">main (.text)</text><text x="95" y="78" text-anchor="middle" class="ts">call printf@plt</text>
+        <line x1="182" y1="65" x2="226" y2="65" class="ln" marker-end="url(#b3a)"/>
+        <rect x="230" y="30" width="170" height="70" rx="6" class="box"/><text x="315" y="54" text-anchor="middle" class="th">printf@plt</text><text x="315" y="78" text-anchor="middle" class="ts">jmp *GOT[printf]</text>
+        <line x1="315" y1="104" x2="315" y2="140" class="ln" marker-end="url(#b3a)"/>
+        <rect x="230" y="144" width="170" height="60" rx="6" class="box-a"/><text x="315" y="168" text-anchor="middle" class="th">GOT slot</text><text x="315" y="190" text-anchor="middle" class="ts">0x7fc1…0100</text>
+        <rect x="560" y="30" width="190" height="70" rx="6" class="box-w"/><text x="655" y="54" text-anchor="middle" class="th">libc.so.6</text><text x="655" y="78" text-anchor="middle" class="ts">printf code</text>
+        <path d="M402,174 C480,174 520,65 556,65" class="la" fill="none" marker-end="url(#b3b)"/>
+        <rect x="470" y="160" width="160" height="56" rx="6" class="box-a"/><text x="550" y="184" text-anchor="middle" class="ts">ld.so writes the</text><text x="550" y="202" text-anchor="middle" class="ts">address here</text>
+        <text x="95" y="140" text-anchor="middle" class="ts">read-only, shared</text><text x="95" y="158" text-anchor="middle" class="ts">code pages</text>
+        <text x="315" y="226" text-anchor="middle" class="ts">writable data page (per process)</text>
+      </svg>
+    </div>
+  </figure>
+  <ul>
+    <li>The <strong>PLT</strong> (procedure linkage table) is a set of tiny code stubs in the executable, one per external function.</li>
+    <li>The <strong>GOT</strong> (global offset table) is a table of addresses in a writable data page. The loader fills it in; each process has its own copy, so code pages stay shared.</li>
+    <li><strong>Lazy binding</strong> fills a slot on the first call (fast startup). <strong>Immediate binding</strong> (<code>BIND_NOW</code>, linker flag <code>-z now</code>) fills them all at start, after which <strong>full RELRO</strong> makes the GOT read-only, so a memory-corruption bug can't overwrite it to hijack calls. Ubuntu's toolchain links with <code>BIND_NOW</code> by default; Fedora's package builds do too.</li>
+  </ul>
+  <p>You'll see the stub in the lab: <code>objdump -d</code> shows <code>call … &lt;printf@plt&gt;</code> in <code>main</code>, and the stub's one useful instruction is <code>jmp *…(%rip)</code>, an indirect jump through the GOT.</p>
+
+  <h2 id="debug">9. Debug info and stripping</h2>
+  <p><code>-g</code> adds <strong>DWARF</strong> debug information in <code>.debug_*</code> sections: which address maps to which source line, variable names and types, function boundaries. Debuggers (<code>gdb</code>), profilers (<code>perf</code>, Day 25) and crash reporters use it. It isn't loaded at run time, so it costs disk space, not speed.</p>
+  <p><code>strip</code> removes debug info and the symbol table (<code>.symtab</code>) from a binary. Distros ship stripped binaries and put the debug data in separate packages: <code>*-dbgsym</code> (Ubuntu) or <code>*-debuginfo</code> (Fedora). They're matched to the binary by its <strong>build ID</strong> (the hash <code>file</code> prints). Even simpler, a <strong>debuginfod</strong> server lets gdb download the matching debug info on demand; Ubuntu and Fedora both run one, and recent gdb asks whether to use it.</p>
+  <p>The dynamic symbol table (<code>.dynsym</code>) survives stripping: the loader needs it. That's why <code>nm -D</code> still works on a stripped library.</p>
+
+  <h2 id="make">10. make: rebuild only what changed</h2>
+  <p>For one file, typing <code>gcc</code> is fine. For hundreds, you want to recompile only what changed, in the right order, in parallel. <code>make</code> does that from a <strong>Makefile</strong> of rules:</p>
+<pre>target: prerequisites
+&lt;TAB&gt;recipe (shell commands)</pre>
+  <p>make builds the requested target (or the first one in the file). For each target it first brings every prerequisite up to date, recursively, then runs the recipe <strong>if the target is missing or older than any prerequisite</strong>, comparing modification times. That's the whole algorithm: a dependency graph plus timestamps.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="A dependency graph. calc depends on main.o, square.o and cube.o. main.o depends on main.c and mathx.h; square.o on square.c and mathx.h; cube.o on cube.c and mathx.h. After editing cube.c, only cube.o (newer source) and calc (newer object) are rebuilt. After editing mathx.h, all three objects and calc are rebuilt, but only if make knows about the header dependency.">
+        <defs>
+          <marker id="b4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="320" y="14" width="120" height="36" rx="5" class="box-w"/><text x="380" y="37" text-anchor="middle" class="th">calc</text>
+        <rect x="120" y="90" width="120" height="34" rx="5" class="box"/><text x="180" y="112" text-anchor="middle" class="ts">main.o</text>
+        <rect x="320" y="90" width="120" height="34" rx="5" class="box"/><text x="380" y="112" text-anchor="middle" class="ts">square.o</text>
+        <rect x="520" y="90" width="120" height="34" rx="5" class="box-a"/><text x="580" y="112" text-anchor="middle" class="ts">cube.o ↻</text>
+        <line x1="180" y1="86" x2="350" y2="54" class="ln" marker-end="url(#b4a)"/><line x1="380" y1="86" x2="380" y2="54" class="ln" marker-end="url(#b4a)"/><line x1="580" y1="86" x2="410" y2="54" class="la" marker-end="url(#b4a)"/>
+        <rect x="60" y="164" width="110" height="32" rx="5" class="box"/><text x="115" y="185" text-anchor="middle" class="ts">main.c</text>
+        <rect x="290" y="164" width="110" height="32" rx="5" class="box"/><text x="345" y="185" text-anchor="middle" class="ts">square.c</text>
+        <rect x="560" y="164" width="110" height="32" rx="5" class="box-a"/><text x="615" y="185" text-anchor="middle" class="ts">cube.c (edited)</text>
+        <rect x="410" y="164" width="120" height="32" rx="5" class="box dash"/><text x="470" y="185" text-anchor="middle" class="ts">mathx.h</text>
+        <line x1="115" y1="160" x2="170" y2="128" class="ln" marker-end="url(#b4a)"/><line x1="345" y1="160" x2="370" y2="128" class="ln" marker-end="url(#b4a)"/><line x1="615" y1="160" x2="590" y2="128" class="la" marker-end="url(#b4a)"/>
+        <line x1="440" y1="160" x2="210" y2="128" class="ln dash" marker-end="url(#b4a)"/><line x1="460" y1="160" x2="400" y2="128" class="ln dash" marker-end="url(#b4a)"/><line x1="490" y1="160" x2="560" y2="128" class="ln dash" marker-end="url(#b4a)"/>
+        <text x="380" y="220" text-anchor="middle" class="ts">Dashed edges exist only if you tell make about headers: Challenge A.</text>
+      </svg>
+    </div>
+  </figure>
+  <p>A small but realistic Makefile, which you'll use in the lab:</p>
+<pre>CC      = gcc
+CFLAGS  = -Wall -Wextra -O2
+OBJS    = main.o square.o cube.o
+
+calc: $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $^
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $&lt;
+
+clean:
+	rm -f calc $(OBJS)
+
+.PHONY: clean</pre>
+  <ul>
+    <li><strong>Variables</strong> (<code>CC</code>, <code>CFLAGS</code>) can be overridden from the command line: <code>make CFLAGS=-O0</code>.</li>
+    <li><strong>Automatic variables:</strong> <code>$@</code> = the target, <code>$&lt;</code> = the first prerequisite, <code>$^</code> = all prerequisites.</li>
+    <li><strong>Pattern rule</strong> <code>%.o: %.c</code>: how to make any <code>.o</code> from the <code>.c</code> of the same name. (make even has this rule built in.)</li>
+    <li><strong>.PHONY</strong> marks targets that aren't files, so a stray file named <code>clean</code> can't make the rule "up to date".</li>
+    <li>Recipe lines <strong>must start with a TAB</strong>, not spaces. Spaces give the famous <code>*** missing separator.  Stop.</code></li>
+    <li>Useful flags: <code>make -n</code> (print commands, don't run), <code>make -j$(nproc)</code> (build in parallel), <code>make -B</code> (rebuild everything).</li>
+  </ul>
+  <p>The classic gap: make only knows the dependencies you list. If <code>cube.o</code> depends on <code>mathx.h</code> but the Makefile doesn't say so, editing the header rebuilds nothing, and you can end up running a stale binary. The fix is to let the compiler write dependency files as a side effect: <code>-MMD -MP</code> produces <code>main.d</code> containing <code>main.o: main.c mathx.h</code>, and <code>-include $(OBJS:.o=.d)</code> pulls them into the Makefile.</p>
+
+  <h2 id="beyond">11. configure, CMake, Meson, and installing from source</h2>
+  <p>Real projects need to find libraries, detect compiler features and support many platforms, so they generate their build files:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>System</th><th>You run</th><th>Seen in</th></tr></thead>
+    <tbody>
+      <tr><td>Autotools</td><td><code>./configure --prefix=/usr/local &amp;&amp; make &amp;&amp; sudo make install</code></td><td>GNU projects, older software</td></tr>
+      <tr><td>CMake</td><td><code>cmake -B build &amp;&amp; cmake --build build &amp;&amp; sudo cmake --install build</code></td><td>KDE, LLVM, many C++ projects</td></tr>
+      <tr><td>Meson + Ninja</td><td><code>meson setup build &amp;&amp; ninja -C build &amp;&amp; sudo ninja -C build install</code></td><td>systemd, GNOME, Mesa</td></tr>
+    </tbody>
+  </table></div>
+  <p>All three ask <strong>pkg-config</strong> (<code>pkg-config --cflags --libs libcurl</code>) where a dependency's headers and libraries are; that information comes from the library's -dev/-devel package (Day 13). A "package libcurl was not found" error during configure almost always means "install <code>libcurl4-openssl-dev</code> / <code>libcurl-devel</code>".</p>
+  <div class="note warm">
+    <p><span class="tag">make install bypasses your package manager</span> Files it copies into <code>/usr/local</code> belong to no package: no removal, no updates, no verification (Day 13). Prefer your distro's package; otherwise keep the default <code>--prefix=/usr/local</code> (never <code>/usr</code>), keep the build directory so <code>sudo make uninstall</code> works if the project supports it, or install into your home directory with <code>--prefix=$HOME/.local</code> and no sudo at all.</p>
+  </div>
+
+  <h2 id="pro">12. Pro corner</h2>
+  <ul>
+    <li><strong>Sanitizers:</strong> <code>-fsanitize=address,undefined -g</code> instruments the program to catch buffer overflows, use-after-free and undefined behaviour at run time with an exact stack trace. Use them in tests; they slow the program ~2×.</li>
+    <li><strong>LTO</strong> (<code>-flto</code>): the compiler saves its intermediate representation in the <code>.o</code> files, and optimises across all of them at link time (inlining between files). Fedora and Ubuntu build most packages with it.</li>
+    <li><strong>Dead code removal:</strong> <code>-ffunction-sections -fdata-sections -Wl,--gc-sections</code> puts each function in its own section so the linker can drop unused ones.</li>
+    <li><strong>ccache</strong> caches compiler output keyed by preprocessed input: rebuilding after <code>make clean</code> becomes near-instant.</li>
+    <li><strong>Cross-compiling:</strong> a toolchain like <code>aarch64-linux-gnu-gcc</code> (package <code>gcc-aarch64-linux-gnu</code>) builds ARM64 binaries on x86. The prefix is the <em>target triplet</em>: architecture, vendor/OS, ABI.</li>
+    <li><strong>Symbol visibility:</strong> <code>-fvisibility=hidden</code> plus explicit exports keeps a shared library's internal functions out of <code>.dynsym</code>. That's a smaller ABI to keep stable (Day 13) and faster loading.</li>
+    <li><strong>Reproducibility:</strong> <code>__DATE__</code> macros, absolute paths and random ordering make builds differ byte-for-byte. Flags like <code>-ffile-prefix-map</code> and the <code>SOURCE_DATE_EPOCH</code> variable fix that.</li>
+  </ul>
+
+  <h2 id="recap">13. Recap and quiz</h2>
+  <ul>
+    <li>gcc is a driver: cpp → cc1 → as → ld. <code>-E</code>, <code>-S</code>, <code>-c</code> stop after each stage.</li>
+    <li>Headers declare, libraries define; the linker connects them.</li>
+    <li>Object files have sections (.text, .rodata, .data, .bss), a symbol table (T, D, B, U) and relocations.</li>
+    <li>ELF has a linking view (sections) and an execution view (segments). Types: REL, EXEC, DYN (libraries and PIE), CORE.</li>
+    <li>The linker resolves symbols and applies relocations, adds crt files (<code>_start</code>), and reads inputs left to right. Libraries go after the code that uses them.</li>
+    <li>Dynamic linking is the default; PIE + ASLR randomise addresses; calls into libraries go through PLT stubs and GOT slots, which RELRO can lock.</li>
+    <li><code>-g</code> adds DWARF; <code>strip</code> removes it; distros ship debug info separately or via debuginfod.</li>
+    <li>make = dependency graph + timestamps. TAB-indented recipes, <code>$@ $&lt; $^</code>, <code>.PHONY</code>, and <code>-MMD -MP</code> for header dependencies.</li>
+    <li>Prefer packages; if you must <code>make install</code>, use <code>/usr/local</code> or <code>~/.local</code>.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. A file compiles with <code>gcc -c</code> without complaint, but linking fails with "undefined reference to `curl_easy_init'". Which stage failed and what's missing?</summary><p>The link stage. The header <code>curl/curl.h</code> <em>declared</em> the function, so the compiler was satisfied, but no input defined it. Add <code>-lcurl</code> (after the object files), and make sure the dev package providing <code>libcurl.so</code> is installed.</p></details>
+  <details><summary>2. Why does <code>nm</code> show address 0 for <code>main</code> in <code>hello.o</code>, but 0x1149 in <code>hello</code>?</summary><p>In the object file nothing is placed yet: each section starts at 0. The linker assigns final (for a PIE, base-relative) addresses when it lays out the executable. At run time ASLR adds a random base on top.</p></details>
+  <details><summary>3. <code>int buf[1000000];</code> as a global adds 4 MB to the program's memory but hardly anything to the file. Why?</summary><p>It's zero-initialised, so it goes into <code>.bss</code>, which is stored as a size only. The loader maps that many zero-filled pages at startup. An initialised array (<code>= {1}</code>) would go into <code>.data</code> and really occupy 4 MB in the file.</p></details>
+  <details><summary>4. <code>gcc -lm prog.c</code> fails with "undefined reference to `sqrt'" on Ubuntu but the same command works on another system. What's the portable fix?</summary><p>Put libraries after the sources and objects: <code>gcc prog.c -lm</code>. The linker resolves left to right (and Ubuntu links shared libraries <code>--as-needed</code>), so a library listed before anything needs it gets skipped.</p></details>
+  <details><summary>5. What's the difference between a section and a segment?</summary><p>Sections are the linker's fine-grained, named pieces (.text, .rodata, .symtab…), described by the section header table. Segments are what the loader maps: a few contiguous ranges grouped by permissions (R, R+X, R+W), described by the program header table. Several sections share a segment; some sections (symbols, debug info) belong to no segment at all.</p></details>
+  <details><summary>6. You edited <code>config.h</code>, ran <code>make</code>, got "nothing to be done", and the program still behaves the old way. Why, and what's the robust fix?</summary><p>The Makefile doesn't list <code>config.h</code> as a prerequisite of the objects that include it, so make sees no newer prerequisite. Generate dependencies with <code>-MMD -MP</code> and <code>-include</code> the <code>.d</code> files; as a one-off, <code>make -B</code> rebuilds everything.</p></details>
+  <details><summary>7. Why does a call to <code>printf</code> go through <code>printf@plt</code> instead of jumping straight into libc?</summary><p>libc's address isn't known until run time (and differs per run with ASLR). Patching every call site would make code pages writable and unshareable. Instead calls go to a fixed PLT stub, which jumps through a GOT slot that the loader fills in, in a per-process writable page that full RELRO can then make read-only.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: take a program through every stage</h2>
+    <p>Everything happens in <code>~/linux-lab/day14</code>, as your normal user. You need the toolchain: <code>sudo apt install build-essential</code> (Ubuntu/Debian) or <code>sudo dnf install gcc make binutils</code> (Fedora; add <code>glibc-static</code> for exercise 6). Installing packages is the only change to your system.</p>
+    <p>Outputs were captured on Ubuntu 24.04 x86-64 with gcc 13.3, binutils 2.42 and GNU make 4.3 ("verified"). Addresses, sizes and temporary file names differ between machines and compiler versions. On Fedora some defaults differ, as noted. On ARM64 the assembly and relocation names look different, but every idea is the same.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day14 &amp;&amp; cd ~/linux-lab/day14
+<span class="p">$ </span>cat &gt; hello.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+#define GREETING "Hello, ELF"
+
+int counter = 42;          /* initialised global  -&gt; .data */
+int scratch[1000];         /* zero global         -&gt; .bss  */
+
+int main(void) {
+    printf("%s! counter=%d\n", GREETING, counter);
+    return 0;
+}
+EOF</pre>
+
+    <div class="ex"><h3>1. Watch the driver work <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>gcc --version | head -1
+<span class="p">$ </span>gcc -v hello.c -o hello 2&gt;&amp;1 | grep -E 'cc1 |^ as |collect2' | cut -c1-90</pre>
+<pre class="out">gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+ /usr/libexec/gcc/x86_64-linux-gnu/13/cc1 -quiet -v -imultiarch x86_64-linux-gnu hello.c
+ as -v --64 -o /tmp/ccv78VBH.o /tmp/ccXmPARS.s
+ /usr/libexec/gcc/x86_64-linux-gnu/13/collect2 -plugin /usr/libexec/gcc/x86_64-linux-gnu/13/l</pre>
+      <p>(Verified.) <strong>Look for:</strong> three separate programs: <code>cc1</code> (preprocessor and compiler combined in one binary nowadays), <code>as</code>, and <code>collect2</code> (a wrapper around <code>ld</code>). The intermediate <code>.s</code> and <code>.o</code> go to <code>/tmp</code> and are deleted afterwards. The full <code>gcc -v</code> output also lists the include search path (<code>/usr/include</code>…). On Fedora the paths are <code>/usr/libexec/gcc/x86_64-redhat-linux/14/…</code>.</p>
+    </div>
+
+    <div class="ex"><h3>2. Stop after each stage <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>gcc -E hello.c -o hello.i; wc -l hello.i; tail -5 hello.i
+<span class="p">$ </span>gcc -S -O1 hello.c -o hello.s; grep -E 'main:|call|\.string' hello.s
+<span class="p">$ </span>gcc -c hello.c -o hello.o; file hello.o
+<span class="p">$ </span>gcc hello.o -o hello; file hello; ./hello</pre>
+<pre class="out">823 hello.i
+
+int main(void) {
+    printf("%s! counter=%d\n", "Hello, ELF", counter);
+    return 0;
+}
+	.string	"Hello, ELF"
+	.string	"%s! counter=%d\n"
+main:
+	call	__printf_chk@PLT
+hello.o: ELF 64-bit LSB relocatable, x86-64, version 1 (SYSV), not stripped
+hello: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=62327e…, for GNU/Linux 3.2.0, not stripped
+Hello, ELF! counter=42</pre>
+      <p>(Verified.) <strong>Look for:</strong> 9 lines of C became 823 after headers were pasted in, and <code>GREETING</code> was replaced by its string. In the assembly, Ubuntu's default <code>_FORTIFY_SOURCE</code> turned <code>printf</code> into the checked <code>__printf_chk</code> (section 3); on Fedora you'll likely see plain <code>printf</code>. The object is <em>relocatable</em>; the final file is a <em>pie executable</em> that names its interpreter, <code>ld.so</code>. Open <code>hello.s</code> in a pager: it's readable.</p>
+    </div>
+
+    <div class="ex"><h3>3. Inside the object file <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>nm hello.o
+<span class="p">$ </span>readelf -S -W hello.o | grep -E ' \.(text|data|bss|rodata) '
+<span class="p">$ </span>readelf -r hello.o | head -8
+<span class="p">$ </span>size hello.o hello</pre>
+<pre class="out">0000000000000000 D counter
+0000000000000000 T main
+                 U printf
+0000000000000000 B scratch
+  [ 1] .text             PROGBITS        0000000000000000 000040 000035 00  AX  0   0  1
+  [ 3] .data             PROGBITS        0000000000000000 000078 000004 00  WA  0   0  4
+  [ 4] .bss              NOBITS          0000000000000000 000080 000fa0 00  WA  0   0 32
+  [ 5] .rodata           PROGBITS        0000000000000000 000080 00001b 00   A  0   0  1
+
+Relocation section '.rela.text' at offset 0x210 contains 4 entries:
+  Offset          Info           Type           Sym. Value    Sym. Name + Addend
+00000000000a  000400000002 R_X86_64_PC32     0000000000000000 counter - 4
+000000000013  000300000002 R_X86_64_PC32     0000000000000000 .rodata - 4
+00000000001d  000300000002 R_X86_64_PC32     0000000000000000 .rodata + 7
+00000000002a  000700000004 R_X86_64_PLT32    0000000000000000 printf - 4
+   text	   data	    bss	    dec	    hex	filename
+    168	      4	   4000	   4172	   104c	hello.o
+   1414	    604	   4032	   6050	   17a2	hello</pre>
+      <p>(Verified; compiled at the default <code>-O0</code>.) <strong>Look for:</strong> <code>.bss</code> is 0xfa0 = 4000 bytes (1000 ints) but type <code>NOBITS</code>, and its file offset is the same as <code>.rodata</code>'s, so it occupies nothing in the file. Four relocations are the linker's to-do list: the address of <code>counter</code>, two pieces of <code>.rodata</code> (the two strings, at +0 and +11, adjusted by −4 for PC-relative addressing), and a call to <code>printf</code> via the PLT. The final executable has more text and data than you wrote: crt startup code and dynamic-linking tables.</p>
+    </div>
+
+    <div class="ex"><h3>4. Inside the executable <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>readelf -h hello | grep -E 'Type|Entry'
+<span class="p">$ </span>nm hello | grep -E ' (_start|main)$'
+<span class="p">$ </span>readelf -l -W hello | grep -E 'INTERP|LOAD'
+<span class="p">$ </span>readelf -d hello | grep -E 'NEEDED|FLAGS'</pre>
+<pre class="out">  Type:                              DYN (Position-Independent Executable file)
+  Entry point address:               0x1060
+0000000000001060 T _start
+0000000000001149 T main
+  INTERP         0x000318 0x0000000000000318 0x0000000000000318 0x00001c 0x00001c R   0x1
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x000628 0x000628 R   0x1000
+  LOAD           0x001000 0x0000000000001000 0x0000000000001000 0x00018d 0x00018d R E 0x1000
+  LOAD           0x002000 0x0000000000002000 0x0000000000002000 0x000104 0x000104 R   0x1000
+  LOAD           0x002db8 0x0000000000003db8 0x0000000000003db8 0x00025c 0x001228 RW  0x1000
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x000000000000001e (FLAGS)              BIND_NOW
+ 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE</pre>
+      <p>(Verified.) <strong>Look for:</strong> the entry point is <code>_start</code> (from crt1.o), not <code>main</code>. Four LOAD segments, each with one permission set: read-only headers, <strong>R E</strong> code, read-only constants, and <strong>RW</strong> data. In the last one, the memory size (0x1228) is bigger than the file size (0x25c): that's <code>.bss</code>, zero-filled at load time. <code>BIND_NOW</code> is Ubuntu's default from section 8. <code>hello</code> exits too quickly to inspect, so run <code>cat /proc/self/maps | head -5</code> to see the same r / r-x / rw pattern in the running <code>cat</code> process.</p>
+    </div>
+
+    <div class="ex"><h3>5. PIE and ASLR, measured <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; addr.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+int global = 1;
+int main(void) {
+    int local = 2;
+    printf("main=%p  global=%p  stack=%p  printf=%p\n",
+           (void *)main, (void *)&amp;global, (void *)&amp;local, (void *)printf);
+    return 0;
+}
+EOF
+<span class="p">$ </span>gcc addr.c -o addr &amp;&amp; ./addr &amp;&amp; ./addr
+<span class="p">$ </span>gcc -no-pie addr.c -o addr-nopie &amp;&amp; ./addr-nopie &amp;&amp; ./addr-nopie
+<span class="p">$ </span>cat /proc/sys/kernel/randomize_va_space</pre>
+<pre class="out">main=0x55dfec193159  global=0x55dfec196010  stack=0x7ffe521f4fd4  printf=0x7fc1b3660100
+main=0x55aa392d1159  global=0x55aa392d4010  stack=0x7ffc9f94c444  printf=0x7f8f3f260100
+main=0x401146  global=0x404018  stack=0x7ffc2d1af1f4  printf=0x7f5245c60100
+main=0x401146  global=0x404018  stack=0x7fff71ccadd4  printf=0x7fde02660100
+2</pre>
+      <p>(Verified.) <strong>Look for:</strong> with PIE, everything moves on every run. The last three hex digits of <code>main</code> stay <code>159</code>, because randomisation shifts the whole program by a multiple of the page size, and <code>main</code> sits at offset 0x1159 from the base in this binary (check with <code>nm addr | grep main</code>). Without PIE, <code>main</code> and <code>global</code> are always at the classic fixed addresses near 0x400000; the stack and libc are still randomised. That fixed code is what attackers prefer, and why PIE became the default.</p>
+    </div>
+
+    <div class="ex"><h3>6. Static vs dynamic <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>gcc -static hello.c -o hello-static
+<span class="p">$ </span>ls -l hello hello-static | awk '{print $5, $9}'
+<span class="p">$ </span>file hello-static | cut -c1-80; ldd hello-static; ./hello-static
+<span class="p">$ </span>nm hello-static | grep -cE ' [Tt] '</pre>
+<pre class="out">16032 hello
+785392 hello-static
+hello-static: ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically
+	not a dynamic executable
+Hello, ELF! counter=42
+…</pre>
+      <p>(Verified: the last count was 1119.) <strong>Look for:</strong> ~50× bigger, because the parts of libc it uses (and what <em>they</em> use) were copied in. There's no interpreter: the kernel jumps straight to <code>_start</code>. The last command counts functions inside the static binary: typically well over a thousand, against a handful in the dynamic one. On Fedora, if linking fails with "cannot find -lc", install <code>glibc-static</code>.</p>
+    </div>
+
+    <div class="ex"><h3>7. Find the PLT stub <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>objdump -d --no-show-raw-insn hello | grep -A12 '&lt;main&gt;:' | grep -E 'main|call'
+<span class="p">$ </span>objdump -d --no-show-raw-insn -j .plt.sec hello | tail -4
+<span class="p">$ </span>LD_DEBUG=bindings ./hello 2&gt;&amp;1 | grep "symbol .printf"</pre>
+<pre class="out">0000000000001149 &lt;main&gt;:
+    1172:	call   1050 &lt;printf@plt&gt;
+0000000000001050 &lt;printf@plt&gt;:
+    1050:	endbr64
+    1054:	jmp    *0x2f76(%rip)        # 3fd0 &lt;printf@GLIBC_2.2.5&gt;
+    105a:	nopw   0x0(%rax,%rax,1)
+       458:	binding file ./hello [0] to /lib/x86_64-linux-gnu/libc.so.6 [0]: normal symbol `printf' [GLIBC_2.2.5]</pre>
+      <p>(Verified.) <strong>Look for:</strong> <code>main</code> calls a stub inside the executable at 0x1050. The stub's real work is <code>jmp *0x2f76(%rip)</code>: jump to whatever address is stored at 0x3fd0, the GOT slot for <code>printf</code>. <code>endbr64</code> is a control-flow-integrity marker from <code>-fcf-protection</code>. The loader's binding log shows it filling that slot with libc's <code>printf</code>. On Fedora or older toolchains the stub may live in <code>.plt</code> rather than <code>.plt.sec</code>; drop the <code>-j</code> option and search for <code>printf@plt</code>.</p>
+    </div>
+
+    <div class="ex"><h3>8. Several files and a static library <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>mkdir -p proj &amp;&amp; cd proj
+<span class="p">$ </span>cat &gt; mathx.h &lt;&lt;'EOF'
+#ifndef MATHX_H
+#define MATHX_H
+#define CALC_VERSION 1
+int square(int x);
+int cube(int x);
+#endif
+EOF
+<span class="p">$ </span>printf '#include "mathx.h"\nint square(int x) { return x * x; }\n' &gt; square.c
+<span class="p">$ </span>printf '#include "mathx.h"\nint cube(int x) { return x * square(x); }\n' &gt; cube.c
+<span class="p">$ </span>cat &gt; main.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+#include "mathx.h"
+int main(void) {
+    printf("v%d: square(7)=%d cube(3)=%d\n", CALC_VERSION, square(7), cube(3));
+    return 0;
+}
+EOF
+<span class="p">$ </span>gcc main.c square.c -o calc
+<span class="p">$ </span>gcc -c square.c cube.c &amp;&amp; ar rcs libmathx.a square.o cube.o &amp;&amp; ar t libmathx.a
+<span class="p">$ </span>nm libmathx.a</pre>
+<pre class="out">/usr/bin/ld: /tmp/ccZkGvz8.o: in function `main':
+main.c:(.text+0x13): undefined reference to `cube'
+collect2: error: ld returned 1 exit status
+square.o
+cube.o
+
+square.o:
+0000000000000000 T square
+
+cube.o:
+0000000000000000 T cube
+                 U square</pre>
+      <p>(Verified.) Forgetting <code>cube.c</code> compiled fine and failed at the link: the header declared <code>cube</code>, nobody defined it. The library is just an archive of the two objects; note <code>cube.o</code> itself needs <code>square</code>. Now link against it two ways:</p>
+<pre><span class="p">$ </span>gcc -L. -lmathx main.c -o calc
+<span class="p">$ </span>gcc main.c -L. -lmathx -o calc &amp;&amp; ./calc</pre>
+<pre class="out">/usr/bin/ld: /tmp/ccR34vwj.o: in function `main':
+main.c:(.text+0x13): undefined reference to `cube'
+/usr/bin/ld: main.c:(.text+0x1f): undefined reference to `square'
+collect2: error: ld returned 1 exit status
+v1: square(7)=49 cube(3)=27</pre>
+      <p>(Verified.) <strong>Look for:</strong> same files, different order, opposite result: the left-to-right rule from section 6. When the linker scanned <code>libmathx.a</code> first, nothing was undefined yet, so it took nothing.</p>
+    </div>
+
+    <div class="ex"><h3>9. A Makefile that rebuilds only what changed <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>Still in <code>proj/</code>. <code>printf</code> writes real TAB characters (<code>\t</code>), which matters:</p>
+<pre><span class="p">$ </span>rm -f *.o *.a calc
+<span class="p">$ </span>printf 'CC      = gcc\nCFLAGS  = -Wall -Wextra -O2\nOBJS    = main.o square.o cube.o\n\ncalc: $(OBJS)\n\t$(CC) $(CFLAGS) -o $@ $^\n\n%%.o: %%.c\n\t$(CC) $(CFLAGS) -c -o $@ $&lt;\n\nclean:\n\trm -f calc $(OBJS)\n\n.PHONY: clean\n' &gt; Makefile
+<span class="p">$ </span>cat -A Makefile | sed -n '5,6p'
+<span class="p">$ </span>make
+<span class="p">$ </span>make
+<span class="p">$ </span>touch cube.c; make
+<span class="p">$ </span>make -n clean</pre>
+<pre class="out">calc: $(OBJS)$
+^I$(CC) $(CFLAGS) -o $@ $^$
+gcc -Wall -Wextra -O2 -c -o main.o main.c
+gcc -Wall -Wextra -O2 -c -o square.o square.c
+gcc -Wall -Wextra -O2 -c -o cube.o cube.c
+gcc -Wall -Wextra -O2 -o calc main.o square.o cube.o
+make: 'calc' is up to date.
+gcc -Wall -Wextra -O2 -c -o cube.o cube.c
+gcc -Wall -Wextra -O2 -o calc main.o square.o cube.o
+rm -f calc main.o square.o cube.o</pre>
+      <p>(Verified.) <strong>Look for:</strong> <code>cat -A</code> shows the TAB as <code>^I</code>. The second <code>make</code> did nothing. After <code>touch cube.c</code>, only <code>cube.o</code> and the final link ran: the timestamp rule. <code>make -n</code> printed what it <em>would</em> do. In a big project, add <code>-j$(nproc)</code> and independent objects compile in parallel.</p>
+    </div>
+
+    <div class="ex"><h3>10. Warnings, debug info and strip <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>cd ~/linux-lab/day14
+<span class="p">$ </span>cat &gt; warn.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+int main(void) {
+    int total = 0;
+    for (int i = 0; i &lt; 3; i++) total += i;
+    if (total = 3) printf("three\n");
+    printf("%d\n", "oops");
+    return 0;
+}
+EOF
+<span class="p">$ </span>gcc warn.c -o warn 2&gt;&amp;1 | grep -c warning; gcc -Wall -Wextra warn.c -o warn 2&gt;&amp;1 | grep warning
+<span class="p">$ </span>gcc -g hello.c -o hello-g &amp;&amp; cp hello-g hello-s &amp;&amp; strip hello-s
+<span class="p">$ </span>ls -l hello hello-g hello-s | awk '{print $5, $9}'; readelf -S hello-g | grep -c debug; nm hello-s</pre>
+<pre class="out">1
+warn.c:5:9: warning: suggest parentheses around assignment used as truth value [-Wparentheses]
+warn.c:6:14: warning: format '%d' expects argument of type 'int', but argument 2 has type 'char *' [-Wformat=]
+16032 hello
+17376 hello-g
+14480 hello-s
+6
+nm: hello-s: no symbols</pre>
+      <p>(Verified.) <strong>Look for:</strong> without flags only one warning appears (Ubuntu enables <code>-Wformat</code> by default; Fedora may show none), and the program compiles either way. <code>-Wall -Wextra</code> also catches <code>=</code> used where <code>==</code> was meant, a real bug: the condition is always true. Debug info added 6 <code>.debug_*</code> sections; <code>strip</code> removed them and the symbol table, making the file smaller than even the plain build. Try <code>nm -D hello-s</code>: the dynamic symbols survive.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the stale build</h4>
+<pre><span class="p">$ </span>cd ~/linux-lab/day14/proj
+<span class="p">$ </span>make &gt;/dev/null; ./calc
+<span class="p">$ </span>sed -i 's/CALC_VERSION 1/CALC_VERSION 2/' mathx.h
+<span class="p">$ </span>make; ./calc</pre>
+      <p>You changed the version in the header, but make says everything is up to date and the program still prints <code>v1</code>. Explain, then change the Makefile so that header changes always trigger the right rebuilds, without listing headers by hand.</p>
+      <details><summary>Hint</summary><p>Which prerequisites does make know for <code>main.o</code>? Look up gcc's <code>-MMD</code> and <code>-MP</code> options, and make's <code>-include</code> directive (the leading <code>-</code> means "don't complain if missing").</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">v1: square(7)=49 cube(3)=27
+make: 'calc' is up to date.
+v1: square(7)=49 cube(3)=27</pre>
+        <p>(Verified.) The pattern rule says <code>main.o</code> depends only on <code>main.c</code>. Nothing tells make about <code>mathx.h</code>, so its newer timestamp is ignored and you run a stale binary. Fix: have gcc write the real dependencies while compiling.</p>
+<pre><span class="p">$ </span>sed -i 's/^CFLAGS  = -Wall -Wextra -O2$/CFLAGS  = -Wall -Wextra -O2 -MMD -MP/' Makefile
+<span class="p">$ </span>sed -i 's/^\trm -f calc $(OBJS)$/\trm -f calc $(OBJS) $(OBJS:.o=.d)/' Makefile
+<span class="p">$ </span>printf '\n-include $(OBJS:.o=.d)\n' &gt;&gt; Makefile
+<span class="p">$ </span>make clean &gt;/dev/null; make &gt;/dev/null; ./calc; cat main.d
+<span class="p">$ </span>sed -i 's/CALC_VERSION 2/CALC_VERSION 3/' mathx.h; make; ./calc</pre>
+<pre class="out">v2: square(7)=49 cube(3)=27
+main.o: main.c mathx.h
+mathx.h:
+gcc -Wall -Wextra -O2 -MMD -MP -c -o main.o main.c
+gcc -Wall -Wextra -O2 -MMD -MP -c -o square.o square.c
+gcc -Wall -Wextra -O2 -MMD -MP -c -o cube.o cube.c
+gcc -Wall -Wextra -O2 -MMD -MP -o calc main.o square.o cube.o
+v3: square(7)=49 cube(3)=27</pre>
+        <p>(Verified.) <code>-MMD</code> writes <code>main.d</code> with the exact headers each file included (system headers excluded); <code>-MP</code> adds an empty rule per header so deleting a header later doesn't break the build. Now a header edit rebuilds every object that includes it, and nothing else. CMake and Meson do this for you automatically.</p>
+      </details>
+
+      <h4>Challenge B: "missing separator"</h4>
+<pre><span class="p">$ </span>sed -i 's/^\t/    /' Makefile
+<span class="p">$ </span>make</pre>
+      <p>Explain the error, find the offending lines without opening an editor, and fix them with one command.</p>
+      <details><summary>Hint</summary><p>What did <code>sed</code> just replace? Exercise 9 showed how to make TABs visible.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">Makefile:6: *** missing separator.  Stop.</pre>
+        <p>(Verified.) Recipe lines must begin with a TAB character; editors that convert tabs to spaces cause this constantly. Line 6 is the first recipe. <code>cat -A Makefile</code> shows lines starting with spaces instead of <code>^I</code>. Fix: <code>sed -i 's/^    /\t/' Makefile</code>, then <code>make</code>. (Most editors can show whitespace; many have a Makefile mode that keeps real tabs. GNU make also lets you choose another prefix with <code>.RECIPEPREFIX</code>.)</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day14</pre>
+    <p>Everything was built in that directory. Keep the toolchain; later days use it.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Build <code>warn.c</code> with <code>-fsanitize=address,undefined -g</code>, then write a deliberate out-of-bounds array write and read the sanitizer's report.</li>
+      <li>Compile <code>hello.c</code> with <code>-O0</code>, <code>-O2</code> and <code>-Os</code> and compare <code>size</code> and the assembly of <code>main</code> (<code>gcc -S</code>).</li>
+      <li>Download a small autotools project (GNU <code>hello</code>: <code>apt source hello</code> or from ftp.gnu.org), build it with <code>./configure --prefix=$HOME/.local &amp;&amp; make &amp;&amp; make install</code> and run your own copy, with no root needed.</li>
+      <li>Read <code>man 5 elf</code> and the "Linkers and Loaders"–style walkthrough in <code>info ld</code> under "Options".</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 15:</strong> networking part 1: sockets and the kernel's TCP/IP stack. What happens between <code>connect()</code> and a packet on the wire, and how to see it all with <code>ss</code> and <code>ip</code>.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day14-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

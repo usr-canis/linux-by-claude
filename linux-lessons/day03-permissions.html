@@ -1,0 +1,714 @@
+<title>Linux Day 3: Permissions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 3 of 30</div>
+  <h1>Who may do what: users, groups, permissions and sudo</h1>
+  <p class="lede">Every file has an owner and nine little switches. Every process carries a set of ID numbers. Each time a process touches a file, the kernel compares the two, and that comparison is Linux's whole access control story, plus a few clever exceptions: setuid, ACLs, capabilities and sudo. Today you learn the exact rules, so "Permission denied" stops being a mystery.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 1 (processes), Day 2 (inodes, /proc)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#numbers">Users are numbers</a></li>
+      <li><a href="#files">passwd, shadow, group</a></li>
+      <li><a href="#creds">What a process carries</a></li>
+      <li><a href="#bits">The permission bits</a></li>
+      <li><a href="#check">How the kernel decides</a></li>
+      <li><a href="#dirs">Directories are different</a></li>
+      <li><a href="#chmod">chmod, chown, umask</a></li>
+      <li><a href="#special">setuid, setgid, sticky</a></li>
+      <li><a href="#acl">ACLs: beyond owner/group/other</a></li>
+      <li><a href="#sudo">root, su and sudo</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="numbers">1. Users are numbers</h2>
+  <p>The kernel has no idea what "sam" means. It only knows numbers: a <strong>UID</strong> (user ID) and <strong>GIDs</strong> (group IDs). Every inode stores one owner UID and one owner GID. Every process carries UIDs and GIDs. Names exist only for humans, and are translated by user-space libraries.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="ls asks glibc to turn UID 1000 into a name; glibc reads nsswitch.conf and asks files (/etc/passwd), systemd or LDAP; the kernel only stores and compares numbers.">
+        <defs>
+          <marker id="u1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="15" y="20" width="200" height="66" rx="6" class="box-w"/>
+        <text x="115" y="46" text-anchor="middle" class="th">kernel</text>
+        <text x="115" y="68" text-anchor="middle" class="ts">inode owner = 1000, 1000</text>
+        <rect x="280" y="20" width="200" height="66" rx="6" class="box"/>
+        <text x="380" y="46" text-anchor="middle" class="th">ls -l (via glibc)</text>
+        <text x="380" y="68" text-anchor="middle" class="ts">getpwuid(1000) → ?</text>
+        <rect x="545" y="20" width="200" height="66" rx="6" class="box-a"/>
+        <text x="645" y="46" text-anchor="middle" class="th">/etc/nsswitch.conf</text>
+        <text x="645" y="68" text-anchor="middle" class="ts">passwd: files systemd sss</text>
+        <line x1="215" y1="53" x2="278" y2="53" class="ln" marker-end="url(#u1)"/>
+        <line x1="480" y1="53" x2="543" y2="53" class="ln" marker-end="url(#u1)"/>
+        <rect x="430" y="125" width="100" height="44" rx="5" class="box"/><text x="480" y="152" text-anchor="middle" class="t">/etc/passwd</text>
+        <rect x="545" y="125" width="100" height="44" rx="5" class="box"/><text x="595" y="152" text-anchor="middle" class="t">systemd</text>
+        <rect x="660" y="125" width="85" height="44" rx="5" class="box"/><text x="702" y="152" text-anchor="middle" class="t">LDAP/AD</text>
+        <line x1="645" y1="86" x2="480" y2="123" class="ln dash" marker-end="url(#u1)"/>
+        <line x1="645" y1="86" x2="595" y2="123" class="ln dash" marker-end="url(#u1)"/>
+        <line x1="645" y1="86" x2="702" y2="123" class="ln dash" marker-end="url(#u1)"/>
+        <text x="15" y="135" class="ts">The kernel stores and compares numbers.</text>
+        <text x="15" y="153" class="ts">Names are looked up only for display</text>
+        <text x="15" y="171" class="ts">and for commands like chown sam.</text>
+        <text x="480" y="195" text-anchor="middle" class="ts">first source that answers wins</text>
+      </svg>
+    </div>
+    <figcaption>This is why a USB disk moved to another machine can show files owned by a different person: same UID number, different name on that machine.</figcaption>
+  </figure>
+
+  <p>Standard ranges (set in <code>/etc/login.defs</code>):</p>
+  <div class="tbl"><table>
+    <thead><tr><th>UID</th><th>Who</th></tr></thead>
+    <tbody>
+      <tr><td><code>0</code></td><td><strong>root</strong>. The kernel treats UID 0 specially; the name doesn't matter.</td></tr>
+      <tr><td><code>1–999</code></td><td>System accounts for services: <code>www-data</code>, <code>systemd-resolve</code>, <code>sshd</code>. Usually no password and no login shell.</td></tr>
+      <tr><td><code>1000+</code></td><td>Humans. The first user created at install gets 1000.</td></tr>
+      <tr><td><code>65534</code></td><td><strong>nobody</strong>: an account that owns nothing, used when a process should have no privileges at all.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Running services as separate users is the oldest sandbox in Unix: if the web server is compromised, the attacker gets <code>www-data</code>'s rights, not yours or root's.</p>
+
+  <h2 id="files">2. passwd, shadow, group</h2>
+  <p>On a normal machine, accounts live in four text files in <code>/etc</code>. Fields are separated by colons.</p>
+<pre><span class="c"># /etc/passwd   (world-readable)</span>
+sam:x:1000:1000:Sam Rao,,,:/home/sam:/bin/bash
+<span class="c">#  name : pw : UID : primary GID : comment (GECOS) : home : login shell</span>
+
+<span class="c"># /etc/shadow   (root only)</span>
+sam:$y$j9T$Fz…$Qd…:20018:0:99999:7:::
+<span class="c">#  name : password hash : last change (days since 1970) : min : max : warn : …</span>
+
+<span class="c"># /etc/group</span>
+sudo:x:27:sam
+<span class="c">#  group name : pw : GID : extra members (comma-separated)</span></pre>
+  <ul>
+    <li>The <code>x</code> in <code>passwd</code> means "the hash is in <code>shadow</code>". Long ago hashes were in <code>passwd</code> itself, readable by everyone, which made offline cracking easy.</li>
+    <li>The hash prefix names the algorithm: <code>$y$</code> is yescrypt (current Debian, Ubuntu, Fedora), <code>$6$</code> is SHA-512 crypt. <code>!</code> or <code>*</code> means "no password login possible". On Ubuntu, root's entry is locked this way by default.</li>
+    <li>A user's <strong>primary group</strong> is the GID in <code>passwd</code>. <strong>Supplementary groups</strong> are every group in <code>/etc/group</code> that lists the user. Most distros give each user a private group with the same name ("user private groups").</li>
+    <li>A shell of <code>/usr/sbin/nologin</code> or <code>/bin/false</code> blocks interactive logins for service accounts.</li>
+  </ul>
+  <p>Always query through NSS rather than reading the files, so LDAP, Active Directory and systemd users are included: <code>getent passwd sam</code>, <code>getent group sudo</code>, <code>id sam</code>. Never edit these files with a normal editor; use <code>useradd</code>/<code>usermod</code>/<code>passwd</code>, or <code>vipw</code>/<code>vigr</code>, which lock the files and check syntax.</p>
+
+  <h2 id="creds">3. What a process carries</h2>
+  <p>Permissions belong to <em>processes</em>, not people. When you log in, the login program (running as root) looks you up, then switches to your IDs before starting your shell. Every process your shell creates inherits a copy (Day 1: fork copies everything).</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="Process credentials: real, effective, saved and filesystem UID; same four for GID; supplementary group list; capability sets. The effective IDs are what permission checks use.">
+        <rect x="15" y="15" width="730" height="180" rx="8" class="box"/>
+        <text x="35" y="42" class="th">struct cred of one process (simplified)</text>
+        <rect x="35" y="58" width="160" height="56" rx="5" class="box"/><text x="115" y="82" text-anchor="middle" class="t">real UID 1000</text><text x="115" y="100" text-anchor="middle" class="ts">who started it</text>
+        <rect x="210" y="58" width="160" height="56" rx="5" class="box-a"/><text x="290" y="82" text-anchor="middle" class="t">effective UID 1000</text><text x="290" y="100" text-anchor="middle" class="ts">used for checks</text>
+        <rect x="385" y="58" width="160" height="56" rx="5" class="box"/><text x="465" y="82" text-anchor="middle" class="t">saved UID 1000</text><text x="465" y="100" text-anchor="middle" class="ts">to switch back</text>
+        <rect x="560" y="58" width="165" height="56" rx="5" class="box"/><text x="642" y="82" text-anchor="middle" class="t">fs UID 1000</text><text x="642" y="100" text-anchor="middle" class="ts">= effective, nearly always</text>
+        <rect x="35" y="128" width="335" height="50" rx="5" class="box-a"/><text x="202" y="150" text-anchor="middle" class="t">GIDs (same four) + groups: 4 24 27 1000</text><text x="202" y="168" text-anchor="middle" class="ts">supplementary list, fixed at login</text>
+        <rect x="385" y="128" width="340" height="50" rx="5" class="box-w"/><text x="555" y="150" text-anchor="middle" class="t">capabilities (Day 23)</text><text x="555" y="168" text-anchor="middle" class="ts">root's powers, split into ~40 pieces</text>
+      </svg>
+    </div>
+    <figcaption>Look at your own: <code>grep -E '^(Uid|Gid|Groups)' /proc/$$/status</code>. The four numbers on each line are real, effective, saved and filesystem.</figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>Effective</strong> IDs are what the kernel checks. Normally all four are equal.</li>
+    <li>They differ only when a program is <strong>setuid</strong> (section 8): <code>passwd</code> runs with effective UID 0 but real UID 1000, so it knows who called it while having root's power.</li>
+    <li><strong>The group list is copied at login.</strong> If you run <code>sudo usermod -aG docker sam</code>, your existing shells don't get the new group. Log out and in again, or start a new login shell with <code>su - sam</code>, or use <code>newgrp docker</code> for one shell. This trips up nearly everyone once.</li>
+  </ul>
+
+  <h2 id="bits">4. The permission bits</h2>
+  <p>Each inode has a 12-bit mode: three special bits, then read/write/execute for three classes of user: the owner (<strong>u</strong>ser), the owning <strong>g</strong>roup, and everyone else (<strong>o</strong>ther).</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 200" role="img" aria-label="ls -l string -rwxr-x--- broken into type, user rwx, group r-x, other ---; octal 7 5 0 computed as r=4 w=2 x=1; special bits setuid 4, setgid 2, sticky 1 form a fourth leading octal digit.">
+        <text x="20" y="34" class="ts">ls -l shows</text>
+        <g>
+          <rect x="120" y="15" width="40" height="34" rx="4" class="box"/><text x="140" y="38" text-anchor="middle" class="t">-</text>
+          <rect x="170" y="15" width="40" height="34" rx="4" class="box-a"/><text x="190" y="38" text-anchor="middle" class="t">r</text>
+          <rect x="210" y="15" width="40" height="34" rx="4" class="box-a"/><text x="230" y="38" text-anchor="middle" class="t">w</text>
+          <rect x="250" y="15" width="40" height="34" rx="4" class="box-a"/><text x="270" y="38" text-anchor="middle" class="t">x</text>
+          <rect x="300" y="15" width="40" height="34" rx="4" class="box-w"/><text x="320" y="38" text-anchor="middle" class="t">r</text>
+          <rect x="340" y="15" width="40" height="34" rx="4" class="box-w"/><text x="360" y="38" text-anchor="middle" class="t">-</text>
+          <rect x="380" y="15" width="40" height="34" rx="4" class="box-w"/><text x="400" y="38" text-anchor="middle" class="t">x</text>
+          <rect x="430" y="15" width="40" height="34" rx="4" class="box"/><text x="450" y="38" text-anchor="middle" class="t">-</text>
+          <rect x="470" y="15" width="40" height="34" rx="4" class="box"/><text x="490" y="38" text-anchor="middle" class="t">-</text>
+          <rect x="510" y="15" width="40" height="34" rx="4" class="box"/><text x="530" y="38" text-anchor="middle" class="t">-</text>
+        </g>
+        <text x="140" y="70" text-anchor="middle" class="ts">type</text>
+        <text x="230" y="70" text-anchor="middle" class="ts">user (owner)</text>
+        <text x="360" y="70" text-anchor="middle" class="ts">group</text>
+        <text x="490" y="70" text-anchor="middle" class="ts">other</text>
+        <text x="230" y="98" text-anchor="middle" class="t">4+2+1 = 7</text>
+        <text x="360" y="98" text-anchor="middle" class="t">4+0+1 = 5</text>
+        <text x="490" y="98" text-anchor="middle" class="t">0+0+0 = 0</text>
+        <text x="600" y="98" class="th">= 750</text>
+        <rect x="120" y="125" width="620" height="60" rx="6" class="box"/>
+        <text x="140" y="149" class="t">special digit in front:  setuid 4 · setgid 2 · sticky 1</text>
+        <text x="140" y="171" class="ts">4755 → -rwsr-xr-x    2775 → drwxrwsr-x    1777 → drwxrwxrwt</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>For a regular file, the bits mean what you'd expect: <strong>r</strong> read the contents, <strong>w</strong> change the contents, <strong>x</strong> run it as a program. Two surprises:</p>
+  <ul>
+    <li><strong>A script needs r as well as x</strong> to run, because the interpreter has to read it. A compiled binary needs only x.</li>
+    <li><strong>w on a file does not let you delete it.</strong> Deleting removes a name from a directory, so it's controlled by the <em>directory's</em> permissions (section 6).</li>
+  </ul>
+
+  <h2 id="check">5. How the kernel decides</h2>
+  <p>When a process opens a file, the kernel picks <strong>exactly one</strong> class and checks only that class's bits. The order is fixed:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="Decision: if effective UID is 0, allow (except execute needs at least one x bit). Else if effective UID equals file owner, use user bits only. Else if file group is in process groups, use group bits only. Else use other bits.">
+        <defs>
+          <marker id="u2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="15" y="20" width="160" height="56" rx="6" class="box-w"/><text x="95" y="44" text-anchor="middle" class="t">euid == 0 ?</text><text x="95" y="62" text-anchor="middle" class="ts">(CAP_DAC_OVERRIDE)</text>
+        <rect x="205" y="20" width="160" height="56" rx="6" class="box"/><text x="285" y="44" text-anchor="middle" class="t">euid == owner ?</text>
+        <rect x="395" y="20" width="160" height="56" rx="6" class="box"/><text x="475" y="44" text-anchor="middle" class="t">file GID in</text><text x="475" y="62" text-anchor="middle" class="t">my groups ?</text>
+        <rect x="585" y="20" width="160" height="56" rx="6" class="box"/><text x="665" y="48" text-anchor="middle" class="t">use OTHER bits</text>
+        <line x1="175" y1="48" x2="203" y2="48" class="ln" marker-end="url(#u2)"/><text x="189" y="40" text-anchor="middle" class="ts">no</text>
+        <line x1="365" y1="48" x2="393" y2="48" class="ln" marker-end="url(#u2)"/><text x="379" y="40" text-anchor="middle" class="ts">no</text>
+        <line x1="555" y1="48" x2="583" y2="48" class="ln" marker-end="url(#u2)"/><text x="569" y="40" text-anchor="middle" class="ts">no</text>
+        <line x1="95" y1="76" x2="95" y2="128" class="ln" marker-end="url(#u2)"/>
+        <line x1="285" y1="76" x2="285" y2="128" class="ln" marker-end="url(#u2)"/>
+        <line x1="475" y1="76" x2="475" y2="128" class="ln" marker-end="url(#u2)"/>
+        <text x="105" y="104" class="ts">yes</text><text x="295" y="104" class="ts">yes</text><text x="485" y="104" class="ts">yes</text>
+        <rect x="15" y="130" width="160" height="60" rx="6" class="box-a"/><text x="95" y="154" text-anchor="middle" class="t">allow r/w</text><text x="95" y="172" text-anchor="middle" class="ts">x if any x bit set</text>
+        <rect x="205" y="130" width="160" height="60" rx="6" class="box-a"/><text x="285" y="158" text-anchor="middle" class="t">use USER bits</text>
+        <rect x="395" y="130" width="160" height="60" rx="6" class="box-a"/><text x="475" y="158" text-anchor="middle" class="t">use GROUP bits</text>
+        <text x="380" y="218" text-anchor="middle" class="ts">The first match wins. The kernel never "falls through" to a more generous class.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>The consequence most people never notice: <strong>the owner can have fewer rights than strangers.</strong> A file with mode <code>070</code> (<code>----rwx---</code>) can be read by everyone in its group, but not by its owner, because the owner matches the first test and gets the owner's bits, which are all zero. You'll prove this in lab exercise 3. (The owner can always <code>chmod</code> it back, because changing the mode requires ownership, not permission bits.)</p>
+  <p>Root skips the read and write checks completely. For execute, root still needs at least one x bit to be set somewhere, so root can't accidentally "run" a text file that nobody marked executable.</p>
+  <p>The same check happens on <em>every directory along the path</em>. To open <code>/home/sam/notes/todo.txt</code>, you need x on <code>/</code>, <code>/home</code>, <code>/home/sam</code> and <code>/home/sam/notes</code>, and then r on the file. A single missing x anywhere means "Permission denied".</p>
+
+  <h2 id="dirs">6. Directories are different</h2>
+  <p>A directory is a list of names (Day 2). Its bits control that list, not the files themselves:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Bit</th><th>On a directory it lets you…</th><th>Without it</th></tr></thead>
+    <tbody>
+      <tr><td><strong>r</strong></td><td>list the names (<code>ls</code>)</td><td>you can still open a file if you know its exact name (and have x)</td></tr>
+      <tr><td><strong>w</strong></td><td>create, delete and rename entries (needs x too)</td><td>you can't add or remove files, even ones you own</td></tr>
+      <tr><td><strong>x</strong></td><td>"search": go through it, <code>cd</code> into it, reach anything inside by name</td><td>nothing inside is reachable, even if you can see the names</td></tr>
+    </tbody>
+  </table></div>
+  <p>Useful patterns: <code>711</code> on a home directory lets others reach a known path inside (like <code>~/public_html</code>) without listing your files. <code>r</code> without <code>x</code> is almost never useful: you see names, but <code>ls -l</code> shows <code>?????????</code> for everything because it can't <code>stat</code> them.</p>
+  <p>And the key consequence: <strong>anyone with w+x on a directory can delete any file in it</strong>, including files owned by other people and files with mode <code>000</code>. The file's own bits don't matter. That's what the sticky bit fixes.</p>
+
+  <h2 id="chmod">7. chmod, chown and umask</h2>
+  <h3>chmod</h3>
+<pre>chmod 640 report.txt          <span class="c"># absolute, octal: rw-r-----</span>
+chmod u+x deploy.sh           <span class="c"># add execute for the owner</span>
+chmod go-w shared.txt         <span class="c"># remove write from group and other</span>
+chmod a=r,u+w notes.txt       <span class="c"># everyone read, owner also write → 644</span>
+chmod -R u+rwX,go+rX project  <span class="c"># capital X: execute only on directories (and already-executable files)</span></pre>
+  <p>Only the owner (or root) can <code>chmod</code> a file. Capital <code>X</code> is the safe way to fix a tree recursively: <code>chmod -R 755</code> would make every text file executable, and <code>chmod -R 644</code> would remove x from directories and lock everyone out (break-it challenge A).</p>
+
+  <h3>chown and chgrp</h3>
+  <p><code>chown alice file</code>, <code>chown alice:devs file</code>, <code>chgrp devs file</code>. Only root can give a file to another user. If normal users could, you could create a huge file and give it to someone else to dodge disk quotas, or create a setuid program and give it to root. A normal user <em>can</em> change a file's group, but only to a group they're a member of.</p>
+
+  <h3>umask: the default for new files</h3>
+  <p>Programs ask for a mode when they create a file; most ask for <code>666</code> (rw for everyone) for files and <code>777</code> for directories. The process's <strong>umask</strong> then <em>removes</em> bits: final mode = requested mode AND NOT umask.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>umask</th><th>new file (from 666)</th><th>new directory (from 777)</th><th>Typical for</th></tr></thead>
+    <tbody>
+      <tr><td><code>022</code></td><td><code>644</code> rw-r--r--</td><td><code>755</code> rwxr-xr-x</td><td>root, many servers</td></tr>
+      <tr><td><code>002</code></td><td><code>664</code> rw-rw-r--</td><td><code>775</code> rwxrwxr-x</td><td>users with a private group (common default for regular users on Ubuntu and Fedora)</td></tr>
+      <tr><td><code>077</code></td><td><code>600</code> rw-------</td><td><code>700</code> rwx------</td><td>security-sensitive work</td></tr>
+    </tbody>
+  </table></div>
+  <p>umask is per-process and inherited, like the environment. Set it in <code>~/.bashrc</code> or <code>~/.profile</code> for your shells, or with <code>UMask=</code> in a systemd unit for a service. Note that umask can never <em>add</em> the x bit: a new file from <code>666</code> is never executable, whatever the umask. That's why downloaded scripts need <code>chmod +x</code>.</p>
+
+  <h2 id="special">8. setuid, setgid and sticky</h2>
+  <h3>setuid: run as the file's owner</h3>
+  <p>You can change your own password, but the hash lives in <code>/etc/shadow</code>, which only root can write. How? <code>/usr/bin/passwd</code> is owned by root and has the <strong>setuid</strong> bit (<code>-rwsr-xr-x</code>; the <code>s</code> replaces the owner's x). When <em>any</em> user execs it, the kernel sets the new process's effective UID to the file's owner.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 170" role="img" aria-label="bash with real 1000 and effective 1000 execs /usr/bin/passwd which is owned by root with setuid; the new process has real UID 1000 and effective UID 0; passwd checks real UID to decide whose password to change.">
+        <defs>
+          <marker id="u3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="15" y="40" width="190" height="70" rx="6" class="box"/>
+        <text x="110" y="64" text-anchor="middle" class="th">bash</text>
+        <text x="110" y="86" text-anchor="middle" class="ts">ruid 1000 · euid 1000</text>
+        <rect x="270" y="40" width="220" height="70" rx="6" class="box-w"/>
+        <text x="380" y="64" text-anchor="middle" class="t">execve(/usr/bin/passwd)</text>
+        <text x="380" y="86" text-anchor="middle" class="ts">owner root, mode 4755</text>
+        <rect x="555" y="40" width="190" height="70" rx="6" class="box-a"/>
+        <text x="650" y="64" text-anchor="middle" class="th">passwd</text>
+        <text x="650" y="86" text-anchor="middle" class="ts">ruid 1000 · euid 0</text>
+        <line x1="205" y1="75" x2="268" y2="75" class="la" marker-end="url(#u3)"/>
+        <line x1="490" y1="75" x2="553" y2="75" class="la" marker-end="url(#u3)"/>
+        <text x="380" y="145" text-anchor="middle" class="ts">passwd uses euid 0 to write /etc/shadow, and ruid 1000 to know it may only change sam's password</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Other setuid-root programs you'll find: <code>sudo</code>, <code>su</code>, <code>mount</code>, <code>umount</code>, <code>newgrp</code>, <code>chsh</code>. Each is a potential privilege-escalation hole if it has a bug, so the list is kept short, and admins audit it with <code>find / -perm -4000</code>. Safety rails: the kernel ignores setuid on <strong>scripts</strong> (too easy to exploit), on filesystems mounted <code>nosuid</code> (USB sticks usually are), and modern distros replace several setuid programs with capabilities (section 11).</p>
+
+  <h3>setgid</h3>
+  <ul>
+    <li>On a <strong>program</strong>: run with the file's group as effective GID. Rare today.</li>
+    <li>On a <strong>directory</strong>: very useful. New files created inside get the <em>directory's</em> group instead of the creator's primary group. That's how team folders work: <code>chgrp devs /srv/project; chmod 2775 /srv/project</code>, and with umask <code>002</code> everyone in <code>devs</code> can edit everyone's files. New subdirectories inherit the setgid bit too.</li>
+  </ul>
+
+  <h3>Sticky bit</h3>
+  <p>On a directory, the sticky bit (<code>t</code> in the other-x position) changes the delete rule: you may delete or rename an entry only if you own the <em>file</em>, own the directory, or are root. <code>/tmp</code> is <code>1777</code> (<code>drwxrwxrwt</code>): everyone can create files there, but nobody can delete anyone else's. (On regular files the sticky bit is ignored by Linux.)</p>
+  <p>When the matching x bit is missing, <code>ls</code> shows a capital letter: <code>S</code> or <code>T</code>. That usually means a mistake, like setuid on a non-executable file.</p>
+
+  <h2 id="acl">9. ACLs: beyond owner/group/other</h2>
+  <p>Three classes aren't always enough. "Alice can read this, Bob can read and write it, the rest of the group nothing" needs <strong>POSIX ACLs</strong> (access control lists), supported by ext4, xfs and btrfs.</p>
+<pre>setfacl -m u:alice:r report.txt       <span class="c"># add an entry for user alice</span>
+setfacl -m g:auditors:rx /srv/logs    <span class="c"># add an entry for a group</span>
+setfacl -d -m g:devs:rwX /srv/project <span class="c"># DEFAULT ACL: inherited by new files inside</span>
+getfacl report.txt                    <span class="c"># show everything</span>
+setfacl -b report.txt                 <span class="c"># remove all extra entries</span></pre>
+  <p>A file with an ACL gets a <code>+</code> after its mode in <code>ls -l</code>. One trap: with an ACL present, the <strong>group bits shown by <code>ls</code> become the "mask"</strong>, the maximum any named user or group entry can get. A later <code>chmod g-w</code> silently limits every ACL entry. <code>getfacl</code> shows lines like <code>user:alice:rw- #effective:r--</code> when the mask is cutting rights.</p>
+  <p>The tools come from the <code>acl</code> package: preinstalled on Fedora and on most Ubuntu installs; otherwise <code>sudo apt install acl</code>.</p>
+
+  <h2 id="sudo">10. root, su and sudo</h2>
+  <p>Root (UID 0) passes every permission check. Working as root all the time is dangerous: one typo in a <code>rm -rf</code> and nothing stops you. So modern systems make you <em>step up</em> for single commands.</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th><code>su</code></th><th><code>sudo</code></th></tr></thead>
+    <tbody>
+      <tr><td>Asks for</td><td>the <em>target</em> user's password (root's)</td><td><em>your own</em> password</td></tr>
+      <tr><td>Gives</td><td>a whole shell as that user</td><td>one command (or a shell with <code>sudo -i</code>)</td></tr>
+      <tr><td>Controlled by</td><td>knowing the password</td><td>rules in <code>/etc/sudoers</code>, per user, group and command</td></tr>
+      <tr><td>Logged</td><td>the switch only</td><td>every command, with who ran it</td></tr>
+    </tbody>
+  </table></div>
+  <p>Who may use sudo is decided by <code>/etc/sudoers</code> and files in <code>/etc/sudoers.d/</code>. The default grants everything to one admin group: <strong><code>sudo</code> on Debian/Ubuntu</strong>, <strong><code>wheel</code> on Fedora/RHEL</strong>:</p>
+<pre>%sudo   ALL=(ALL:ALL) ALL
+<span class="c"># %group  on-hosts=(as-users:as-groups)  commands</span>
+deploy  ALL=(root) NOPASSWD: /usr/bin/systemctl restart myapp</pre>
+  <p>Always edit with <code>sudo visudo</code> (or <code>sudo visudo -f /etc/sudoers.d/name</code>). It checks the syntax before saving; a broken sudoers file can lock every admin out of sudo.</p>
+  <p>How it works: <code>sudo</code> is setuid root. It checks the rules, asks for your password through PAM, logs the command, cleans the environment (most variables are dropped, <code>PATH</code> is reset to <code>secure_path</code>, and it sets <code>SUDO_USER</code>), then sets all its UIDs to the target and execs your command. After a successful password it caches your authentication for a few minutes (15 by default) per terminal; <code>sudo -k</code> forgets it.</p>
+  <p>Handy forms: <code>sudo -l</code> (what am I allowed?), <code>sudo -u postgres psql</code> (run as a non-root user), <code>sudo -i</code> (root login shell), <code>sudoedit /etc/hosts</code> (edit as yourself, save as root: your editor never runs as root).</p>
+  <div class="note warm">
+    <p><span class="tag">Classic trap</span> <code>sudo echo "x" &gt; /etc/file</code> fails with "Permission denied". The redirection is done by <em>your</em> shell, as you, before sudo even starts (Day 1). Use <code>echo "x" | sudo tee /etc/file</code> (or <code>tee -a</code> to append), or <code>sudo sh -c 'echo x &gt; /etc/file'</code>.</p>
+  </div>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>Capabilities.</strong> Since Linux 2.2, root's power is split into about 40 capabilities: <code>CAP_NET_BIND_SERVICE</code> (bind ports below 1024), <code>CAP_DAC_OVERRIDE</code> (ignore file permissions), <code>CAP_SYS_ADMIN</code> (a huge grab-bag) and so on. A program can get just one with <code>setcap</code>, instead of being setuid root. <code>getcap -r /usr/bin 2&gt;/dev/null</code> shows which binaries have them. Day 23 goes deep.</li>
+    <li><strong>Attributes are not permissions.</strong> <code>chattr +i file</code> makes a file immutable: not even root can modify or delete it until <code>chattr -i</code>. <code>lsattr</code> shows them. If root gets "Operation not permitted" on a file, check this.</li>
+    <li><strong>Mount options override bits.</strong> <code>noexec</code>, <code>nosuid</code> and <code>ro</code> on a mount win over anything the mode says. Some hardened systems mount <code>/tmp</code> <code>noexec</code>.</li>
+    <li><strong>LSMs add a second gate.</strong> SELinux (Fedora/RHEL) and AppArmor (Ubuntu) can deny an access that the permission bits allow. If the bits look right and you still get "Permission denied", check <code>sudo ausearch -m avc</code> (SELinux) or <code>sudo dmesg | grep -i apparmor</code>. Day 23 again.</li>
+    <li><strong>Numbers leak across boundaries.</strong> NFS, containers and tar archives carry UID numbers, not names. A container's root (UID 0) is real root on the host unless user namespaces remap it (Day 20). Over NFS, root is usually "squashed" to <code>nobody</code>.</li>
+    <li><strong>Polkit</strong> is the other privilege system on desktops: when a GUI asks for your password to install updates or change Wi-Fi, that's polkit, with rules in <code>/usr/share/polkit-1/</code> and <code>/etc/polkit-1/</code>. <code>pkexec</code> is its command-line front end.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>The kernel only knows UID and GID numbers; names come from NSS (<code>/etc/passwd</code>, LDAP, …). <code>getent</code> and <code>id</code> query them.</li>
+    <li>Processes carry real, effective and saved IDs plus a group list fixed at login. Checks use the effective IDs.</li>
+    <li>Exactly one class is checked: owner, else group, else other. Root bypasses r/w checks.</li>
+    <li>On directories: r lists, w adds/removes names, x lets you through. Deleting a file depends on the directory, not the file.</li>
+    <li>umask removes bits from new files. Owner-only chmod; root-only chown to others.</li>
+    <li>setuid runs a program as its owner; setgid on a directory makes groups inherit; sticky stops cross-user deletes in shared directories.</li>
+    <li>ACLs add per-user and per-group entries; sudo grants specific commands to specific people, with logging.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. A file is <code>-rw----r--</code>, owned by sam, group devs. Can sam read it? Can a member of devs? Can a random user?</summary><p>Sam: yes (owner bits rw). A devs member who isn't sam: <strong>no</strong>, the group class matches and its bits are <code>---</code>; there's no fallthrough to "other". A random user: yes, other has r.</p></details>
+  <details><summary>2. You have <code>rw-</code> on <code>notes.txt</code> but get "Permission denied" when you try to delete it. Why?</summary><p>Deleting needs w (and x) on the <em>directory</em> containing the file. The file's own bits are irrelevant. If the directory is sticky, you also need to own the file or the directory.</p></details>
+  <details><summary>3. Your umask is <code>027</code>. What modes do a new file and a new directory get?</summary><p>File: 666 &amp; ~027 = <code>640</code> (rw-r-----). Directory: 777 &amp; ~027 = <code>750</code> (rwxr-x---).</p></details>
+  <details><summary>4. You were just added to the <code>docker</code> group, but <code>docker ps</code> still says permission denied. Why, and what are two fixes?</summary><p>Your shell's group list was fixed at login and doesn't include the new group. Log out and back in, or run <code>newgrp docker</code> (affects that one shell). Check with <code>id</code> vs <code>id $USER</code>: the first shows your process, the second shows the database.</p></details>
+  <details><summary>5. Why does the kernel ignore the setuid bit on shell scripts?</summary><p>The interpreter opens the script by name after the kernel has started it, and an attacker could swap the file (or play with environment variables like <code>IFS</code> and <code>PATH</code>) in between. It was a long history of exploits, so Linux simply doesn't honour setuid on <code>#!</code> scripts.</p></details>
+  <details><summary>6. What does <code>chmod 2770 /srv/team</code> do, and why is it useful?</summary><p>rwx for owner and group, nothing for others, plus setgid on the directory. New files inside inherit the directory's group, so the whole team can share them.</p></details>
+  <details><summary>7. <code>sudo echo hi &gt; /root/x</code> fails. What runs as root and what doesn't?</summary><p>Only <code>echo hi</code> runs as root. The <code>&gt; /root/x</code> is opened by your own non-root shell before sudo starts. Use <code>echo hi | sudo tee /root/x</code>.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: prove every rule</h2>
+    <p>Exercises 1–8 need no root and only touch your scratch folder. Exercises 9 and 10 use <code>sudo</code> for read-only checks and for running commands as the harmless <code>nobody</code> user; they don't change any system settings. Sample outputs are from Ubuntu 24.04 with user <code>sam</code>; Fedora differences are noted.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day03 &amp;&amp; cd ~/linux-lab/day03</pre>
+
+    <div class="ex"><h3>1. Who am I, really? <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>id
+<span class="p">$ </span>getent passwd "$USER"
+<span class="p">$ </span>getent group sudo wheel
+<span class="p">$ </span>grep -E '^(Uid|Gid|Groups)' /proc/$$/status
+<span class="p">$ </span>awk -F: '$3 &gt;= 1000 &amp;&amp; $3 &lt; 65534 {print $1, $3}' /etc/passwd</pre>
+<pre class="out">uid=1000(sam) gid=1000(sam) groups=1000(sam),4(adm),24(cdrom),27(sudo),30(dip),46(plugdev)
+sam:x:1000:1000:Sam Rao,,,:/home/sam:/bin/bash
+sudo:x:27:sam
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+Groups:	4 24 27 30 46 1000
+sam 1000</pre>
+      <p>On Fedora you'll see <code>wheel:x:10:sam</code> instead of the sudo group. <strong>Look for:</strong> the four identical numbers on the Uid line (real, effective, saved, fs). Your primary group shares your username: that's a user private group.</p>
+    </div>
+
+    <div class="ex"><h3>2. Names are just labels for numbers <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>touch mine
+<span class="p">$ </span>ls -l mine; ls -ln mine
+<span class="p">$ </span>stat -c 'owner=%U(%u) group=%G(%g) mode=%a (%A)' mine
+<span class="p">$ </span>ls -l /etc/shadow; cat /etc/shadow</pre>
+<pre class="out">-rw-rw-r-- 1 sam sam 0 Oct 25 05:01 mine
+-rw-rw-r-- 1 1000 1000 0 Oct 25 05:01 mine
+owner=sam(1000) group=sam(1000) mode=664 (-rw-rw-r--)
+-rw-r----- 1 root shadow 1203 Oct 20 06:12 /etc/shadow
+cat: /etc/shadow: Permission denied</pre>
+      <p>On Fedora <code>/etc/shadow</code> is <code>----------</code> (mode 000, root only: root doesn't need the bits). If your <code>mine</code> shows <code>-rw-r--r--</code>, your umask is <code>022</code> rather than <code>002</code>; both are normal (exercise 6).</p>
+    </div>
+
+    <div class="ex"><h3>3. The owner can have fewer rights than the group <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>echo "top secret" &gt; f.txt
+<span class="p">$ </span>chmod 400 f.txt; cat f.txt; echo more &gt;&gt; f.txt
+<span class="p">$ </span>chmod 070 f.txt; ls -l f.txt
+<span class="p">$ </span>cat f.txt
+<span class="p">$ </span>chmod 604 f.txt; cat f.txt</pre>
+<pre class="out">top secret
+bash: f.txt: Permission denied
+----rwx--- 1 sam sam 11 Oct 25 05:02 f.txt
+cat: f.txt: Permission denied
+top secret</pre>
+      <p><strong>Look for:</strong> with <code>070</code> you are in the file's group (your private group), and the group has rwx, yet you're denied. The kernel matched you as <em>owner</em> first and used the owner bits (<code>---</code>). And notice you could still <code>chmod</code> it: changing modes needs ownership, not permission.</p>
+    </div>
+
+    <div class="ex"><h3>4. What r, w and x mean on a directory <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>mkdir d; echo hello &gt; d/a.txt
+<span class="p">$ </span>chmod 600 d                  <span class="c"># r and w, but no x</span>
+<span class="p">$ </span>ls d; ls -l d; cat d/a.txt; cd d
+<span class="p">$ </span>chmod 100 d                  <span class="c"># x only</span>
+<span class="p">$ </span>ls d; cat d/a.txt
+<span class="p">$ </span>chmod 755 d</pre>
+<pre class="out">a.txt
+ls: cannot access 'd/a.txt': Permission denied
+total 0
+-????????? ? ? ? ?            ? a.txt
+cat: d/a.txt: Permission denied
+bash: cd: d: Permission denied
+ls: cannot open directory 'd': Permission denied
+hello</pre>
+      <p><strong>Look for:</strong> with r but no x you can read the <em>names</em>, but can't reach anything (the <code>?????????</code>). With x but no r you can't list, but you can open a file whose name you already know. (If the very first plain <code>ls d</code> also shows an error for you, your <code>ls</code> alias is trying to stat files for colours. Same lesson.)</p>
+    </div>
+
+    <div class="ex"><h3>5. Deletion is the directory's business <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>mkdir box; echo data &gt; box/locked.txt; chmod 000 box/locked.txt
+<span class="p">$ </span>rm -f box/locked.txt &amp;&amp; echo "deleted a 000 file"
+<span class="p">$ </span>echo data &gt; box/keep.txt; chmod 666 box/keep.txt; chmod 555 box
+<span class="p">$ </span>rm -f box/keep.txt
+<span class="p">$ </span>ls -ld /tmp
+<span class="p">$ </span>chmod 755 box</pre>
+<pre class="out">deleted a 000 file
+rm: cannot remove 'box/keep.txt': Permission denied
+drwxrwxrwt 21 root root 4096 Oct 25 05:00 /tmp</pre>
+      <p><strong>Look for:</strong> a file nobody could read or write was deleted easily, while a world-writable file in a read-only directory couldn't be. <code>/tmp</code> ends in <code>t</code>: the sticky bit that stops users deleting each other's files there.</p>
+    </div>
+
+    <div class="ex"><h3>6. umask in action <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>umask; umask -S
+<span class="p">$ </span>touch u-file; mkdir u-dir
+<span class="p">$ </span>( umask 077; touch private; mkdir private-dir )
+<span class="p">$ </span>( umask 027; touch team )
+<span class="p">$ </span>stat -c '%a %A %n' u-file u-dir private private-dir team
+<span class="p">$ </span>umask</pre>
+<pre class="out">0002
+u=rwx,g=rwx,o=rx
+664 -rw-rw-r-- u-file
+775 drwxrwxr-x u-dir
+600 -rw------- private
+700 drwx------ private-dir
+640 -rw-r----- team
+0002</pre>
+      <p>If your umask is <code>0022</code>, the first two are <code>644</code> and <code>755</code>. <strong>Look for:</strong> the umask set inside <code>( … )</code> was gone afterwards. A subshell is a separate process (Day 1), and umask is per-process.</p>
+    </div>
+
+    <div class="ex"><h3>7. Watch setuid change a process's identity <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>ls -l /usr/bin/passwd /usr/bin/sudo
+<span class="p">$ </span>find /usr/bin /usr/sbin -perm -4000 -type f 2&gt;/dev/null</pre>
+<pre class="out">-rwsr-xr-x 1 root root  64152 May 30 12:43 /usr/bin/passwd
+-rwsr-xr-x 1 root root 277936 Apr  8  2024 /usr/bin/sudo
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/mount
+/usr/bin/newgrp
+/usr/bin/passwd
+/usr/bin/su
+/usr/bin/sudo
+/usr/bin/umount
+…</pre>
+      <p>Now catch <code>passwd</code> while it's running. In <strong>terminal 1</strong> run <code>passwd</code> and leave it sitting at the "Current password:" prompt (don't type anything). In <strong>terminal 2</strong>:</p>
+<pre><span class="p">$ </span>ps -C passwd -o pid,ruser,euser,cmd
+<span class="p">$ </span>grep Uid /proc/$(pgrep -x passwd)/status</pre>
+<pre class="out">    PID RUSER    EUSER    CMD
+  51234 sam      root     passwd
+Uid:	1000	0	0	0</pre>
+      <p>Then press <kbd>Ctrl</kbd>+<kbd>C</kbd> in terminal 1; your password is unchanged. <strong>Look for:</strong> real UID 1000, effective and saved UID 0. That's setuid, exactly as in the diagram.</p>
+    </div>
+
+    <div class="ex"><h3>8. A shared team folder with setgid <label><input type="checkbox" id="ex8"> done</label></h3>
+      <p>Pick one of your supplementary groups to play "the team":</p>
+<pre><span class="p">$ </span>team=$(id -Gn | tr ' ' '\n' | grep -vx "$(id -gn)" | head -1); echo "team=$team"
+<span class="p">$ </span>mkdir plain shared
+<span class="p">$ </span>chgrp "$team" plain shared
+<span class="p">$ </span>chmod 2775 shared
+<span class="p">$ </span>touch plain/a shared/a; mkdir shared/sub
+<span class="p">$ </span>ls -ld plain shared; ls -l plain/a shared/a; ls -ld shared/sub</pre>
+<pre class="out">team=adm
+drwxrwxr-x 2 sam adm 4096 Oct 25 05:09 plain
+drwxrwsr-x 3 sam adm 4096 Oct 25 05:09 shared
+-rw-rw-r-- 1 sam sam 0 Oct 25 05:09 plain/a
+-rw-rw-r-- 1 sam adm 0 Oct 25 05:09 shared/a
+drwxrwsr-x 2 sam adm 4096 Oct 25 05:09 shared/sub</pre>
+      <p>On Fedora the team group is likely <code>wheel</code>. If <code>team=</code> is empty, you have no supplementary groups; skip this one. <strong>Look for:</strong> the file in <code>plain</code> got your primary group, the one in <code>shared</code> got the directory's group, and the subdirectory inherited the <code>s</code>.</p>
+    </div>
+
+    <div class="ex"><h3>9. ACLs: let exactly one more user in <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>We'll use <code>/tmp</code> because the <code>nobody</code> user can't get into your home directory at all (try to work out why before reading the answer below). Requires the <code>acl</code> tools and sudo.</p>
+<pre><span class="p">$ </span>L=/tmp/acl-lab-$USER; mkdir -m 700 "$L"; echo "for nobody's eyes only" &gt; "$L/s.txt"; chmod 600 "$L/s.txt"
+<span class="p">$ </span>sudo -u nobody cat "$L/s.txt"
+<span class="p">$ </span>setfacl -m u:nobody:x "$L"
+<span class="p">$ </span>setfacl -m u:nobody:r "$L/s.txt"
+<span class="p">$ </span>ls -ld "$L"; ls -l "$L/s.txt"
+<span class="p">$ </span>getfacl "$L/s.txt"
+<span class="p">$ </span>sudo -u nobody cat "$L/s.txt"
+<span class="p">$ </span>sudo -u nobody ls "$L"</pre>
+<pre class="out">cat: /tmp/acl-lab-sam/s.txt: Permission denied
+drwx--x---+ 2 sam sam 4096 Oct 25 05:12 /tmp/acl-lab-sam
+-rw-r-----+ 1 sam sam 23 Oct 25 05:12 /tmp/acl-lab-sam/s.txt
+getfacl: Removing leading '/' from absolute path names
+# file: tmp/acl-lab-sam/s.txt
+# owner: sam
+# group: sam
+user::rw-
+user:nobody:r--
+group::---
+mask::r--
+other::---
+
+for nobody's eyes only
+ls: cannot open directory '/tmp/acl-lab-sam': Permission denied</pre>
+      <p><strong>Look for:</strong> the <code>+</code> in <code>ls</code>, and the group column now showing <code>r--</code>. That's the <em>mask</em>, not the group entry (which is still <code>---</code>). <code>nobody</code> can read the file by name but can't list the directory, because we gave x but not r.</p>
+      <details><summary>Why can't nobody get into your home directory?</summary><p>Check <code>ls -ld ~</code>. Ubuntu 21.04+ creates homes as <code>750</code> (<code>drwxr-x---</code>) and Fedora as <code>700</code>, so "other" has no x, and nobody can't pass through to anything inside.</p></details>
+    </div>
+
+    <div class="ex"><h3>10. sudo, inspected <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>sudo -l
+<span class="p">$ </span>sudo id
+<span class="p">$ </span>sudo -u nobody id
+<span class="p">$ </span>sudo env | grep -E '^(USER|HOME|SUDO_USER|SUDO_UID|PATH)='
+<span class="p">$ </span>sudo echo hi &gt; /root/x.txt
+<span class="p">$ </span>echo hi | sudo tee /dev/null</pre>
+<pre class="out">User sam may run the following commands on laptop:
+    (ALL : ALL) ALL
+uid=0(root) gid=0(root) groups=0(root)
+uid=65534(nobody) gid=65534(nogroup) groups=65534(nogroup)
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+HOME=/root
+USER=root
+SUDO_USER=sam
+SUDO_UID=1000
+bash: /root/x.txt: Permission denied
+hi</pre>
+      <p>Fedora prints <code>gid=65534(nobody)</code> and a slightly different PATH. Your <code>HOME</code> may show <code>/home/sam</code> on systems configured to keep it. <strong>Look for:</strong> the redirect to <code>/root/x.txt</code> failed because <em>your</em> shell opened it. <code>tee</code> wrote as root. Finally, see the audit trail:</p>
+<pre><span class="p">$ </span>sudo journalctl _COMM=sudo -n 5 --no-pager</pre>
+      <p>Each line records the terminal, working directory, target user and full command (<code>PWD=… ; USER=root ; COMMAND=/usr/bin/id</code>). Plain-text copies also go to <code>/var/log/auth.log</code> on Ubuntu and <code>/var/log/secure</code> on Fedora.</p>
+    </div>
+
+    <div class="ex"><h3>Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the recursive chmod disaster</h4>
+      <p>A teammate wanted to "make the project readable" and set everything to 644. We simulate it (this <code>find</code> applies 644 bottom-up, exactly the damage <code>chmod -R 644</code> intends):</p>
+<pre><span class="p">$ </span>mkdir -p project/src/lib project/docs
+<span class="p">$ </span>echo 'echo built' &gt; project/build.sh; chmod +x project/build.sh
+<span class="p">$ </span>echo 'int main(){}' &gt; project/src/lib/x.c; echo '# Docs' &gt; project/docs/README.md
+<span class="p">$ </span>find project -depth -exec chmod 644 {} +
+<span class="p">$ </span>ls -l project; cat project/docs/README.md; cd project</pre>
+      <p>Everything is broken: <code>???</code> in listings, "Permission denied" on files you own, and <code>cd</code> fails. Repair it so that directories are <code>755</code>, normal files <code>644</code>, and <code>build.sh</code> is executable again. Do it in <strong>one</strong> <code>chmod</code> command for the tree, plus one for the script. No sudo.</p>
+      <details><summary>Hint</summary><p>What's broken is the x bit on directories. Remember capital <code>X</code>, and that you can always chmod files you own.</p></details>
+      <details><summary>Solution</summary>
+<pre>chmod -R u+rwX,go+rX project     <span class="c"># X = x on directories only (none of the files have x now)</span>
+chmod +x project/build.sh
+find project -printf '%m %p\n'   <span class="c"># order may differ</span></pre>
+<pre class="out">755 project
+755 project/docs
+644 project/docs/README.md
+755 project/src
+755 project/src/lib
+644 project/src/lib/x.c
+755 project/build.sh</pre>
+        <p>Why this works even though the tree is locked: <code>chmod -R</code> fixes a directory <em>before</em> descending into it, so each level becomes searchable just in time. The alternative is <code>find project -type d -exec chmod 755 {} +</code> followed by <code>find project -type f -exec chmod 644 {} +</code>. That has a catch: <code>find</code> can't descend into a directory it hasn't fixed yet, and with <code>{} +</code> the fixes are batched until the end, so you'd have to repeat it once per level. Capital X avoids that.</p>
+      </details>
+
+      <h4>Challenge B: "I'm in the group, why can't I write?"</h4>
+<pre><span class="p">$ </span>echo "v1" &gt; plan.txt; chmod 464 plan.txt; ls -l plan.txt
+<span class="p">$ </span>echo "v2" &gt; plan.txt</pre>
+      <p>You own the file and you're in its group, and the group has write permission. Explain why the write fails, then give the <em>smallest</em> permission change that lets you write while keeping group and other exactly as they are.</p>
+      <details><summary>Answer</summary><p>The owner class matched first, and the owner bits are <code>r--</code>. Group bits are never consulted for the owner. The minimal fix is <code>chmod u+w plan.txt</code> (mode <code>664</code>).</p></details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day03 "/tmp/acl-lab-$USER"</pre>
+    <p><code>-f</code> is needed here because of the <code>000</code> and read-only files you made. Nothing outside these two folders was changed.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Read your sudo rules: <code>sudo cat /etc/sudoers</code> and <code>sudo ls /etc/sudoers.d</code>. Identify the line that gives you admin rights.</li>
+      <li>Run <code>getcap -r /usr/bin /usr/sbin 2&gt;/dev/null</code> and look up one capability you find in <code>man 7 capabilities</code>.</li>
+      <li>On a VM you don't mind changing: create a user with <code>sudo useradd -m -s /bin/bash lab1</code>, set up a shared folder for both of you with setgid and a default ACL, test it with <code>sudo -u lab1 -i</code>, then remove it with <code>sudo userdel -r lab1</code>.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 4:</strong> processes: fork and exec up close, PIDs and the process tree, what's inside <code>/proc/&lt;pid&gt;</code>, and why zombies and orphans exist.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day03-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

@@ -1,0 +1,680 @@
+<title>Linux Day 21: cgroups v2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 21 of 30</div>
+  <h1>cgroups v2: limiting and measuring groups of processes</h1>
+  <p class="lede">Yesterday's namespaces decide what a process can <em>see</em>. They do nothing about what it can <em>use</em>: a "contained" process can still eat every CPU, all the RAM and every PID on the machine. <strong>Control groups (cgroups)</strong> fix that. They put processes into a tree of groups, and for each group the kernel can <strong>measure</strong> usage (CPU time, memory, I/O, process count, pressure) and <strong>limit</strong> it. Every Linux system with systemd already runs entirely inside cgroups: each service, each login session and each container has its own group. Today you'll learn the cgroup v2 model, the main controllers and their files, how systemd manages the tree, and what really happens when a group hits its memory limit. In the lab you'll read your machine's tree, cap a program's memory, CPU and process count, watch the OOM killer act inside a group, freeze and kill a whole group at once, and fix the most confusing error in the cgroup interface.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 7 (scheduling), Day 9 (systemd), Day 20 (namespaces), the memory guide</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#big">The big picture: a tree of groups</a></li>
+      <li><a href="#fs">The interface is a filesystem</a></li>
+      <li><a href="#rules">The rules of the tree</a></li>
+      <li><a href="#systemd">How systemd uses cgroups</a></li>
+      <li><a href="#memory">The memory controller</a></li>
+      <li><a href="#cpu">The CPU controller</a></li>
+      <li><a href="#io">I/O and pids</a></li>
+      <li><a href="#psi">Pressure Stall Information</a></li>
+      <li><a href="#core">Freeze, kill and events</a></li>
+      <li><a href="#containers">Containers and cgroups</a></li>
+      <li><a href="#v1">cgroup v1, briefly</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="big">1. The big picture: a tree of groups</h2>
+  <p>A cgroup is a set of processes. cgroups form a single <strong>tree</strong>: every process belongs to exactly one cgroup, and every cgroup except the root has a parent. <strong>Controllers</strong> (memory, cpu, io, pids, cpuset…) are enabled on parts of the tree. Each one distributes its resource from parent to children, and a child can never get more than its parent allows.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 330" role="img" aria-label="The cgroup tree on a typical systemd machine. The root, /sys/fs/cgroup, has three slices: init.scope containing systemd itself, system.slice for services, and user.slice for logins. system.slice contains nginx.service, postgresql.service and docker-abc.scope, each a cgroup with its processes. user.slice contains user-1000.slice, which contains user@1000.service, the user's own systemd, with app.slice holding apps such as firefox scopes. Limits set high in the tree cap everything below: for example MemoryMax 4G on system.slice limits all services together, and MemoryMax 1G on postgresql.service limits only it.">
+        <defs>
+          <marker id="d21a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="290" y="10" width="180" height="40" rx="8" class="box-w"/><text x="380" y="35" text-anchor="middle" class="th">/ (root cgroup)</text>
+        <line x1="330" y1="52" x2="110" y2="88" class="ln" marker-end="url(#d21a)"/>
+        <line x1="380" y1="52" x2="380" y2="88" class="ln" marker-end="url(#d21a)"/>
+        <line x1="430" y1="52" x2="640" y2="88" class="ln" marker-end="url(#d21a)"/>
+        <rect x="30" y="90" width="160" height="40" rx="8" class="box"/><text x="110" y="115" text-anchor="middle" class="ts">init.scope (systemd)</text>
+        <rect x="290" y="90" width="180" height="50" rx="8" class="box-a"/><text x="380" y="112" text-anchor="middle" class="th">system.slice</text><text x="380" y="130" text-anchor="middle" class="ts">MemoryMax=4G (all services)</text>
+        <rect x="560" y="90" width="160" height="40" rx="8" class="box-a"/><text x="640" y="115" text-anchor="middle" class="th">user.slice</text>
+        <line x1="330" y1="142" x2="230" y2="178" class="ln" marker-end="url(#d21a)"/>
+        <line x1="380" y1="142" x2="380" y2="178" class="ln" marker-end="url(#d21a)"/>
+        <line x1="430" y1="142" x2="520" y2="178" class="ln" marker-end="url(#d21a)"/>
+        <rect x="160" y="180" width="150" height="40" rx="6" class="box"/><text x="235" y="205" text-anchor="middle" class="ts">nginx.service</text>
+        <rect x="320" y="180" width="130" height="50" rx="6" class="box"/><text x="385" y="200" text-anchor="middle" class="ts">postgresql</text><text x="385" y="218" text-anchor="middle" class="ts">MemoryMax=1G</text>
+        <rect x="460" y="180" width="140" height="40" rx="6" class="box"/><text x="530" y="205" text-anchor="middle" class="ts">docker-abc.scope</text>
+        <line x1="640" y1="132" x2="660" y2="178" class="ln" marker-end="url(#d21a)"/>
+        <rect x="610" y="180" width="140" height="40" rx="6" class="box-a"/><text x="680" y="205" text-anchor="middle" class="ts">user-1000.slice</text>
+        <line x1="680" y1="222" x2="680" y2="248" class="ln" marker-end="url(#d21a)"/>
+        <rect x="590" y="250" width="160" height="40" rx="6" class="box-a"/><text x="670" y="268" text-anchor="middle" class="ts">user@1000.service</text><text x="670" y="283" text-anchor="middle" class="ts">→ app.slice → firefox…</text>
+        <text x="20" y="270" class="ts">Processes live in the leaves.</text>
+        <text x="20" y="290" class="ts">Limits apply to a group and everything below it.</text>
+        <text x="20" y="310" class="ts">Every number is also measured: usage, peaks, pressure.</text>
+      </svg>
+    </div>
+    <figcaption>This is what <code>systemd-cgls</code> prints on your machine, in tree form. Slices are inner nodes for grouping; services and scopes hold processes.</figcaption>
+  </figure>
+  <p>Two things make cgroups more than a limit switch. First, <strong>hierarchy</strong>: "all services together may use 4 GB, and the database alone 1 GB of that" is natural to express. Second, <strong>accounting is always on</strong>: even with no limits set, you can read exactly how much memory and CPU each service has used, including all its child processes, which <code>top</code> can't easily tell you.</p>
+  <p>Processes are added to a group when created (children inherit their parent's cgroup, like namespaces) or moved explicitly. A process can't escape its group by forking, double-forking or daemonising, which is why systemd can reliably stop "all of a service" (Day 9). The old approach of tracking PID files couldn't do that.</p>
+
+  <h2 id="fs">2. The interface is a filesystem</h2>
+  <p>cgroups v2 is controlled through a special filesystem, <code>cgroup2</code>, mounted at <code>/sys/fs/cgroup</code>. Each directory is a cgroup; making a directory creates one, and removing an empty one deletes it. Files inside are the knobs and gauges:</p>
+<pre><span class="p">$ </span>stat -fc %T /sys/fs/cgroup
+cgroup2fs
+<span class="p">$ </span>cat /proc/self/cgroup
+0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-org.gnome.Terminal.slice/vte-spawn-….scope
+<span class="p">$ </span>cat /sys/fs/cgroup/cgroup.controllers
+cpuset cpu io memory hugetlb pids rdma misc</pre>
+  <div class="tbl"><table>
+    <thead><tr><th>File</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>cgroup.procs</code></td><td>PIDs in this group. <strong>Write a PID to move that process here</strong></td></tr>
+      <tr><td><code>cgroup.controllers</code></td><td>Controllers available to this group (granted by the parent)</td></tr>
+      <tr><td><code>cgroup.subtree_control</code></td><td>Controllers enabled for this group's <em>children</em>: write <code>+memory</code> or <code>-cpu</code></td></tr>
+      <tr><td><code>cgroup.events</code></td><td><code>populated 1</code> if any process is in this subtree; <code>frozen</code></td></tr>
+      <tr><td><code>cgroup.freeze</code>, <code>cgroup.kill</code></td><td>Write 1 to freeze or SIGKILL the whole subtree</td></tr>
+      <tr><td><code>cpu.stat</code></td><td>CPU time used (<code>usage_usec</code>, <code>user_usec</code>, <code>system_usec</code>), plus throttling stats with the cpu controller</td></tr>
+      <tr><td><code>memory.current</code>, <code>memory.max</code>, <code>memory.events</code>…</td><td>Controller files, present only when that controller is enabled from the parent</td></tr>
+    </tbody>
+  </table></div>
+  <p>Values like <code>memory.max</code> accept bytes with suffixes (<code>200M</code>, <code>1G</code>) or <code>max</code> for "no limit". Reading <code>/proc/PID/cgroup</code> tells you any process's group; the line starts with <code>0::</code> on a pure v2 system.</p>
+  <div class="note warm">
+    <p><span class="tag">Distro differences</span> Fedora (since 31), Ubuntu (since 21.10), Debian 11+, RHEL 9 and Arch all boot with pure cgroup v2 ("unified" mode). Older systems use v1 or a "hybrid" with both (section 11). Check with <code>stat -fc %T /sys/fs/cgroup</code>: <code>cgroup2fs</code> means v2, <code>tmpfs</code> means v1 or hybrid. Everything in this lesson assumes v2.</p>
+  </div>
+
+  <h2 id="rules">3. The rules of the tree</h2>
+  <p>cgroup v2 has a few strict rules that explain almost every "write error" you'll meet:</p>
+  <ol>
+    <li><strong>Top-down controller enabling.</strong> A child can only use a controller its parent listed in <code>cgroup.subtree_control</code>. To limit memory on <code>/a/b</code>, both <code>/</code> and <code>/a</code> must have <code>+memory</code> in <code>subtree_control</code>. Writing a controller its parent didn't grant fails with "No such file or directory".</li>
+    <li><strong>No internal processes.</strong> A non-root cgroup that <em>distributes</em> resources to children (has controllers in <code>subtree_control</code>) may not contain processes itself, and a cgroup with processes may not enable controllers for children. Processes live in <strong>leaves</strong>. Breaking this rule gives <strong>"Device or resource busy"</strong> (<code>EBUSY</code>). It's Challenge A in the lab. The root cgroup is the one exception.</li>
+    <li><strong>Limits nest.</strong> A child's effective limit is the minimum of its own and all its ancestors'. Setting <code>memory.max</code> to 10 GB on a child of a 1 GB parent gives 1 GB.</li>
+    <li><strong>Delegation.</strong> A cgroup subtree can be handed to a less-privileged user by changing the ownership of its directory and a few files. That user can then create sub-groups and set limits inside it, never above it. systemd delegates <code>user@1000.service</code> to user 1000, which is how you can set limits on your own programs without sudo.</li>
+    <li><strong>Single writer.</strong> On a systemd machine, systemd considers itself the owner of the tree. Make changes through systemd (unit settings, <code>systemctl set-property</code>, <code>systemd-run</code>) or inside a subtree delegated to you, not by hand-editing systemd's groups.</li>
+  </ol>
+
+  <h2 id="systemd">4. How systemd uses cgroups</h2>
+  <p>systemd maps its units onto the tree:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Unit type</th><th>cgroup</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><strong>slice</strong></td><td>An inner node for grouping, nested with dashes</td><td><code>system.slice</code>, <code>user.slice</code>, <code>user-1000.slice</code></td></tr>
+      <tr><td><strong>service</strong></td><td>A leaf with the processes systemd started</td><td><code>nginx.service</code></td></tr>
+      <tr><td><strong>scope</strong></td><td>A leaf for processes started by someone else and registered with systemd</td><td>Login sessions (<code>session-3.scope</code>), containers (<code>docker-….scope</code>), desktop apps</td></tr>
+    </tbody>
+  </table></div>
+  <p>Resource settings are unit properties (see <code>man 5 systemd.resource-control</code>), and systemd writes the matching cgroup files:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>systemd property</th><th>cgroup file</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>MemoryMax=1G</code></td><td><code>memory.max</code></td><td>Hard limit; OOM-kill inside the group above it</td></tr>
+      <tr><td><code>MemoryHigh=800M</code></td><td><code>memory.high</code></td><td>Soft limit; throttle and reclaim above it</td></tr>
+      <tr><td><code>MemorySwapMax=0</code></td><td><code>memory.swap.max</code></td><td>Swap limit for the group</td></tr>
+      <tr><td><code>CPUQuota=50%</code></td><td><code>cpu.max</code> = <code>50000 100000</code></td><td>At most half a CPU per 100 ms period</td></tr>
+      <tr><td><code>CPUWeight=200</code></td><td><code>cpu.weight</code></td><td>Twice the default share under contention</td></tr>
+      <tr><td><code>IOWeight=</code>, <code>IOReadBandwidthMax=</code></td><td><code>io.weight</code>, <code>io.max</code></td><td>Disk share and caps</td></tr>
+      <tr><td><code>TasksMax=100</code></td><td><code>pids.max</code></td><td>At most 100 processes and threads</td></tr>
+      <tr><td><code>AllowedCPUs=0-1</code></td><td><code>cpuset.cpus</code></td><td>Pin to specific CPUs</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ways to apply them:</p>
+<pre># Permanently, in the unit file or a drop-in (systemctl edit nginx):
+[Service]
+MemoryMax=1G
+CPUQuota=200%
+
+<span class="p">$ </span>sudo systemctl set-property nginx.service MemoryMax=1G      # live, and saved as a drop-in
+<span class="p">$ </span>sudo systemctl set-property --runtime nginx.service CPUQuota=50%   # live only, until reboot
+<span class="p">$ </span>systemd-run --user --scope -p MemoryMax=500M firefox        # run one command in a new limited scope
+<span class="p">$ </span>systemctl status nginx      # shows Memory:, CPU:, Tasks: from cgroup accounting</pre>
+  <p>Monitoring tools: <code>systemd-cgls</code> (the tree with processes), <code>systemd-cgtop</code> (top, per cgroup), <code>systemctl status</code>, and <code>systemd-analyze</code>. Default limits worth knowing: user sessions get <code>TasksMax</code> limits (a fork bomb in your session can't take down the machine), and on most distributions, services get <code>DefaultTasksMax=15%</code> of the system's PID limit.</p>
+
+  <h2 id="memory">5. The memory controller</h2>
+  <p>The memory controller counts memory <strong>charged</strong> to a group: anonymous memory (heap, stacks), page cache from files the group read or wrote (Day 12), kernel memory like socket buffers, and <code>tmpfs</code>/<code>/dev/shm</code> files it created. Page cache counts too, so a service that reads a lot of files can look "big" even when its heap is small. That memory is reclaimable, which is why the limits work as tiers:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 270" role="img" aria-label="Memory limits as a vertical scale for one cgroup. From bottom: memory.min, protected memory never reclaimed. memory.low, best-effort protection. Normal operation between low and high. memory.high, the throttle line: above it the kernel reclaims aggressively from this group and slows its allocations, but never kills. memory.max, the hard limit: if usage would exceed it and reclaim can't free enough, the cgroup's OOM killer kills a process in this group. Beyond max, memory.swap.max limits how much of the group's memory may be in swap.">
+        <rect x="80" y="20" width="160" height="230" rx="6" class="box-w"/>
+        <rect x="80" y="200" width="160" height="50" rx="0" class="box"/>
+        <text x="160" y="230" text-anchor="middle" class="ts">min / low: protected</text>
+        <line x1="70" y1="200" x2="250" y2="200" class="ln dash"/>
+        <rect x="80" y="100" width="160" height="100" rx="0" class="box-a"/>
+        <text x="160" y="155" text-anchor="middle" class="ts">normal use</text>
+        <line x1="70" y1="100" x2="250" y2="100" class="lw"/>
+        <rect x="80" y="40" width="160" height="60" rx="0" class="box-w"/>
+        <text x="160" y="75" text-anchor="middle" class="ts">throttled zone</text>
+        <line x1="70" y1="40" x2="250" y2="40" class="ln"/>
+        <text x="270" y="44" class="th">memory.max: hard limit</text>
+        <text x="270" y="62" class="ts">can't reclaim enough → OOM-kill a process in this group</text>
+        <text x="270" y="104" class="th">memory.high: soft limit</text>
+        <text x="270" y="122" class="ts">heavy reclaim + allocations slowed down; nothing killed</text>
+        <text x="270" y="204" class="th">memory.low / memory.min</text>
+        <text x="270" y="222" class="ts">protect this much from reclaim caused by others</text>
+        <text x="270" y="252" class="ts">memory.swap.max: how much may go to swap (0 = none)</text>
+      </svg>
+    </div>
+    <figcaption>Use <code>high</code> to shape a group's behaviour and <code>max</code> as the backstop. A group pushed above <code>high</code> slows down; one that would exceed <code>max</code> loses a process.</figcaption>
+  </figure>
+  <p>When a group hits <code>memory.max</code>, the kernel first tries to reclaim (drop clean page cache, swap anonymous pages if allowed). If that fails, the <strong>cgroup OOM killer</strong> picks a process <em>in that group</em> and kills it with SIGKILL. The rest of the machine is unaffected. That's the whole point: a leaking service dies alone instead of dragging the system into the global OOM killer, which might pick something important. With <code>memory.oom.group=1</code> (systemd: <code>OOMPolicy=kill</code>), the whole group is killed together, which is right for applications whose parts are useless alone.</p>
+  <p>Files to read:</p>
+  <ul>
+    <li><code>memory.current</code> and <code>memory.peak</code>: usage now and the highest so far.</li>
+    <li><code>memory.stat</code>: the breakdown (<code>anon</code>, <code>file</code>, <code>kernel</code>, <code>shmem</code>, <code>sock</code>…). Look here before blaming a leak: high <code>file</code> is just cache.</li>
+    <li><code>memory.events</code>: counters for <code>low</code>, <code>high</code>, <code>max</code> (times the limit was hit), <code>oom</code> and <code>oom_kill</code>. The ground truth for "was it OOM-killed?".</li>
+    <li><code>memory.swap.current</code>: how much of the group is swapped out.</li>
+  </ul>
+  <p>The kernel log records each kill: <code>Memory cgroup out of memory: Killed process 4321 (python3) … </code>, and systemd reports the unit as failed with result <code>oom-kill</code>. Desktop systems also run <strong>systemd-oomd</strong> (Fedora and Ubuntu enable it), which watches memory <em>pressure</em> (section 8) and kills the worst cgroup <em>before</em> the system thrashes, often earlier than the kernel would.</p>
+
+  <h2 id="cpu">6. The CPU controller</h2>
+  <p>Two independent tools, which people often confuse:</p>
+  <ul>
+    <li><strong><code>cpu.weight</code></strong> (1 to 10000, default 100): a <strong>share under contention</strong>. When groups compete for CPU, a group with weight 200 gets twice the time of one with 100. When there's no competition, any group can use all idle CPU. This is "fair", never wasteful, and the right default tool.</li>
+    <li><strong><code>cpu.max</code></strong> (<code>quota period</code>, e.g. <code>50000 100000</code>): a <strong>hard cap</strong>. The group may run 50 ms per 100 ms period, across all its threads together, even if the machine is idle. <code>200000 100000</code> = two full CPUs. Once the quota is spent, every thread in the group waits for the next period: that's <strong>throttling</strong>.</li>
+  </ul>
+  <p>Throttling is the classic container performance problem. A multi-threaded app with a quota of "1 CPU" can burn the whole 100 ms budget in 25 ms on four cores, then freeze for 75 ms, which shows up as latency spikes even though average CPU use looks low. <code>cpu.stat</code> reveals it: <code>nr_periods</code>, <code>nr_throttled</code> (periods in which the group hit its cap), and <code>throttled_usec</code> (total time spent frozen). A rising <code>nr_throttled</code> means the limit is biting.</p>
+  <p><code>cpuset.cpus</code> and <code>cpuset.mems</code> pin a group to specific CPUs and NUMA memory nodes. That's for isolation (keep noisy batch jobs off the cores a latency-sensitive service uses), not for sharing.</p>
+
+  <h2 id="io">7. I/O and pids</h2>
+  <p>The <strong>io</strong> controller works per block device, identified by its <code>MAJ:MIN</code> numbers (Day 18, <code>lsblk</code> shows them): <code>io.weight</code> (proportional share, needs a scheduler like BFQ or the <code>io.cost</code> model), and <code>io.max</code> for caps: <code>echo "259:0 rbps=10485760 wiops=100" &gt; io.max</code> limits reads to 10 MB/s and writes to 100 operations per second on <code>nvme0n1</code>. <code>io.stat</code> counts bytes and operations per device. In v2, buffered writes are correctly charged to the group that dirtied the pages (writeback, Day 12), a big fix over v1.</p>
+  <p>The <strong>pids</strong> controller caps the number of tasks (processes plus threads) in a group with <code>pids.max</code>. When the cap is reached, <code>fork()</code> and <code>clone()</code> fail with <code>EAGAIN</code> ("Resource temporarily unavailable"), and <code>pids.events</code> counts the refusals. It's the cleanest defence against fork bombs and runaway thread pools, and every container runtime sets it.</p>
+
+  <h2 id="psi">8. Pressure Stall Information</h2>
+  <p>Usage numbers tell you how much a group uses, not whether it's <em>suffering</em>. <strong>PSI</strong> (Linux 4.20+) measures the share of time tasks were stalled waiting for a resource, system-wide in <code>/proc/pressure/</code> and per group in <code>cpu.pressure</code>, <code>memory.pressure</code> and <code>io.pressure</code>:</p>
+<pre><span class="p">$ </span>cat /proc/pressure/memory
+some avg10=0.00 avg60=0.00 avg300=0.00 total=0
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0</pre>
+  <p><code>some</code> = percentage of time at least one task was stalled; <code>full</code> = all non-idle tasks were stalled at once (nothing productive happened). <code>avg10/60/300</code> are averages over 10, 60 and 300 seconds; <code>total</code> is cumulative microseconds. A memory <code>full</code> above a few percent means real thrashing. systemd-oomd, Kubernetes and Android's low-memory killer act on these numbers, and programs can register thresholds and be woken by <code>poll()</code> when pressure crosses them.</p>
+
+  <h2 id="core">9. Freeze, kill and events</h2>
+  <p>Three core files work without any controller:</p>
+  <ul>
+    <li><strong><code>cgroup.freeze</code></strong>: write 1 and every process in the subtree stops running (a stronger, cleaner version of SIGSTOP that the processes can't see or block); write 0 to thaw. <code>cgroup.events</code> shows <code>frozen 1</code> when done. <code>systemctl freeze</code>/<code>thaw</code> and <code>docker pause</code> use it.</li>
+    <li><strong><code>cgroup.kill</code></strong> (5.14+): write 1 and every process in the subtree gets SIGKILL in one atomic step, with no race against processes forking. <code>systemctl kill</code> and container runtimes use it.</li>
+    <li><strong><code>cgroup.events</code></strong>: <code>populated</code> flips to 0 when the last process leaves; programs can watch it with inotify or poll. That's how systemd knows a service has really stopped, including forked children.</li>
+  </ul>
+
+  <h2 id="containers">10. Containers and cgroups</h2>
+  <p>Every container gets its own cgroup (on systemd hosts, a scope like <code>docker-&lt;id&gt;.scope</code> or a slice <code>libpod-&lt;id&gt;.scope</code>), and runtime flags map straight onto files:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Docker / Podman</th><th>Kubernetes</th><th>cgroup file</th></tr></thead>
+    <tbody>
+      <tr><td><code>--memory 512m</code></td><td><code>limits.memory</code></td><td><code>memory.max</code></td></tr>
+      <tr><td><code>--memory-reservation</code></td><td>(requests, used for scheduling)</td><td><code>memory.low</code></td></tr>
+      <tr><td><code>--cpus 1.5</code></td><td><code>limits.cpu: 1500m</code></td><td><code>cpu.max = 150000 100000</code></td></tr>
+      <tr><td><code>--cpu-shares</code></td><td><code>requests.cpu</code></td><td><code>cpu.weight</code></td></tr>
+      <tr><td><code>--pids-limit 100</code></td><td>pod pid limits</td><td><code>pids.max</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>With a <strong>cgroup namespace</strong> (Day 20), the container sees its own group as <code>/</code> in <code>/sys/fs/cgroup</code>, and can read its limits there. Runtimes like the JVM, Go (with <code>GOMAXPROCS</code> settings or libraries), .NET and Node read <code>memory.max</code> and <code>cpu.max</code> to size heaps and thread pools. Programs that only read <code>/proc/meminfo</code> or count CPUs see the whole host and may size themselves for 64 GB inside a 512 MB container. That's a common cause of container OOM kills.</p>
+
+  <h2 id="v1">11. cgroup v1, briefly</h2>
+  <p>The original cgroups (2008) had a <em>separate</em> tree per controller, mounted at <code>/sys/fs/cgroup/memory</code>, <code>/sys/fs/cgroup/cpu</code> and so on. A process could be in different groups in each, which made consistent accounting impossible (writeback I/O couldn't be charged correctly, for example), and each controller had its own quirks. v2 (stable since Linux 4.5, 2016) has one tree, consistent rules, PSI, the freezer and kill in the core, and better memory semantics. You still meet v1 on older servers (CentOS 7, Ubuntu 20.04), and in "hybrid" setups where v1 controllers and an empty v2 tree are both mounted. Files there have different names (<code>memory.limit_in_bytes</code> instead of <code>memory.max</code>, <code>cpu.cfs_quota_us</code> instead of <code>cpu.max</code>). If you find yourself on such a system, the concepts carry over; the file names don't.</p>
+
+  <h2 id="pro">12. Pro corner</h2>
+  <ul>
+    <li><strong>Threaded cgroups:</strong> setting <code>cgroup.type</code> to <code>threaded</code> lets threads of one process sit in different sub-groups, for the cpu and pids controllers only (e.g. separate CPU shares for a server's I/O and worker threads).</li>
+    <li><strong>memory.reclaim</strong> (5.19+): write an amount to make the kernel proactively reclaim that much from the group, used to shrink idle workloads without pressure.</li>
+    <li><strong>memory.zswap.max</strong> and <strong>memory.swap.high</strong> control compressed swap per group.</li>
+    <li><strong>BPF and cgroups:</strong> eBPF programs can attach to a cgroup to filter its network traffic (<code>cgroup/skb</code>), control socket creation and binds (<code>cgroup/sock_addr</code>), or restrict device access (<code>cgroup/dev</code>, which replaced v1's devices controller). systemd's <code>IPAddressDeny=</code> and <code>DeviceAllow=</code> use these.</li>
+    <li><strong>cgroup-aware tools:</strong> <code>ps -o cgroup</code>, <code>top</code> (press <code>f</code> to add a CGROUPS column), <code>below</code> (Meta's history-recording monitor), and <code>bpftrace</code>'s <code>cgroup</code> builtin.</li>
+    <li><strong>Moving processes:</strong> writing to <code>cgroup.procs</code> needs write access to the destination <em>and</em> to the common ancestor's <code>cgroup.procs</code> of source and destination, which is how delegation stays contained. <code>clone3()</code> with <code>CLONE_INTO_CGROUP</code> starts a child directly in a group, avoiding a window where it runs unlimited.</li>
+  </ul>
+
+  <h2 id="recap">13. Recap and quiz</h2>
+  <ul>
+    <li>cgroups put every process into one tree of groups; controllers measure and limit resources per subtree. Namespaces = what you see; cgroups = what you use.</li>
+    <li>The interface is <code>/sys/fs/cgroup</code> (<code>cgroup2fs</code>): directories are groups; <code>cgroup.procs</code> moves processes; <code>subtree_control</code> enables controllers for children.</li>
+    <li>Rules: top-down enabling ("No such file" otherwise), no internal processes ("Device or resource busy"), limits nest, delegation, systemd as single writer.</li>
+    <li>systemd: slices, services, scopes; <code>MemoryMax</code>, <code>MemoryHigh</code>, <code>CPUQuota</code>, <code>CPUWeight</code>, <code>TasksMax</code>, <code>IO*</code>; <code>systemctl set-property</code>, <code>systemd-run --scope</code>, <code>systemd-cgls</code>, <code>systemd-cgtop</code>.</li>
+    <li>Memory: page cache counts; <code>high</code> throttles, <code>max</code> OOM-kills inside the group; <code>memory.events</code> and <code>memory.stat</code> explain what happened.</li>
+    <li>CPU: <code>weight</code> shares under contention; <code>max</code> caps and throttles (watch <code>nr_throttled</code>).</li>
+    <li><code>pids.max</code> stops fork bombs (<code>EAGAIN</code>); <code>io.max</code> caps per device.</li>
+    <li>PSI (<code>*.pressure</code>) measures stalls; systemd-oomd acts on it. <code>cgroup.freeze</code>, <code>cgroup.kill</code>, <code>cgroup.events</code> work on whole groups.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. <code>systemctl status myapp</code> shows "Memory: 3.1G", but the app's heap is only about 400 MB. Is it leaking?</summary><p>Not necessarily. cgroup memory includes the page cache of files the service read or wrote. Check <code>memory.stat</code>: if most of it is <code>file</code> (cache), it's reclaimable and will shrink under pressure. A leak shows as steadily growing <code>anon</code>.</p></details>
+  <details><summary>2. A container with <code>--cpus 2</code> on a 16-core machine has p99 latency spikes of ~80 ms, though average CPU use is only 40%. What do you check?</summary><p><code>cpu.stat</code> in its cgroup: rising <code>nr_throttled</code> and <code>throttled_usec</code>. With many threads, the 200 ms-per-100 ms quota is spent in a burst early in each period, then everything waits for the next period. Options: raise or remove the quota, use <code>cpu.weight</code> for fair sharing instead, or reduce the app's thread count to match its quota.</p></details>
+  <details><summary>3. You set <code>MemoryMax=1G</code> on a service; it uses 1.4 GB and isn't killed. How?</summary><p>Either swap: without <code>MemorySwapMax=0</code>, the group can push memory to swap, so its RAM stays at 1 GB while total use grows (check <code>memory.swap.current</code>), or the setting didn't apply: check <code>systemctl show -p MemoryMax myapp</code> and <code>cat …/memory.max</code>. A parent slice with a larger limit doesn't matter, since limits nest by minimum.</p></details>
+  <details><summary>4. <code>echo "+memory" &gt; /sys/fs/cgroup/mygroup/cgroup.subtree_control</code> fails with "Device or resource busy". Why?</summary><p>The "no internal processes" rule: <code>mygroup</code> contains processes, so it can't hand out controllers to children. Move its processes into a child leaf (e.g. <code>mygroup/leaf/cgroup.procs</code>) first, then enable the controller.</p></details>
+  <details><summary>5. How does a cgroup limit protect against a fork bomb, and what does the bomb see?</summary><p><code>pids.max</code> (systemd <code>TasksMax</code>) caps processes and threads in the group. At the cap, <code>fork()</code> fails with <code>EAGAIN</code>; the shell prints "fork: retry: Resource temporarily unavailable". The rest of the system keeps working, and <code>systemctl stop</code> or <code>cgroup.kill</code> ends the whole group at once.</p></details>
+  <details><summary>6. What's the difference between <code>memory.high</code> and <code>memory.max</code>, and when would you set both?</summary><p><code>high</code> is a soft limit: the kernel reclaims hard and slows the group's allocations, but kills nothing. <code>max</code> is the hard limit, enforced with the OOM killer. Setting <code>high</code> somewhat below <code>max</code> gives a warning zone where the group slows (and <code>memory.events high</code> counts up) before anything dies.</p></details>
+  <details><summary>7. A Java service in a 1 GB container keeps getting OOM-killed. Its heap setting is the JVM's default. What's likely happening?</summary><p>If the JVM doesn't read the cgroup limit (older versions, or container detection disabled), it sizes its default heap from the host's RAM, say 1/4 of 64 GB, far above 1 GB, and grows until the cgroup OOM killer strikes. Modern JVMs read <code>memory.max</code>; otherwise set <code>-Xmx</code> or <code>-XX:MaxRAMPercentage</code> explicitly.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: measure, limit, freeze and kill groups</h2>
+    <p>You'll use systemd's tools and the cgroup files directly. Thanks to delegation, almost everything runs as <strong>your normal user</strong> in your own part of the tree (<code>systemd-run --user</code>), so limits only ever apply to the throwaway programs you start. The tests allocate at most about 400 MB of memory and burn CPU for a few seconds. Nothing persistent is changed: transient scopes disappear when their process exits.</p>
+    <p><strong>Requirements:</strong> a systemd-based distribution in cgroup v2 mode (Ubuntu 21.10+, Fedora 31+, Debian 11+). Check in exercise 1. <code>python3</code> is used for test programs. The lab assumes your user manager delegates the <code>memory</code>, <code>cpu</code> and <code>pids</code> controllers, the default on current systemd; exercise 1 shows how to check.</p>
+    <p><strong>How these outputs were checked:</strong> the machine I verify labs on has a hybrid cgroup setup without systemd as init, so I couldn't run systemd-managed limits there. The core cgroup v2 mechanics were verified on its v2 hierarchy: creating groups, moving processes, <code>cgroup.events</code>, <code>cpu.stat</code> accounting, freeze, kill, and the "Device or resource busy" rule (using the <code>hugetlb</code> controller). Outputs marked "expected" show what systemd and the memory, CPU and pids controllers produce according to their documentation; your numbers will differ.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day21 &amp;&amp; cd ~/linux-lab/day21</pre>
+
+    <div class="ex"><h3>1. Is this cgroup v2, and what's delegated to you? <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>stat -fc %T /sys/fs/cgroup
+<span class="p">$ </span>cat /proc/self/cgroup
+<span class="p">$ </span>cat /sys/fs/cgroup/cgroup.controllers
+<span class="p">$ </span>cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers</pre>
+<pre class="out">cgroup2fs
+0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-org.gnome.Terminal.slice/vte-spawn-3c1e….scope
+cpuset cpu io memory hugetlb pids rdma misc
+cpu memory pids</pre>
+      <p><strong>Look for:</strong> (expected) <code>cgroup2fs</code> = pure v2. Your shell's path shows the systemd structure: user slice → your user manager → app slice → this terminal's scope. The last line lists the controllers delegated to your user manager; you need <code>memory</code>, <code>cpu</code> and <code>pids</code> for this lab. If it prints <code>tmpfs</code> at the top, your system is v1/hybrid and the lab's file names won't match (section 11).</p>
+    </div>
+
+    <div class="ex"><h3>2. See the tree <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>systemd-cgls --no-pager | head -25
+<span class="p">$ </span>systemd-cgtop -n 1 -b --order=memory | head -12</pre>
+<pre class="out">Control group /:
+-.slice
+├─user.slice
+│ └─user-1000.slice
+│   ├─user@1000.service …
+│   │ ├─app.slice
+│   │ │ ├─app-firefox-….scope
+│   │ │ │ ├─4120 /usr/lib/firefox/firefox
+…
+├─init.scope
+│ └─1 /sbin/init splash
+└─system.slice
+  ├─NetworkManager.service
+  │ └─912 /usr/sbin/NetworkManager --no-daemon
+…
+Control Group                     Tasks   %CPU   Memory  Input/s Output/s
+/                                   912   12.3     7.1G        -        -
+user.slice                          610    9.8     4.9G        -        -
+user.slice/user-1000.slice          610    9.8     4.9G        -        -
+system.slice                        143    2.1     1.6G        -        -
+…</pre>
+      <p><strong>Look for:</strong> (typical) every process belongs somewhere; nothing escapes the tree. <code>systemd-cgtop</code> sums CPU and memory per group, including all child processes, something plain <code>top</code> can't do. Find your browser's scope and compare its total to the per-process numbers in <code>top</code>.</p>
+    </div>
+
+    <div class="ex"><h3>3. Read a service's accounting <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>systemctl status systemd-journald --no-pager | grep -E 'Tasks|Memory|CPU'
+<span class="p">$ </span>G=/sys/fs/cgroup/system.slice/systemd-journald.service
+<span class="p">$ </span>cat $G/memory.current $G/memory.peak $G/pids.current
+<span class="p">$ </span>grep -E '^(anon|file|kernel|shmem) ' $G/memory.stat
+<span class="p">$ </span>head -3 $G/cpu.stat
+<span class="p">$ </span>cat $G/memory.max $G/pids.max</pre>
+<pre class="out">     Tasks: 1 (limit: 18842)
+    Memory: 31.4M (peak: 47.2M)
+       CPU: 12.371s
+32911360
+49496064
+1
+anon 4128768
+file 26476544
+kernel 2203648
+shmem 0
+usage_usec 12371042
+user_usec 4891203
+system_usec 7479839
+max
+18842</pre>
+      <p><strong>Look for:</strong> (expected; <code>cpu.stat</code>'s format verified) <code>systemctl status</code> just reads these files. Most of journald's "memory" is <code>file</code>, the page cache of its log files, not heap. No memory limit (<code>max</code>), but a task limit set by systemd's default. <code>memory.peak</code> needs kernel 5.19+.</p>
+    </div>
+
+    <div class="ex"><h3>4. Cap a program's memory, and watch it die alone <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; hog.py &lt;&lt;'EOF'
+import time
+chunks = []
+for i in range(1, 41):
+    chunks.append(b"x" * (10 * 1024 * 1024))   # 10 MB, really written, so really charged
+    print(f"{i*10} MB", flush=True)
+    time.sleep(0.05)
+print("survived with 400 MB")
+EOF
+<span class="p">$ </span>systemd-run --user --scope -p MemoryMax=200M -p MemorySwapMax=0 --unit=hog python3 hog.py; echo "exit status: $?"</pre>
+<pre class="out">Running as unit: hog.scope; invocation ID: …
+10 MB
+20 MB
+…
+180 MB
+190 MB
+exit status: 137</pre>
+      <p><strong>Look for:</strong> (expected; the exact last number varies, since Python itself uses some memory) the program died a little under 200 MB with status 137 = 128 + 9 (SIGKILL). Only it died; your desktop was untouched. Confirm who did it:</p>
+<pre><span class="p">$ </span>journalctl --user -u hog.scope --no-pager | tail -3
+<span class="p">$ </span>sudo dmesg | grep -i 'memory cgroup out of memory' | tail -1</pre>
+<pre class="out">… systemd[1834]: hog.scope: A process of this unit has been killed by the OOM killer.
+… systemd[1834]: hog.scope: Failed with result 'oom-kill'.
+… Memory cgroup out of memory: Killed process 51234 (python3) total-vm:…kB, anon-rss:…kB, …</pre>
+      <p>"Memory <strong>cgroup</strong> out of memory" distinguishes this from a system-wide OOM. Run the same command without the <code>-p</code> options and it prints "survived with 400 MB".</p>
+    </div>
+
+    <div class="ex"><h3>5. Watch the counters while it happens <label><input type="checkbox" id="ex5"> done</label></h3>
+      <p>Start a long-lived limited scope with a shell in it, so you can read its files:</p>
+<pre><span class="p">$ </span>systemd-run --user --scope -p MemoryMax=200M -p MemorySwapMax=0 --unit=lab21 bash
+<span class="p">$ </span>G=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); echo $G
+<span class="p">$ </span>cat $G/memory.max $G/memory.current
+<span class="p">$ </span>python3 hog.py | tail -1; cat $G/memory.events
+<span class="p">$ </span>python3 hog.py | tail -1; cat $G/memory.events</pre>
+<pre class="out">/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/lab21.scope
+209715200
+5312512
+190 MB
+low 0
+high 0
+max 142
+oom 1
+oom_kill 1
+oom_group_kill 0
+190 MB
+low 0
+high 0
+max 297
+oom 2
+oom_kill 2
+oom_group_kill 0</pre>
+      <p><strong>Look for:</strong> (expected) <code>memory.max</code> in bytes (200 × 1024 × 1024). The shell itself uses only a few MB. Each run, <code>max</code> counts the times the limit was hit (reclaim attempts), and <code>oom_kill</code> rises by one: the hog dies, but the shell in the same group survives. Keep this shell open for exercise 6; <code>exit</code> ends the scope.</p>
+    </div>
+
+    <div class="ex"><h3>6. Soft limits: slow instead of dead <label><input type="checkbox" id="ex6"> done</label></h3>
+      <p>Leave the <code>lab21</code> shell from exercise 5, and start one with a soft limit instead:</p>
+<pre><span class="p">$ </span>exit
+<span class="p">$ </span>systemd-run --user --scope -p MemoryHigh=150M -p MemoryMax=600M -p MemorySwapMax=0 --unit=lab21b bash
+<span class="p">$ </span>G=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+<span class="p">$ </span>time python3 hog.py | tail -1
+<span class="p">$ </span>grep -E '^(high|max|oom_kill) ' $G/memory.events
+<span class="p">$ </span>cat $G/memory.pressure
+<span class="p">$ </span>exit</pre>
+<pre class="out">survived with 400 MB
+real	0m6.8s
+high 5843
+max 0
+oom_kill 0
+some avg10=31.20 avg60=7.40 avg300=1.70 total=4911234
+full avg10=30.95 avg60=7.32 avg300=1.68 total=4870102</pre>
+      <p><strong>Look for:</strong> (expected; timing depends heavily on your machine) the hog survives this time, because <code>MemoryHigh</code> never kills, but it's much slower than the ~2 s of the unlimited run: the kernel kept throttling it above 150 MB (thousands of <code>high</code> events), and the group's <strong>memory pressure</strong> shot up. That's a group stalled on memory while the rest of your system stays responsive. With no swap allowed and nothing reclaimable, the kernel can only delay it, which is why <code>high</code> works best paired with swap or with apps that free cache.</p>
+    </div>
+
+    <div class="ex"><h3>7. Cap CPU, and see throttling <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; burn.py &lt;&lt;'EOF'
+import time, multiprocessing as mp
+def spin(sec):
+    end = time.time() + sec
+    while time.time() &lt; end:
+        pass
+if __name__ == "__main__":
+    t = time.time()
+    ps = [mp.Process(target=spin, args=(5,)) for _ in range(2)]
+    [p.start() for p in ps]; [p.join() for p in ps]
+    print(f"wall {time.time()-t:.1f}s")
+EOF
+<span class="p">$ </span>systemd-run --user --scope -p CPUQuota=50% --unit=burn python3 burn.py &amp;
+<span class="p">$ </span>sleep 3; G=/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/burn.scope
+<span class="p">$ </span>cat $G/cpu.max; grep -E 'usage_usec|nr_periods|nr_throttled|throttled_usec' $G/cpu.stat
+<span class="p">$ </span>top -b -n 1 | grep -m2 python3; wait</pre>
+<pre class="out">50000 100000
+usage_usec 1497331
+nr_periods 30
+nr_throttled 30
+throttled_usec 2953114
+ 52341 alice     20   0   …   25.0   0.1   0:00.75 python3
+ 52342 alice     20   0   …   25.0   0.1   0:00.75 python3
+wall 5.0s</pre>
+      <p><strong>Look for:</strong> (expected) <code>CPUQuota=50%</code> became <code>cpu.max = 50000 100000</code>. Two busy processes share half a CPU, about 25% each, no matter how many cores are idle. After 3 s, the group has used only ~1.5 s of CPU, and it was throttled in <em>every</em> period. (The program spins for a fixed wall time, so it still ends after 5 s; a program with a fixed amount of work would take 4× longer.) Repeat with <code>-p CPUWeight=50</code> instead: no throttling, full speed, because weights only matter when CPUs are contended.</p>
+    </div>
+
+    <div class="ex"><h3>8. A fork bomb in a box <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; spawn.py &lt;&lt;'EOF'
+import subprocess, time
+procs = []
+try:
+    for i in range(1, 101):
+        procs.append(subprocess.Popen(["sleep", "30"]))
+    print("started 100 children")
+except OSError as e:
+    print(f"refused after {len(procs)} children: {e}")
+finally:
+    for p in procs: p.kill()
+EOF
+<span class="p">$ </span>systemd-run --user --scope -p TasksMax=20 --unit=spawn python3 spawn.py</pre>
+<pre class="out">refused after 19 children: [Errno 11] Resource temporarily unavailable</pre>
+      <p><strong>Look for:</strong> (expected) 20 tasks = Python itself + 19 children; the 20th <code>fork()</code> failed with <code>EAGAIN</code> (errno 11). A real fork bomb hits the same wall, and since everything is in one group, you can stop it instantly with <code>systemctl --user kill spawn.scope</code> or <code>cgroup.kill</code>. (If Python has extra threads, the count may be one or two lower.)</p>
+    </div>
+
+    <div class="ex"><h3>9. Freeze and kill a whole group <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>systemd-run --user --scope --unit=frz bash -c 'for i in 1 2 3; do (while :; do sleep 1; date +%T &gt;&gt; ~/linux-lab/day21/ticks; done) &amp; done; wait' &amp;
+<span class="p">$ </span>sleep 2; G=/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/frz.scope
+<span class="p">$ </span>wc -l &lt; ticks; echo 1 &gt; $G/cgroup.freeze; sleep 0.5; cat $G/cgroup.events
+<span class="p">$ </span>sleep 3; wc -l &lt; ticks
+<span class="p">$ </span>echo 0 &gt; $G/cgroup.freeze; sleep 2; wc -l &lt; ticks
+<span class="p">$ </span>cat $G/cgroup.procs | wc -l; echo 1 &gt; $G/cgroup.kill; sleep 0.5; cat $G/cgroup.events 2&gt;/dev/null || echo "scope is gone"</pre>
+<pre class="out">6
+populated 1
+frozen 1
+6
+12
+8
+scope is gone</pre>
+      <p><strong>Look for:</strong> (mechanics verified with <code>cgroup.freeze</code>, <code>cgroup.events</code> and <code>cgroup.kill</code>; the tick counts are expected) while frozen, the three loops wrote nothing, and they didn't notice: no signal, no error. Thawing resumes them. <code>cgroup.kill</code> killed all of them, subshells and <code>sleep</code>s included, in one step, and systemd removed the empty scope. Writing to these files works without sudo because the scope is inside your delegated subtree.</p>
+    </div>
+
+    <div class="ex"><h3>10. Pressure, system-wide <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>cat /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io
+<span class="p">$ </span>systemctl is-active systemd-oomd; oomctl 2&gt;/dev/null | head -8</pre>
+<pre class="out">some avg10=0.00 avg60=0.13 avg300=0.06 total=331020
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+some avg10=0.00 avg60=0.00 avg300=0.00 total=0
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+some avg10=0.21 avg60=0.10 avg300=0.04 total=1902211
+full avg10=0.12 avg60=0.06 avg300=0.03 total=1210993
+active
+Dry Run: no
+Swap Used Limit: 90.00%
+Default Memory Pressure Limit: 60.00%
+Default Memory Pressure Duration: 30s
+…</pre>
+      <p><strong>Look for:</strong> (the PSI format was verified; the values and oomctl output are typical) near-zero pressure on an idle machine. Run exercise 6 again in another terminal and watch <code>/proc/pressure/memory</code>: the group's stall shows up system-wide too. <code>oomctl</code> shows the thresholds systemd-oomd uses to kill cgroups under sustained pressure. On Ubuntu, systemd-oomd may need <code>sudo apt install systemd-oomd</code>; Fedora enables it by default.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: "Device or resource busy"</h4>
+      <p>You want two sub-groups inside your own delegated scope, each with its own memory limit. Start a delegated scope and try:</p>
+<pre><span class="p">$ </span>systemd-run --user --scope -p Delegate=yes --unit=deleg bash
+<span class="p">$ </span>G=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+<span class="p">$ </span>cat $G/cgroup.controllers
+<span class="p">$ </span>mkdir $G/web $G/batch
+<span class="p">$ </span>echo +memory &gt; $G/cgroup.subtree_control</pre>
+<pre class="out">cpu memory pids
+bash: echo: write error: Device or resource busy</pre>
+      <p>Why does the kernel refuse? Make it work without leaving the scope, then give <code>batch</code> a 100 MB limit and prove it applies.</p>
+      <details><summary>Hint</summary><p>Section 3, rule 2. Which process is sitting in <code>$G</code> itself? Where could it go instead?</p></details>
+      <details><summary>Solution</summary>
+        <p>(The EBUSY rule was verified with the <code>hugetlb</code> controller; the memory steps are expected.) Your bash is a process in <code>$G</code>, an inner node that now has children. A cgroup with processes can't hand controllers down to children ("no internal processes"). Move the shell into a leaf first:</p>
+<pre><span class="p">$ </span>mkdir $G/shell; echo $$ &gt; $G/shell/cgroup.procs
+<span class="p">$ </span>echo +memory &gt; $G/cgroup.subtree_control; cat $G/cgroup.subtree_control
+<span class="p">$ </span>echo 100M &gt; $G/batch/memory.max
+<span class="p">$ </span>bash -c "echo \$\$ &gt; $G/batch/cgroup.procs; exec python3 ~/linux-lab/day21/hog.py" | tail -1
+<span class="p">$ </span>grep oom_kill $G/batch/memory.events
+<span class="p">$ </span>exit</pre>
+<pre class="out">memory
+90 MB
+oom_kill 1</pre>
+        <p>Now <code>$G</code> only distributes, and processes live in the leaves <code>shell</code> and <code>batch</code>. The same EBUSY appears the other way round: try <code>echo $$ &gt; $G/cgroup.procs</code> now and it fails, because <code>$G</code> has controllers enabled for children. This is exactly why systemd puts services in leaf cgroups and why container runtimes create a sub-group for their own processes.</p>
+      </details>
+
+      <h4>Challenge B: the limit that didn't limit</h4>
+<pre><span class="p">$ </span>systemd-run --user --scope -p MemoryMax=200M --unit=leaky python3 hog.py | tail -1
+<span class="p">$ </span>swapon --show</pre>
+      <p>On a machine with swap, this may print "survived with 400 MB" even though <code>MemoryMax=200M</code>. Explain how a 400 MB program fits under a 200 MB limit, prove it with a cgroup file while it runs, and make the limit strict. (If you have no swap, it gets OOM-killed; read the solution anyway, because production servers often do have swap.)</p>
+      <details><summary>Hint</summary><p>What does <code>memory.max</code> limit: all memory, or RAM? Compare exercise 4's command. Add <code>sleep 10</code> at the end of <code>hog.py</code> so you have time to read <code>memory.current</code> and <code>memory.swap.current</code>.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">survived with 400 MB
+NAME      TYPE SIZE USED PRIO
+/swap.img file   2G 210M   -2
+memory.current       209350656
+memory.swap.current  220200960</pre>
+        <p>(Expected.) <code>memory.max</code> caps the group's <strong>RAM</strong>. When the hog reached it, the kernel reclaimed by pushing the group's older pages to swap, so RAM stayed at ~200 MB while ~210 MB sat in swap. The program survived, much slower. Make the limit strict by also capping swap: <code>-p MemorySwapMax=0</code> (as in exercise 4), or allow a little with <code>MemorySwapMax=50M</code>. Container runtimes have the same split: Docker's <code>--memory</code> and <code>--memory-swap</code>. Whether swapping is acceptable is a design choice; the point is to choose it deliberately.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>systemctl --user list-units --type=scope --no-pager | grep -E 'lab21|hog|burn|spawn|frz|deleg|leaky'
+<span class="p">$ </span>systemctl --user stop lab21.scope lab21b.scope deleg.scope 2&gt;/dev/null
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day21</pre>
+    <p>The first line should print nothing; any leftover scope is stopped by the second. Transient scopes leave no files behind, and no limit was set on anything you didn't start yourself.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Limit a real app: <code>systemd-run --user --scope -p MemoryHigh=1G -p CPUWeight=50 firefox</code>, then watch it in <code>systemd-cgtop</code>.</li>
+      <li>Cap disk reads for a copy: find your disk's <code>MAJ:MIN</code> with <code>lsblk</code>, then <code>sudo systemd-run --scope -p "IOReadBandwidthMax=/dev/nvme0n1 10M" dd if=/some/big/file of=/dev/null bs=1M</code>. Drop caches first (<code>echo 1 | sudo tee /proc/sys/vm/drop_caches</code>) or the page cache makes it instant.</li>
+      <li>If you run Docker: <code>docker run --rm -it --memory 100m --cpus 0.5 alpine sh</code>, then inside <code>cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max</code>. Compare with the same files on the host under <code>system.slice/docker-&lt;id&gt;.scope</code>.</li>
+      <li>Set a permanent limit on a service you own: <code>sudo systemctl set-property SERVICE MemoryHigh=500M</code>, find the drop-in it creates under <code>/etc/systemd/system.control/</code>, then revert with <code>sudo systemctl revert SERVICE</code>.</li>
+      <li>Read <code>man 5 systemd.resource-control</code> and the kernel's <em>Control Group v2</em> documentation (<code>Documentation/admin-guide/cgroup-v2.rst</code>), which explains every file.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 22:</strong> containers from scratch: combine namespaces, cgroups, an image's root filesystem and <code>pivot_root</code> into a working container with nothing but shell commands, and see what Docker and Podman add on top.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day21-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

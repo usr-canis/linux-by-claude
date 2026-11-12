@@ -1,0 +1,764 @@
+<title>Linux Day 2: The Filesystem</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 2 of 30</div>
+  <h1>One tree, many worlds: the filesystem and "everything is a file"</h1>
+  <p class="lede">Linux has a single directory tree starting at <code>/</code>. Some branches are on your SSD, some live only in RAM, and some don't exist anywhere: the kernel invents their contents the moment you read them. Today you learn what lives where, and how one set of commands (<code>ls</code>, <code>cat</code>, <code>echo</code>) can talk to disks, devices, processes and the kernel itself.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 1 (file descriptors)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#tree">One tree, assembled from mounts</a></li>
+      <li><a href="#fhs">A tour of the hierarchy</a></li>
+      <li><a href="#usr">/usr, /etc, /var, /run: the big four</a></li>
+      <li><a href="#vfs">"Everything is a file" and the VFS</a></li>
+      <li><a href="#types">The seven file types</a></li>
+      <li><a href="#inode">Names, inodes and links (the short version)</a></li>
+      <li><a href="#dev">/dev: devices as files</a></li>
+      <li><a href="#proc">/proc: processes and the kernel as files</a></li>
+      <li><a href="#sys">/sys: the device model as files</a></li>
+      <li><a href="#mounts">Seeing and making mounts</a></li>
+      <li><a href="#pro">Pro corner: where the metaphor breaks</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="tree">1. One tree, assembled from mounts</h2>
+  <p>On Windows every disk gets its own letter: <code>C:\</code>, <code>D:\</code>. Linux does the opposite. There is exactly one tree, rooted at <code>/</code>, and every storage device or virtual filesystem is attached ("mounted") onto some directory in that tree. That directory is called the <strong>mount point</strong>.</p>
+  <p>When the kernel boots, it mounts one filesystem as <code>/</code> (the "root filesystem"). Then the init system (systemd, Day 9) mounts everything else: your <code>/home</code> partition if you have one, a RAM-backed filesystem on <code>/run</code>, and the special kernel filesystems on <code>/proc</code>, <code>/sys</code> and <code>/dev</code>.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Directory tree rooted at slash; slash comes from the NVMe partition as ext4; /home from a second partition; /proc is procfs, /sys is sysfs, /dev is devtmpfs, /run and /tmp are tmpfs in RAM.">
+        <defs>
+          <marker id="d1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="320" y="15" width="120" height="40" rx="6" class="box-a"/>
+        <text x="380" y="40" text-anchor="middle" class="th">/</text>
+        <g class="ln">
+          <line x1="380" y1="55" x2="380" y2="80"/>
+          <line x1="70" y1="80" x2="690" y2="80"/>
+          <line x1="70" y1="80" x2="70" y2="100"/><line x1="195" y1="80" x2="195" y2="100"/><line x1="320" y1="80" x2="320" y2="100"/>
+          <line x1="445" y1="80" x2="445" y2="100"/><line x1="570" y1="80" x2="570" y2="100"/><line x1="690" y1="80" x2="690" y2="100"/>
+        </g>
+        <rect x="20" y="100" width="100" height="36" rx="5" class="box"/><text x="70" y="123" text-anchor="middle" class="t">/usr /etc</text>
+        <rect x="145" y="100" width="100" height="36" rx="5" class="box"/><text x="195" y="123" text-anchor="middle" class="t">/home</text>
+        <rect x="270" y="100" width="100" height="36" rx="5" class="box-w"/><text x="320" y="123" text-anchor="middle" class="t">/proc</text>
+        <rect x="395" y="100" width="100" height="36" rx="5" class="box-w"/><text x="445" y="123" text-anchor="middle" class="t">/sys</text>
+        <rect x="520" y="100" width="100" height="36" rx="5" class="box-w"/><text x="570" y="123" text-anchor="middle" class="t">/dev</text>
+        <rect x="640" y="100" width="100" height="36" rx="5" class="box"/><text x="690" y="123" text-anchor="middle" class="t">/run /tmp</text>
+        <g>
+          <line x1="70" y1="136" x2="70" y2="190" class="ln dash" marker-end="url(#d1)"/>
+          <line x1="195" y1="136" x2="195" y2="190" class="ln dash" marker-end="url(#d1)"/>
+          <line x1="320" y1="136" x2="320" y2="190" class="ln dash" marker-end="url(#d1)"/>
+          <line x1="445" y1="136" x2="445" y2="190" class="ln dash" marker-end="url(#d1)"/>
+          <line x1="570" y1="136" x2="570" y2="190" class="ln dash" marker-end="url(#d1)"/>
+          <line x1="690" y1="136" x2="690" y2="190" class="ln dash" marker-end="url(#d1)"/>
+        </g>
+        <text x="380" y="168" text-anchor="middle" class="ts">mounted from…</text>
+        <rect x="10" y="192" width="120" height="58" rx="5" class="box-a"/><text x="70" y="214" text-anchor="middle" class="t">nvme0n1p2</text><text x="70" y="232" text-anchor="middle" class="ts">ext4 / btrfs</text>
+        <rect x="135" y="192" width="120" height="58" rx="5" class="box-a"/><text x="195" y="214" text-anchor="middle" class="t">nvme0n1p3</text><text x="195" y="232" text-anchor="middle" class="ts">or same as /</text>
+        <rect x="260" y="192" width="120" height="58" rx="5" class="box-w"/><text x="320" y="214" text-anchor="middle" class="t">proc</text><text x="320" y="232" text-anchor="middle" class="ts">kernel, no disk</text>
+        <rect x="385" y="192" width="120" height="58" rx="5" class="box-w"/><text x="445" y="214" text-anchor="middle" class="t">sysfs</text><text x="445" y="232" text-anchor="middle" class="ts">kernel, no disk</text>
+        <rect x="510" y="192" width="120" height="58" rx="5" class="box-w"/><text x="570" y="214" text-anchor="middle" class="t">devtmpfs</text><text x="570" y="232" text-anchor="middle" class="ts">kernel + udev</text>
+        <rect x="635" y="192" width="115" height="58" rx="5" class="box"/><text x="692" y="214" text-anchor="middle" class="t">tmpfs</text><text x="692" y="232" text-anchor="middle" class="ts">RAM only</text>
+        <text x="380" y="282" text-anchor="middle" class="ts">Teal: real storage. Orange: generated by the kernel on demand. Plain: RAM, gone at reboot.</text>
+      </svg>
+    </div>
+    <figcaption>Your machine's exact layout will differ (that's what the lab is for), but the shape is always this: one tree, stitched together from many sources.</figcaption>
+  </figure>
+
+  <p>The magic is that programs don't need to know any of this. <code>cat /home/sam/notes.txt</code> and <code>cat /proc/uptime</code> look identical to <code>cat</code>. Both are just <code>open</code>, <code>read</code>, <code>close</code>. Where the bytes come from is the kernel's problem.</p>
+
+  <h2 id="fhs">2. A tour of the hierarchy</h2>
+  <p>The layout follows the <strong>Filesystem Hierarchy Standard</strong> (FHS), plus some newer conventions from systemd. The standard sorts data along two questions: is it <em>static</em> (changes only when you install or upgrade) or <em>variable</em> (changes while the system runs)? And is it <em>shareable</em> between machines or <em>local</em> to this one?</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 220" role="img" aria-label="Two by two grid: static shareable is /usr and /opt; static local is /etc and /boot; variable shareable is /var/mail and /srv; variable local is /var/log, /var/lib, /run, /tmp.">
+        <text x="270" y="25" text-anchor="middle" class="th">shareable</text>
+        <text x="560" y="25" text-anchor="middle" class="th">local to this machine</text>
+        <text x="60" y="90" text-anchor="middle" class="th">static</text>
+        <text x="60" y="170" text-anchor="middle" class="th">variable</text>
+        <rect x="125" y="40" width="290" height="80" rx="6" class="box-a"/>
+        <text x="270" y="72" text-anchor="middle" class="t">/usr   /opt</text>
+        <text x="270" y="94" text-anchor="middle" class="ts">programs, libraries, docs</text>
+        <rect x="425" y="40" width="290" height="80" rx="6" class="box-a"/>
+        <text x="570" y="72" text-anchor="middle" class="t">/etc   /boot</text>
+        <text x="570" y="94" text-anchor="middle" class="ts">this host's config, kernel</text>
+        <rect x="125" y="130" width="290" height="80" rx="6" class="box-w"/>
+        <text x="270" y="162" text-anchor="middle" class="t">/var/mail   /srv   /home</text>
+        <text x="270" y="184" text-anchor="middle" class="ts">user and service data</text>
+        <rect x="425" y="130" width="290" height="80" rx="6" class="box-w"/>
+        <text x="570" y="162" text-anchor="middle" class="t">/var/log /var/lib /run /tmp</text>
+        <text x="570" y="184" text-anchor="middle" class="ts">state, logs, caches, sockets</text>
+      </svg>
+    </div>
+    <figcaption>The logic behind the layout. In principle you could mount <code>/usr</code> read-only, or share it over the network between identical machines; "immutable" distros like Fedora Silverblue do exactly this.</figcaption>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead><tr><th>Path</th><th>What lives there</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><code>/usr</code></td><td>Almost all installed software: programs, libraries, shared data. Managed by the package manager. Don't edit by hand.</td><td><code>/usr/bin/ls</code>, <code>/usr/lib/x86_64-linux-gnu/libc.so.6</code></td></tr>
+      <tr><td><code>/bin</code>, <code>/sbin</code>, <code>/lib</code></td><td>Historically separate; on all modern mainstream distros they are symlinks into <code>/usr</code> ("usr-merge").</td><td><code>/bin → usr/bin</code></td></tr>
+      <tr><td><code>/usr/local</code></td><td>Software <em>you</em> install by hand (<code>make install</code>). The package manager never touches it.</td><td><code>/usr/local/bin/mytool</code></td></tr>
+      <tr><td><code>/opt</code></td><td>Self-contained third-party packages, each in its own folder.</td><td><code>/opt/google/chrome</code></td></tr>
+      <tr><td><code>/etc</code></td><td>System-wide configuration, as text files.</td><td><code>/etc/fstab</code>, <code>/etc/ssh/sshd_config</code></td></tr>
+      <tr><td><code>/var</code></td><td>Variable data that must survive reboots: logs, databases, caches, package state, spool queues.</td><td><code>/var/log</code>, <code>/var/lib/docker</code></td></tr>
+      <tr><td><code>/run</code></td><td>Runtime state since boot: PID files, sockets, lock files. A tmpfs, wiped at boot.</td><td><code>/run/systemd</code>, <code>/run/user/1000</code></td></tr>
+      <tr><td><code>/tmp</code></td><td>Temporary files for anyone. May be a tmpfs (RAM) and cleaned at boot.</td><td></td></tr>
+      <tr><td><code>/var/tmp</code></td><td>Temporary files that should survive a reboot.</td><td></td></tr>
+      <tr><td><code>/home</code>, <code>/root</code></td><td>Users' home directories; <code>root</code>'s home is kept separate so it's available even if <code>/home</code> fails to mount.</td><td><code>/home/sam</code></td></tr>
+      <tr><td><code>/boot</code></td><td>Kernel images, initramfs, bootloader files (Day 8).</td><td><code>/boot/vmlinuz-6.8.0-…</code></td></tr>
+      <tr><td><code>/srv</code></td><td>Data served by this machine (web roots, FTP), by convention.</td><td><code>/srv/www</code></td></tr>
+      <tr><td><code>/mnt</code>, <code>/media</code></td><td>Mount points: <code>/mnt</code> for temporary manual mounts, <code>/media</code> (or <code>/run/media/$USER</code> on Fedora) for USB sticks.</td><td></td></tr>
+      <tr><td><code>/dev</code>, <code>/proc</code>, <code>/sys</code></td><td>Virtual filesystems generated by the kernel. Sections 7–9.</td><td></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note">
+    <p><span class="tag">Distro differences</span> Libraries: Debian and Ubuntu use "multiarch" paths like <code>/usr/lib/x86_64-linux-gnu/</code>; Fedora and RHEL use <code>/usr/lib64/</code> for 64-bit libraries. <code>/tmp</code>: Fedora and Debian 13 mount it as a tmpfs (RAM); Ubuntu keeps it on disk. Removable media: Ubuntu mounts under <code>/media/$USER</code>, Fedora under <code>/run/media/$USER</code>. The lab shows you how to check all of these on your own machine instead of memorising them.</p>
+  </div>
+
+  <h2 id="usr">3. /usr, /etc, /var, /run: the big four</h2>
+  <h3>/usr: read-mostly software</h3>
+  <p>Inside <code>/usr</code>, the same pattern repeats: <code>bin</code> (programs), <code>sbin</code> (admin programs), <code>lib</code> (libraries and internal helper files), <code>include</code> (C headers), <code>share</code> (architecture-independent data: man pages, icons, timezone data, docs). <code>/usr/local</code> mirrors the same layout for hand-installed software, and on most distros <code>/usr/local/bin</code> comes <em>before</em> <code>/usr/bin</code> in PATH, so your own builds win.</p>
+  <p>Why the usr-merge? In the 1970s, <code>/bin</code> held what was needed to boot and <code>/usr</code> was a second, slower disk. Today the initramfs (Day 8) handles early boot, so the split only caused bugs. Fedora merged in 2012, Debian and Ubuntu followed. You still see <code>/bin/bash</code> in scripts; it works because <code>/bin</code> is now just a link.</p>
+
+  <h3>/etc: configuration you're allowed to edit</h3>
+  <p>Everything in <code>/etc</code> is meant to be human-editable text. Some files you'll meet constantly:</p>
+  <ul>
+    <li><code>/etc/passwd</code>, <code>/etc/group</code>, <code>/etc/shadow</code>: users and groups (Day 3).</li>
+    <li><code>/etc/fstab</code>: what to mount where at boot.</li>
+    <li><code>/etc/hostname</code>, <code>/etc/hosts</code>, <code>/etc/resolv.conf</code>: name and name resolution (Day 16).</li>
+    <li><code>/etc/os-release</code>: which distribution this is. Scripts read it to detect the OS.</li>
+    <li><code>/etc/systemd/</code>: your overrides for system services.</li>
+  </ul>
+  <p>A modern pattern you'll see everywhere: <strong>vendor defaults live in <code>/usr/lib</code>, admin overrides live in <code>/etc</code></strong>. systemd units ship in <code>/usr/lib/systemd/system/</code> and you override them in <code>/etc/systemd/system/</code>. Many tools also read drop-in directories (<code>/etc/sysctl.d/</code>, <code>/etc/sudoers.d/</code>, <code>/etc/apt/sources.list.d/</code>) so packages can add config without editing a shared file.</p>
+
+  <h3>/var: state that survives reboots</h3>
+  <ul>
+    <li><code>/var/log</code>: text logs (and on most systems the systemd journal in <code>/var/log/journal</code>).</li>
+    <li><code>/var/lib</code>: program state. <code>/var/lib/dpkg</code> or <code>/var/lib/rpm</code> is the package database; <code>/var/lib/docker</code> and <code>/var/lib/postgresql</code> hold containers and databases. This is usually the directory that grows when a disk fills up.</li>
+    <li><code>/var/cache</code>: data that can be thrown away and regenerated, such as downloaded packages in <code>/var/cache/apt</code>.</li>
+    <li><code>/var/spool</code>: queues waiting to be processed: print jobs, outgoing mail, cron tabs.</li>
+  </ul>
+
+  <h3>/run: since-boot state, in RAM</h3>
+  <p><code>/run</code> is a tmpfs, so it starts empty at every boot. Services put PID files and Unix sockets there (<code>/run/docker.sock</code>, <code>/run/dbus/system_bus_socket</code>). Each logged-in user gets <code>/run/user/&lt;uid&gt;</code> (<code>$XDG_RUNTIME_DIR</code>), which holds your session's sockets for audio, Wayland and so on. Old paths like <code>/var/run</code> and <code>/var/lock</code> are now symlinks into <code>/run</code>.</p>
+
+  <h2 id="vfs">4. "Everything is a file" and the VFS</h2>
+  <p>"Everything is a file" is the most famous Unix idea, and it's more precise than it sounds. It means: <em>many different kinds of objects are reached through the same small set of system calls</em>, mainly <code>open</code>, <code>read</code>, <code>write</code>, <code>close</code>, plus a name in the directory tree. If a program can read a file, it can read a disk, a serial port, a process's memory map, or the kernel's list of mounted filesystems, without special code.</p>
+  <p>The kernel makes this work with the <strong>Virtual File System</strong> (VFS), a layer that defines what a "file" must be able to do. Each filesystem driver fills in those operations its own way.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="Programs call open, read, write, close; the VFS dispatches to filesystem drivers: ext4 and btrfs read disk blocks, tmpfs uses RAM, procfs and sysfs generate text from kernel data, devtmpfs nodes route to device drivers, pipefs and sockfs back pipes and sockets.">
+        <defs>
+          <marker id="d2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="20" y="15" width="720" height="44" rx="6" class="box"/>
+        <text x="380" y="42" text-anchor="middle" class="t">cat   less   cp   python   your program</text>
+        <line x1="380" y1="59" x2="380" y2="86" class="ln" marker-end="url(#d2)"/>
+        <text x="390" y="78" class="ts">open() read() write() close() stat()</text>
+        <rect x="20" y="88" width="720" height="50" rx="6" class="box-a"/>
+        <text x="380" y="112" text-anchor="middle" class="th">VFS</text>
+        <text x="380" y="129" text-anchor="middle" class="ts">path lookup · permissions · file descriptor table · page cache</text>
+        <g class="ln">
+          <line x1="80" y1="138" x2="80" y2="168"/><line x1="200" y1="138" x2="200" y2="168"/><line x1="320" y1="138" x2="320" y2="168"/>
+          <line x1="440" y1="138" x2="440" y2="168"/><line x1="560" y1="138" x2="560" y2="168"/><line x1="680" y1="138" x2="680" y2="168"/>
+        </g>
+        <rect x="25" y="168" width="110" height="50" rx="5" class="box"/><text x="80" y="190" text-anchor="middle" class="t">ext4/btrfs</text><text x="80" y="207" text-anchor="middle" class="ts">disk blocks</text>
+        <rect x="145" y="168" width="110" height="50" rx="5" class="box"/><text x="200" y="190" text-anchor="middle" class="t">tmpfs</text><text x="200" y="207" text-anchor="middle" class="ts">RAM pages</text>
+        <rect x="265" y="168" width="110" height="50" rx="5" class="box-w"/><text x="320" y="190" text-anchor="middle" class="t">procfs</text><text x="320" y="207" text-anchor="middle" class="ts">generated text</text>
+        <rect x="385" y="168" width="110" height="50" rx="5" class="box-w"/><text x="440" y="190" text-anchor="middle" class="t">sysfs</text><text x="440" y="207" text-anchor="middle" class="ts">one value/file</text>
+        <rect x="505" y="168" width="110" height="50" rx="5" class="box-w"/><text x="560" y="190" text-anchor="middle" class="t">device node</text><text x="560" y="207" text-anchor="middle" class="ts">→ driver</text>
+        <rect x="625" y="168" width="110" height="50" rx="5" class="box"/><text x="680" y="190" text-anchor="middle" class="t">pipefs/sockfs</text><text x="680" y="207" text-anchor="middle" class="ts">no path needed</text>
+        <line x1="80" y1="218" x2="80" y2="250" class="ln dash" marker-end="url(#d2)"/>
+        <text x="80" y="268" text-anchor="middle" class="ts">SSD</text>
+        <line x1="320" y1="218" x2="320" y2="250" class="ln dash" marker-end="url(#d2)"/>
+        <text x="380" y="268" text-anchor="middle" class="ts">kernel data structures</text>
+        <line x1="440" y1="218" x2="440" y2="250" class="ln dash" marker-end="url(#d2)"/>
+        <line x1="560" y1="218" x2="560" y2="250" class="ln dash" marker-end="url(#d2)"/>
+        <text x="600" y="268" text-anchor="middle" class="ts">GPU, disk, tty, RNG…</text>
+      </svg>
+    </div>
+    <figcaption>Day 1's pipes are files too: they live in a hidden filesystem called pipefs, which is why <code>ls -l /proc/self/fd</code> showed <code>pipe:[734211]</code>.</figcaption>
+  </figure>
+
+  <p>Every open file is represented in the kernel by a "file" object with a table of operations. When you call <code>read(fd, ...)</code>, the kernel looks up the fd in your process's table (Day 1), finds the file object, and calls that filesystem's <code>read</code> function. For ext4, that means "find the blocks, check the page cache, maybe ask the disk". For procfs, it means "run a function that prints kernel data into a buffer, right now". Same system call, completely different work.</p>
+
+  <h2 id="types">5. The seven file types</h2>
+  <p>The first character of <code>ls -l</code> tells you the type. <code>stat -c %F</code> spells it out.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Char</th><th>Type</th><th>What it is</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><code>-</code></td><td>regular file</td><td>Bytes, stored somewhere</td><td><code>/etc/hostname</code></td></tr>
+      <tr><td><code>d</code></td><td>directory</td><td>A table of names → inodes</td><td><code>/etc</code></td></tr>
+      <tr><td><code>l</code></td><td>symbolic link</td><td>A file containing a path to follow</td><td><code>/bin → usr/bin</code></td></tr>
+      <tr><td><code>c</code></td><td>character device</td><td>Stream-like device, byte by byte</td><td><code>/dev/null</code>, <code>/dev/tty</code></td></tr>
+      <tr><td><code>b</code></td><td>block device</td><td>Storage addressed in fixed-size blocks</td><td><code>/dev/nvme0n1</code>, <code>/dev/sda</code></td></tr>
+      <tr><td><code>p</code></td><td>named pipe (FIFO)</td><td>A Day 1 pipe that has a name on disk</td><td>made with <code>mkfifo</code></td></tr>
+      <tr><td><code>s</code></td><td>socket</td><td>A Unix domain socket endpoint</td><td><code>/run/dbus/system_bus_socket</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Note that a device node, FIFO or socket in the tree takes almost no space. It's just a name plus a type plus, for devices, two numbers. The actual "thing" is in the kernel.</p>
+
+  <h2 id="inode">6. Names, inodes and links (the short version)</h2>
+  <p>Day 11 covers this in depth, but you need one idea now. On a real filesystem, a file's <strong>data and metadata</strong> (size, owner, permissions, timestamps, where the blocks are) live in an <strong>inode</strong>, identified by a number. A <strong>directory</strong> is just a list of <em>names</em> pointing to inode numbers. The name is not part of the file.</p>
+  <ul>
+    <li>A <strong>hard link</strong> is a second name pointing to the same inode. <code>ls -l</code>'s second column counts the names.</li>
+    <li>A <strong>symbolic link</strong> is a separate small file whose content is a path. It can point across filesystems, or to nothing (a "dangling" link).</li>
+    <li><code>rm</code> doesn't delete files. It calls <code>unlink</code>, which removes a <em>name</em>. The inode and its data are freed only when the name count is zero <strong>and no process still has the file open</strong>. That last part explains lab exercise 9 and the "disk full but no big files" mystery in the break-it challenge.</li>
+  </ul>
+  <p><code>ls -i</code> shows inode numbers; <code>stat file</code> shows all of the metadata.</p>
+
+  <h2 id="dev">7. /dev: devices as files</h2>
+  <p>A device node is a special file whose inode holds two numbers instead of data blocks: a <strong>major</strong> number (which driver) and a <strong>minor</strong> number (which device that driver should talk to). <code>ls -l</code> prints them where the size would be:</p>
+<pre>crw-rw-rw- 1 root root   1,   3 Oct 24 04:50 /dev/null
+brw-rw---- 1 root disk 259,   0 Oct 24 04:50 /dev/nvme0n1</pre>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 180" role="img" aria-label="open of /dev/null: the VFS sees a character device with major 1 minor 3, looks up major 1 in the character device table, which is the mem driver, and minor 3 selects the null device whose write discards and read returns EOF.">
+        <defs>
+          <marker id="d3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="15" y="50" width="150" height="60" rx="6" class="box"/>
+        <text x="90" y="76" text-anchor="middle" class="t">open("/dev/null")</text>
+        <text x="90" y="96" text-anchor="middle" class="ts">your program</text>
+        <rect x="205" y="50" width="160" height="60" rx="6" class="box-w"/>
+        <text x="285" y="76" text-anchor="middle" class="t">inode: type c</text>
+        <text x="285" y="96" text-anchor="middle" class="ts">major 1, minor 3</text>
+        <rect x="405" y="50" width="150" height="60" rx="6" class="box-a"/>
+        <text x="480" y="76" text-anchor="middle" class="t">major 1 = "mem"</text>
+        <text x="480" y="96" text-anchor="middle" class="ts">see /proc/devices</text>
+        <rect x="595" y="50" width="150" height="60" rx="6" class="box-a"/>
+        <text x="670" y="76" text-anchor="middle" class="t">minor 3 = null</text>
+        <text x="670" y="96" text-anchor="middle" class="ts">write: discard</text>
+        <line x1="165" y1="80" x2="203" y2="80" class="la" marker-end="url(#d3)"/>
+        <line x1="365" y1="80" x2="403" y2="80" class="la" marker-end="url(#d3)"/>
+        <line x1="555" y1="80" x2="593" y2="80" class="la" marker-end="url(#d3)"/>
+        <text x="380" y="150" text-anchor="middle" class="ts">The name "null" is only a label. Any node with c 1,3 behaves the same, wherever it is.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Who creates these nodes? At boot the kernel mounts <strong>devtmpfs</strong> on <code>/dev</code> and creates a node for every device it finds. Then <strong>udev</strong> (part of systemd) receives an event for each device, sets permissions and groups, and adds friendly symlinks like <code>/dev/disk/by-uuid/…</code> and <code>/dev/disk/by-id/…</code>. Plug in a USB stick and you can watch this happen live with <code>udevadm monitor</code>.</p>
+
+  <h3>The special devices every Linux user should know</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Node</th><th>Read gives</th><th>Write does</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td><code>/dev/null</code></td><td>end of file immediately</td><td>accepts and discards</td><td>silencing output: <code>2&gt;/dev/null</code></td></tr>
+      <tr><td><code>/dev/zero</code></td><td>endless zero bytes</td><td>discards</td><td>creating blank files, wiping</td></tr>
+      <tr><td><code>/dev/full</code></td><td>endless zeros</td><td>fails with "No space left on device"</td><td>testing how programs handle a full disk</td></tr>
+      <tr><td><code>/dev/urandom</code>, <code>/dev/random</code></td><td>random bytes from the kernel's CSPRNG</td><td>mixes your data into the pool</td><td>keys, tokens (on modern kernels both are fine)</td></tr>
+      <tr><td><code>/dev/tty</code></td><td colspan="2">the controlling terminal of whoever opens it</td><td>scripts that must talk to the user even when stdout is redirected</td></tr>
+      <tr><td><code>/dev/pts/N</code></td><td colspan="2">pty slave ends (Day 1)</td><td>your terminal sessions</td></tr>
+      <tr><td><code>/dev/stdin</code>, <code>stdout</code>, <code>stderr</code>, <code>/dev/fd/</code></td><td colspan="2">symlinks to <code>/proc/self/fd/0</code>, <code>1</code>, <code>2</code>, and the whole fd directory</td><td>passing "stdin" to programs that want a file name</td></tr>
+      <tr><td><code>/dev/shm</code></td><td colspan="2">a tmpfs for POSIX shared memory</td><td>fast IPC between processes (Day 19)</td></tr>
+      <tr><td><code>/dev/loopN</code></td><td colspan="2">a block device backed by a file</td><td>mounting disk images, snaps on Ubuntu</td></tr>
+    </tbody>
+  </table></div>
+
+  <p>Block device names tell you the hardware: <code>sda</code>, <code>sdb</code> (SATA/USB/SCSI, partitions <code>sda1</code>…), <code>nvme0n1</code> (NVMe controller 0, namespace 1, partitions <code>nvme0n1p1</code>…), <code>vda</code> (virtio disk in a VM), <code>mmcblk0</code> (SD card). These names depend on detection order and can change between boots, which is why <code>/etc/fstab</code> usually refers to disks by <code>UUID=</code> instead.</p>
+
+  <div class="note warm">
+    <p><span class="tag">Power and danger</span> Because a disk is a file, <code>cat /dev/sda</code> reads the raw disk and <code>dd of=/dev/sda</code> overwrites it, partition table and all, with no confirmation. Block devices are owned by group <code>disk</code> and not writable by normal users for this reason. Nothing in today's lab writes to a block device.</p>
+  </div>
+
+  <h2 id="proc">8. /proc: processes and the kernel as files</h2>
+  <p><code>/proc</code> is the <strong>procfs</strong> filesystem. Nothing in it is stored anywhere. When you read a file, a kernel function runs and formats the current answer as text. That's why <code>ls -l /proc/meminfo</code> shows size 0, yet <code>cat</code> prints dozens of lines.</p>
+
+  <h3>One directory per process</h3>
+  <p>Every running process has a directory named after its PID. <code>/proc/self</code> is a magic link to the directory of whichever process is looking. Highlights:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Entry</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td><code>cmdline</code></td><td>The argv, separated by NUL bytes</td></tr>
+      <tr><td><code>environ</code></td><td>The environment at exec time (Day 1, exercise 5)</td></tr>
+      <tr><td><code>status</code></td><td>Human-readable summary: name, state, PPID, UIDs, memory, threads, signal masks</td></tr>
+      <tr><td><code>exe</code></td><td>Symlink to the program file being run</td></tr>
+      <tr><td><code>cwd</code>, <code>root</code></td><td>Symlinks to its current directory and its root directory</td></tr>
+      <tr><td><code>fd/</code>, <code>fdinfo/</code></td><td>One symlink per open file descriptor, plus offset and flags</td></tr>
+      <tr><td><code>maps</code>, <code>smaps</code></td><td>Its memory layout (you met these in the memory guide)</td></tr>
+      <tr><td><code>limits</code>, <code>cgroup</code>, <code>ns/</code></td><td>Resource limits, control group, namespaces (Days 20–22)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Tools like <code>ps</code>, <code>top</code>, <code>pgrep</code> and <code>lsof</code> are mostly just programs that read these files and format them nicely. Run <code>strace -e trace=openat ps</code> some time and watch it open thousands of <code>/proc/*/stat</code> files.</p>
+  <p>The <code>fd</code>, <code>exe</code> and <code>cwd</code> links are "magic": opening them opens the actual object, even if its name has been deleted. That is how you can rescue a deleted file that some process still has open (lab exercise 9).</p>
+
+  <h3>System-wide information</h3>
+  <p>Files directly under <code>/proc</code> describe the whole machine: <code>cpuinfo</code>, <code>meminfo</code>, <code>uptime</code> (seconds since boot, and total idle seconds summed across CPUs), <code>loadavg</code>, <code>version</code>, <code>cmdline</code> (the kernel's boot parameters), <code>filesystems</code> (which filesystem types this kernel supports), <code>devices</code> (major number table), <code>partitions</code>, <code>interrupts</code>, <code>mounts</code>.</p>
+
+  <h3>/proc/sys: tuning knobs</h3>
+  <p>Under <code>/proc/sys</code> are thousands of kernel settings, one per file. Reading shows the current value; writing (as root) changes it immediately. The <code>sysctl</code> command is a front end: <code>sysctl net.ipv4.ip_forward</code> reads <code>/proc/sys/net/ipv4/ip_forward</code>, with dots for slashes. Changes made this way are lost at reboot; to make them permanent, put them in a file under <code>/etc/sysctl.d/</code>.</p>
+
+  <h2 id="sys">9. /sys: the device model as files</h2>
+  <p><code>/proc</code> grew messy over the years, with every subsystem inventing its own text format. <strong>sysfs</strong>, mounted on <code>/sys</code>, was added (Linux 2.6) with a stricter rule: <em>one value per file</em>, and a directory structure that mirrors the kernel's internal object model. It's built for programs like udev to read, but it's great for humans too.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Directory</th><th>Organised by</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><code>/sys/devices</code></td><td>Physical topology: bus → controller → device. The "real" tree.</td><td><code>/sys/devices/pci0000:00/…</code></td></tr>
+      <tr><td><code>/sys/class</code></td><td>What a device <em>is</em>: net, block, tty, backlight, power_supply, thermal</td><td><code>/sys/class/net/eth0</code></td></tr>
+      <tr><td><code>/sys/block</code></td><td>Block devices</td><td><code>/sys/block/nvme0n1/size</code></td></tr>
+      <tr><td><code>/sys/bus</code></td><td>Buses (pci, usb) and their drivers</td><td><code>/sys/bus/usb/devices</code></td></tr>
+      <tr><td><code>/sys/module</code></td><td>Loaded kernel modules and their parameters (Day 18)</td><td><code>/sys/module/kvm/parameters</code></td></tr>
+      <tr><td><code>/sys/fs/cgroup</code></td><td>The cgroup v2 hierarchy (Day 21)</td><td></td></tr>
+      <tr><td><code>/sys/firmware</code></td><td>Firmware tables: ACPI, EFI, device tree</td><td><code>/sys/firmware/efi</code> exists only on UEFI boots</td></tr>
+    </tbody>
+  </table></div>
+  <p>Most entries in <code>/sys/class</code> and <code>/sys/block</code> are symlinks into <code>/sys/devices</code>. Same object, two ways to find it. A few files are writable by root and change hardware behaviour directly: screen brightness in <code>/sys/class/backlight/*/brightness</code>, the I/O scheduler in <code>/sys/block/*/queue/scheduler</code>, LED triggers in <code>/sys/class/leds</code>.</p>
+  <p><strong>Rule of thumb:</strong> processes and kernel-wide tunables are in <code>/proc</code>; devices, drivers and hardware attributes are in <code>/sys</code>.</p>
+
+  <h2 id="mounts">10. Seeing and making mounts</h2>
+<pre>findmnt                 <span class="c"># the mount tree, as a tree. The best tool.</span>
+findmnt -T /some/path   <span class="c"># which mount does this path live on?</span>
+df -hT                  <span class="c"># space used per mounted filesystem, with type</span>
+cat /proc/self/mountinfo <span class="c"># the raw truth, as the kernel sees it for this process</span>
+lsblk -f                <span class="c"># block devices, partitions, filesystems, mount points</span></pre>
+  <p>Mounting itself is a system call, <code>mount(2)</code>, normally root-only:</p>
+<pre>sudo mount /dev/sdb1 /mnt                       <span class="c"># attach a USB stick's filesystem</span>
+sudo mount -t tmpfs -o size=100M scratch /mnt   <span class="c"># a RAM disk</span>
+sudo mount --bind /srv/data /home/sam/data      <span class="c"># show one directory at a second place</span>
+sudo umount /mnt</pre>
+  <p>Mounting on a directory <em>hides</em> whatever was in it until you unmount. The files aren't gone. They're just shadowed, which confuses people who mount a new disk on <code>/var</code> and "lose" everything.</p>
+  <p>Each process can have its own view of the mount tree: that's a <strong>mount namespace</strong>, and it's why a container sees a completely different <code>/</code> (Day 20). This is also why <code>/proc/self/mountinfo</code> is per-process.</p>
+
+  <h2 id="pro">11. Pro corner: where the metaphor breaks</h2>
+  <ul>
+    <li><strong>Network interfaces aren't files.</strong> There's no <code>/dev/eth0</code>. You configure them through netlink sockets (the <code>ip</code> command). You can read their attributes in <code>/sys/class/net</code>, but you can't open them and read packets.</li>
+    <li><strong>Many devices need <code>ioctl</code>.</strong> <code>read</code> and <code>write</code> can't express "set the baud rate" or "eject the disc", so drivers add custom commands through the <code>ioctl</code> system call. GPU drivers, terminals and disk tools rely heavily on it. Same file descriptor, but no longer a plain stream of bytes.</li>
+    <li><strong>Size and seek don't always mean anything.</strong> <code>/proc</code> files report size 0; <code>/dev/urandom</code> never ends; seeking on a pipe fails. Programs that trust <code>stat</code>'s size (some copy tools) get these wrong. <code>cat</code> works because it simply reads until EOF.</li>
+    <li><strong>Reading can have side effects.</strong> Reading a serial port consumes the data; reading some sysfs files triggers hardware access. Treat <code>/sys</code> writes with respect, and be careful with recursive tools like <code>grep -r /sys</code>, which can be slow or touch hardware.</li>
+    <li><strong>Plan 9 went further.</strong> The successor research OS from the Unix authors made <em>everything</em>, including network connections and windows, real files. Linux took some of those ideas (per-process namespaces, <code>/proc</code>), but not all.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>Linux has one tree. Disks and virtual filesystems are mounted onto directories. <code>findmnt</code> shows the whole picture.</li>
+    <li>FHS: software in <code>/usr</code> (static), config in <code>/etc</code>, persistent state in <code>/var</code>, since-boot state in <code>/run</code>. <code>/bin</code> etc. are now links into <code>/usr</code>.</li>
+    <li>"Everything is a file" means one API (open, read, write, close) reaches many kinds of objects, thanks to the VFS.</li>
+    <li>Seven file types: <code>- d l c b p s</code>. Device nodes are just type + major + minor.</li>
+    <li>Names point to inodes. <code>rm</code> removes a name; space is freed only when no names and no open fds remain.</li>
+    <li><code>/proc</code>: per-process info and kernel tunables, generated on read. <code>/sys</code>: devices and drivers, one value per file.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. <code>ls -l /proc/cpuinfo</code> shows size 0. Why does <code>cat</code> still print a lot of text, and why might <code>cp /proc/cpuinfo x</code> have worked badly with some old tools?</summary><p>procfs generates content when it's read; there's no stored size. <code>cat</code> reads until EOF, so it gets everything. Tools that allocate or copy exactly <code>stat()</code>'s size bytes would copy nothing. Modern <code>cp</code> handles this.</p></details>
+  <details><summary>2. You create a device node named <code>/home/sam/mynull</code> with major 1, minor 3 (<code>sudo mknod mynull c 1 3</code>). What does writing to it do?</summary><p>Exactly what <code>/dev/null</code> does: the data is discarded. The kernel routes by the type and numbers in the inode, not by the name or location.</p></details>
+  <details><summary>3. Where would you look for (a) a service's config, (b) its database, (c) its socket, (d) its program file?</summary><p>(a) <code>/etc</code>, (b) <code>/var/lib</code>, (c) <code>/run</code>, (d) <code>/usr/bin</code> or <code>/usr/sbin</code> (or <code>/usr/lib/…</code> for internal helpers).</p></details>
+  <details><summary>4. Why is it safe to delete files in <code>/var/cache</code> but not in <code>/var/lib</code>?</summary><p>By convention, <code>/var/cache</code> holds data that can be regenerated (downloads, computed indexes). <code>/var/lib</code> holds real state, like the package database or a database server's data files.</p></details>
+  <details><summary>5. How do you check, without root, whether this machine booted in UEFI or legacy BIOS mode?</summary><p><code>ls /sys/firmware/efi</code>. The directory exists only when the kernel was started by UEFI firmware.</p></details>
+  <details><summary>6. <code>sysctl vm.swappiness</code> corresponds to which file?</summary><p><code>/proc/sys/vm/swappiness</code>. Dots become slashes under <code>/proc/sys</code>.</p></details>
+  <details><summary>7. You mount a new disk on <code>/data</code>, and the files you had in <code>/data</code> disappear. Are they deleted?</summary><p>No. They're hidden under the mount. Unmount (or bind-mount <code>/</code> somewhere else and look inside) and they're still there.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: explore the tree and the kernel's files</h2>
+    <p>Everything here is read-only except files inside your own scratch folder. Root (<code>sudo</code>) is only needed in the optional part of exercise 10. Output varies by machine; the samples come from a typical Ubuntu 24.04 laptop, and Fedora differences are noted.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day02 &amp;&amp; cd ~/linux-lab/day02</pre>
+
+    <div class="ex"><h3>1. Walk the top of the tree <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>ls -l /
+<span class="p">$ </span>. /etc/os-release; echo "$PRETTY_NAME"
+<span class="p">$ </span>findmnt -n -o TARGET,FSTYPE,SOURCE /</pre>
+<pre class="out">lrwxrwxrwx   1 root root    7 Apr 22  2024 bin -&gt; usr/bin
+drwxr-xr-x   4 root root 4096 Oct 20 06:12 boot
+drwxr-xr-x  20 root root 5180 Oct 24 04:50 dev
+drwxr-xr-x 140 root root 12288 Oct 23 21:10 etc
+lrwxrwxrwx   1 root root    7 Apr 22  2024 lib -&gt; usr/lib
+dr-xr-xr-x 412 root root    0 Oct 24 04:50 proc
+...
+Ubuntu 24.04.1 LTS
+/ ext4   /dev/nvme0n1p2</pre>
+      <p><strong>Look for:</strong> <code>bin</code>, <code>lib</code>, <code>sbin</code> are symlinks (usr-merge). <code>/proc</code> has size 0 and a huge link count. On Fedora the root filesystem type is usually <code>btrfs</code> and the source shows a subvolume like <code>/dev/nvme0n1p3[/root]</code>.</p>
+      <p>Note that <code>. /etc/os-release</code> works because the file is written as shell variable assignments. Scripts use exactly this trick to detect the distro.</p>
+    </div>
+
+    <div class="ex"><h3>2. Which package owns this file? <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>readlink -f /bin/sh
+<span class="p">$ </span>dpkg -S '*/bin/ls'            <span class="c"># Debian/Ubuntu</span>
+<span class="p">$ </span>rpm -qf /usr/bin/ls            <span class="c"># Fedora/RHEL</span>
+<span class="p">$ </span>ls -d /usr/lib/x86_64-linux-gnu /usr/lib64 2&gt;/dev/null</pre>
+<pre class="out">/usr/bin/dash
+coreutils: /bin/ls
+/usr/lib/x86_64-linux-gnu</pre>
+      <p>On Fedora you'll see <code>/usr/bin/bash</code>, then something like <code>coreutils-9.5-…fc41.x86_64</code>, then <code>/usr/lib64</code>. On ARM machines the Debian path is <code>aarch64-linux-gnu</code>.</p>
+      <p><strong>Try:</strong> pick any file in <code>/etc</code> and find its package. Then try <code>/etc/hostname</code>. Why does no package own it?</p>
+      <details><summary>Answer</summary><p><code>/etc/hostname</code> is written by the installer or <code>hostnamectl</code>, not shipped by any package, so the package database knows nothing about it. Files in <code>/etc</code> that no package owns are usually machine-specific.</p></details>
+    </div>
+
+    <div class="ex"><h3>3. Meet all seven file types <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>touch plain; mkdir dir; ln -s plain link; mkfifo fifo
+<span class="p">$ </span>sock=$(find /run -maxdepth 3 -type s 2&gt;/dev/null | head -1)
+<span class="p">$ </span>blk=/dev/$(lsblk -dno NAME | head -1)
+<span class="p">$ </span>stat -c '%A  %-24F %n' plain dir link fifo /dev/null "$blk" "$sock"</pre>
+<pre class="out">-rw-r--r--  regular empty file       plain
+drwxr-xr-x  directory                dir
+lrwxrwxrwx  symbolic link            link
+prw-r--r--  fifo                     fifo
+crw-rw-rw-  character special file   /dev/null
+brw-rw----  block special file       /dev/loop0
+srw-rw-rw-  socket                   /run/systemd/notify</pre>
+      <p>Your block device and socket may differ (<code>/dev/nvme0n1</code>, <code>/dev/sda</code>, <code>/dev/vda</code>; any socket in <code>/run</code>). <strong>Look for:</strong> the first character of <code>%A</code> matches the type every time.</p>
+      <p><strong>Use the FIFO:</strong> in one terminal run <code>cat fifo</code> (it waits). In a second terminal, <code>cd ~/linux-lab/day02 &amp;&amp; echo "hello through a named pipe" &gt; fifo</code>. The first terminal prints it and exits. That's a Day 1 pipe that two unrelated processes found by name.</p>
+    </div>
+
+    <div class="ex"><h3>4. Device numbers and the driver table <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>ls -l /dev/null /dev/zero /dev/full /dev/urandom /dev/tty
+<span class="p">$ </span>grep -E '^ *(1|4|5) ' /proc/devices
+<span class="p">$ </span>lsblk
+<span class="p">$ </span>ls -l /dev/disk/by-uuid/</pre>
+<pre class="out">crw-rw-rw- 1 root root 1, 7 Oct 24 04:50 /dev/full
+crw-rw-rw- 1 root root 1, 3 Oct 24 04:50 /dev/null
+crw-rw-rw- 1 root tty  5, 0 Oct 24 05:02 /dev/tty
+crw-rw-rw- 1 root root 1, 9 Oct 24 04:50 /dev/urandom
+crw-rw-rw- 1 root root 1, 5 Oct 24 04:50 /dev/zero
+  1 mem
+  4 /dev/vc/0
+  4 tty
+  4 ttyS
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx</pre>
+      <p><strong>Look for:</strong> null, zero, full and urandom all share major 1, the "mem" driver, and differ only by minor number. The <code>by-uuid</code> entries are symlinks created by udev pointing at partitions like <code>../../nvme0n1p2</code>. Compare those UUIDs with <code>cat /etc/fstab</code>.</p>
+    </div>
+
+    <div class="ex"><h3>5. Play with the special devices <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>head -c 8 /dev/zero | od -An -tx1
+<span class="p">$ </span>head -c 8 /dev/urandom | od -An -tx1
+<span class="p">$ </span>echo "gone" &gt; /dev/null; echo "exit=$?"
+<span class="p">$ </span>echo "nowhere to go" &gt; /dev/full; echo "exit=$?"
+<span class="p">$ </span>wc -c &lt; /dev/null
+<span class="p">$ </span>head -c 1M /dev/zero &gt; blank.img; ls -l blank.img</pre>
+<pre class="out"> 00 00 00 00 00 00 00 00
+ 9e 41 0c d7 2b f3 66 a8
+exit=0
+bash: echo: write error: No space left on device
+exit=1
+0
+-rw-r--r-- 1 sam sam 1048576 Oct 24 05:05 blank.img</pre>
+      <p>Your random bytes will differ every run. <strong>Try:</strong> <code>echo "secret: $(head -c 12 /dev/urandom | base64)"</code>, a quick way to make a password.</p>
+    </div>
+
+    <div class="ex"><h3>6. Read a process's life story from /proc <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>grep -E '^(Name|State|PPid|Uid|Threads|VmRSS)' /proc/$$/status
+<span class="p">$ </span>readlink /proc/$$/exe /proc/$$/cwd
+<span class="p">$ </span>sleep 600 &amp;
+<span class="p">$ </span>tr '\0' ' ' &lt; /proc/$!/cmdline; echo
+<span class="p">$ </span>grep State /proc/$!/status
+<span class="p">$ </span>kill $!</pre>
+<pre class="out">Name:	bash
+State:	S (sleeping)
+PPid:	48190
+Uid:	1000	1000	1000	1000
+Threads:	1
+VmRSS:	    5376 kB
+/usr/bin/bash
+/home/sam/linux-lab/day02
+sleep 600
+State:	S (sleeping)</pre>
+      <p><strong>Look for:</strong> the four Uid values are real, effective, saved and filesystem UIDs (Day 3 explains why there are four). <code>ps</code> gets its information from exactly these files.</p>
+    </div>
+
+    <div class="ex"><h3>7. Kernel-wide files and sysctl (read only) <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>ls -l /proc/meminfo; head -3 /proc/meminfo
+<span class="p">$ </span>cat /proc/uptime /proc/loadavg
+<span class="p">$ </span>cat /proc/cmdline
+<span class="p">$ </span>grep -v nodev /proc/filesystems
+<span class="p">$ </span>cat /proc/sys/kernel/hostname; sysctl kernel.hostname
+<span class="p">$ </span>sysctl net.ipv4.ip_forward vm.swappiness</pre>
+<pre class="out">-r--r--r-- 1 root root 0 Oct 24 05:07 /proc/meminfo
+MemTotal:       16166392 kB
+MemFree:         6123456 kB
+MemAvailable:   11234567 kB
+3712.45 26188.10
+0.42 0.31 0.27 2/1187 52341
+BOOT_IMAGE=/boot/vmlinuz-6.8.0-47-generic root=UUID=… ro quiet splash
+	ext3
+	ext2
+	ext4
+	vfat
+	…
+laptop
+kernel.hostname = laptop
+net.ipv4.ip_forward = 0
+vm.swappiness = 60</pre>
+      <p><strong>Look for:</strong> size 0, but real content. In <code>loadavg</code>, the fourth field <code>2/1187</code> means 2 runnable tasks out of 1187 total, and the last is the most recently created PID. In <code>uptime</code>, the idle number is larger than the uptime because it's summed across all CPUs. Divide by <code>nproc</code> to get average idle per CPU.</p>
+      <p><code>grep -v nodev</code> leaves only filesystem types that need a real block device; the <code>nodev</code> ones (proc, sysfs, tmpfs, pipefs…) are virtual.</p>
+    </div>
+
+    <div class="ex"><h3>8. Explore /sys <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>ls /sys/class | head -20
+<span class="p">$ </span>for n in /sys/class/net/*; do echo "$(basename $n) $(cat $n/address) $(cat $n/operstate)"; done
+<span class="p">$ </span>d=$(lsblk -dno NAME,TYPE | awk '$2=="disk" &amp;&amp; $1 !~ /^(loop|zram)/ {print $1; exit}'); echo "$d"
+<span class="p">$ </span>cat /sys/block/$d/size /sys/block/$d/queue/rotational /sys/block/$d/queue/scheduler
+<span class="p">$ </span>ls /sys/firmware/efi &gt;/dev/null 2&gt;&amp;1 &amp;&amp; echo UEFI || echo "legacy BIOS"
+<span class="p">$ </span>cat /sys/class/power_supply/BAT*/capacity 2&gt;/dev/null || echo "no battery"</pre>
+<pre class="out">backlight
+block
+bluetooth
+…
+lo 00:00:00:00:00:00 unknown
+wlp2s0 a4:c3:f0:12:34:56 up
+nvme0n1
+1000215216
+0
+[none] mq-deadline
+UEFI
+87</pre>
+      <p><strong>Calculate:</strong> <code>size</code> is in 512-byte sectors, always, whatever the disk's real sector size. <code>1000215216 × 512</code> ≈ 512 GB. Check with <code>echo $(( $(cat /sys/block/$d/size) * 512 / 1000**3 )) GB</code> and compare with <code>lsblk</code>. <code>rotational</code> is 0 for SSDs and 1 for spinning disks. The scheduler in brackets is the active one (Day 10).</p>
+      <p><strong>Follow a symlink:</strong> <code>readlink -f /sys/class/net/lo</code> and <code>readlink -f /sys/block/$d</code>. Both lead into <code>/sys/devices</code>: the real topology tree.</p>
+    </div>
+
+    <div class="ex"><h3>9. Rescue a deleted file through /proc <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>echo "precious data, do not lose" &gt; keep.txt
+<span class="p">$ </span>exec 3&lt; keep.txt          <span class="c"># this shell opens it on fd 3 and keeps it open</span>
+<span class="p">$ </span>rm keep.txt
+<span class="p">$ </span>ls keep.txt
+<span class="p">$ </span>ls -l /proc/$$/fd/3
+<span class="p">$ </span>cat /proc/$$/fd/3 &gt; restored.txt
+<span class="p">$ </span>cat restored.txt
+<span class="p">$ </span>exec 3&lt;&amp;-                <span class="c"># close fd 3: now the inode is really freed</span></pre>
+<pre class="out">ls: cannot access 'keep.txt': No such file or directory
+lr-x------ 1 sam sam 64 Oct 24 05:10 /proc/48213/fd/3 -&gt; /home/sam/linux-lab/day02/keep.txt (deleted)
+precious data, do not lose</pre>
+      <p><strong>Look for:</strong> <code>rm</code> removed the <em>name</em>; the inode lived on because an fd still pointed to it. This is a real technique for recovering a log or database file that someone deleted while a service still had it open.</p>
+    </div>
+
+    <div class="ex"><h3>10. See every mount, and make your own <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>findmnt --real
+<span class="p">$ </span>findmnt -t proc,sysfs,devtmpfs,tmpfs -o TARGET,FSTYPE,SIZE
+<span class="p">$ </span>findmnt -T ~/linux-lab
+<span class="p">$ </span>df -hT / /tmp /run /dev/shm</pre>
+<pre class="out">TARGET            FSTYPE    SIZE
+/sys              sysfs
+/proc             proc
+/dev              devtmpfs  7.7G
+/dev/shm          tmpfs     7.7G
+/run              tmpfs     1.6G
+/run/user/1000    tmpfs     1.6G
+…</pre>
+      <p><code>findmnt --real</code> hides the pseudo-filesystems so you see only actual storage. Is your <code>/tmp</code> a tmpfs? <code>df -hT /tmp</code> answers that (tmpfs on Fedora and Debian 13, your root filesystem's type on Ubuntu).</p>
+      <p><strong>Optional, needs sudo:</strong> make a 10 MB RAM disk, use it, and remove it. Nothing outside this folder is touched.</p>
+<pre><span class="p">$ </span>mkdir ram
+<span class="p">$ </span>echo "on disk, under the mount point" &gt; ram/hidden.txt
+<span class="p">$ </span>sudo mount -t tmpfs -o size=10M,uid=$(id -u) labram ram
+<span class="p">$ </span>ls ram; findmnt ram
+<span class="p">$ </span>echo "in RAM" &gt; ram/fast.txt; ls ram
+<span class="p">$ </span>sudo umount ram
+<span class="p">$ </span>ls ram</pre>
+<pre class="out">TARGET                         SOURCE FSTYPE OPTIONS
+/home/sam/linux-lab/day02/ram  labram tmpfs  rw,relatime,size=10240k,uid=1000
+fast.txt
+hidden.txt</pre>
+      <p><strong>Look for:</strong> right after mounting, <code>ls ram</code> printed nothing: <code>hidden.txt</code> was shadowed by the mount. After unmounting, <code>fast.txt</code> is gone (it lived in RAM) and <code>hidden.txt</code> is back.</p>
+    </div>
+
+    <div class="ex"><h3>Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the disk space that won't come back</h4>
+      <p>You need about 300 MB free in your home directory. A "log writer" keeps a big file open, then someone deletes the file to free space.</p>
+<pre><span class="p">$ </span>df -h --output=avail ~ | tail -1
+<span class="p">$ </span>fallocate -l 200M big.log || head -c 200M /dev/zero &gt; big.log
+<span class="p">$ </span>df -h --output=avail ~ | tail -1
+<span class="p">$ </span>sleep 3000 &lt; big.log &amp;      <span class="c"># a stand-in for a service holding its log open</span>
+<span class="p">$ </span>rm big.log
+<span class="p">$ </span>df -h --output=avail ~ | tail -1</pre>
+      <p>The third <code>df</code> still shows the space as used, even though the file is gone and <code>ls</code> can't find it. Your task: using only what you learned today, <strong>find which process is holding the space</strong> and get the space back, without rebooting.</p>
+      <details><summary>Hint</summary><p>Every open file of every process is listed under <code>/proc/*/fd</code>, and deleted ones are marked.</p></details>
+      <details><summary>Solution</summary>
+<pre>find /proc/[0-9]*/fd -lname '*(deleted)' -printf '%p -&gt; %l\n' 2&gt;/dev/null
+<span class="c"># or, more readable, if lsof is installed:</span>
+lsof +L1
+<span class="c"># the path names the PID (sleep) and fd number; either stop the process…</span>
+kill %1
+<span class="c"># …or, if you can't stop the process, truncate the file through its fd:</span>
+: &gt; /proc/&lt;PID&gt;/fd/&lt;N&gt;</pre>
+        <p>After <code>kill</code>, <code>df</code> shows the 200 MB free again. This exact situation happens in production when logrotate deletes a log that a service still writes to; the fix is to restart or signal the service so it reopens its log file.</p>
+      </details>
+
+      <h4>Challenge B: detective work with only /proc</h4>
+      <p>Start a mystery process in this terminal:</p>
+<pre><span class="p">$ </span>(cd /usr/share &amp;&amp; MYSTERY=42 exec sleep 900) &amp;</pre>
+      <p>Pretend <code>ps</code>, <code>top</code> and <code>lsof</code> don't exist. Using only files under <code>/proc</code> (and <code>cat</code>, <code>ls</code>, <code>readlink</code>, <code>tr</code>, <code>grep</code>), answer: what is its PID, which program file is it running, what is its working directory, what's the full command line, who is its parent, and what is the value of <code>MYSTERY</code>?</p>
+      <details><summary>Solution</summary>
+<pre>for p in /proc/[0-9]*; do grep -qx 'sleep' $p/comm 2&gt;/dev/null &amp;&amp; echo ${p#/proc/}; done
+P=&lt;the PID&gt;
+readlink /proc/$P/exe                 <span class="c"># /usr/bin/sleep</span>
+readlink /proc/$P/cwd                 <span class="c"># /usr/share</span>
+tr '\0' ' ' &lt; /proc/$P/cmdline; echo  <span class="c"># sleep 900</span>
+grep PPid /proc/$P/status             <span class="c"># your shell's PID ($$)</span>
+tr '\0' '\n' &lt; /proc/$P/environ | grep MYSTERY   <span class="c"># MYSTERY=42</span></pre>
+        <p>Because of <code>exec</code>, the subshell <em>became</em> sleep, so its parent is your shell. Clean up with <code>kill %1</code> (or <code>kill $P</code>).</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>jobs; kill %1 %2 2&gt;/dev/null   <span class="c"># stop anything still running from this lab</span>
+<span class="p">$ </span>findmnt ~/linux-lab/day02/ram &amp;&amp; sudo umount ~/linux-lab/day02/ram
+<span class="p">$ </span>cd ~ &amp;&amp; rm -r ~/linux-lab/day02</pre>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Run <code>udevadm monitor --udev</code>, plug in a USB stick or headphones, and watch device events arrive. Then <code>udevadm info /dev/sdX</code> to see every attribute udev knows.</li>
+      <li>Run <code>man hier</code> and <code>man file-hierarchy</code>. They're the official maps of what you explored today.</li>
+      <li>Run <code>strace -e trace=openat ps -e 2&gt;&amp;1 | grep -c /proc</code> to count how many /proc files a single <code>ps</code> opens.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 3:</strong> users, groups and permissions: what <code>rwxr-x---</code> really means, umask, setuid, ACLs, and how <code>sudo</code> decides.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day02-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

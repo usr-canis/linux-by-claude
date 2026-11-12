@@ -1,0 +1,605 @@
+<title>Linux Day 20: Namespaces</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 20 of 30</div>
+  <h1>Namespaces: giving a process its own view of the system</h1>
+  <p class="lede">A container feels like a separate machine. It has its own hostname, its own process 1, its own network card and its own root filesystem. Yet <code>ps</code> on the host shows its processes as ordinary processes. The trick is <strong>namespaces</strong>: a kernel feature that gives a group of processes their own private copy of one global resource, such as the process ID list, the mount table or the network stack. There's no virtual machine and no emulation, just a different view. Today you'll learn the eight kinds, how the kernel tracks them, and the sharp edges that bite people building with them. In the lab you'll create each kind by hand with <code>unshare</code>, step into running ones with <code>nsenter</code>, become "root" without being root, and assemble something that already looks a lot like a container.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (processes), Day 11 (mounts), Day 16 (network namespaces), Day 3 (permissions)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#big">The big picture: one kernel, many views</a></li>
+      <li><a href="#mech">How the kernel tracks namespaces</a></li>
+      <li><a href="#uts">UTS and IPC: the simple ones</a></li>
+      <li><a href="#pid">PID namespaces and the job of PID 1</a></li>
+      <li><a href="#mnt">Mount namespaces and propagation</a></li>
+      <li><a href="#net">Network namespaces, revisited</a></li>
+      <li><a href="#user">User namespaces: root without root</a></li>
+      <li><a href="#cgtime">cgroup and time namespaces</a></li>
+      <li><a href="#where">Where you already use namespaces</a></li>
+      <li><a href="#containers">From namespaces to containers</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="big">1. The big picture: one kernel, many views</h2>
+  <p>Without namespaces, some things are global: every process sees the same hostname, the same list of PIDs, the same mounts, the same network interfaces. A namespace wraps one of those resources so that processes inside see their own instance, and changes inside don't affect anyone outside.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Namespace</th><th>Isolates</th><th>Inside you can…</th><th>unshare flag</th><th>Since</th></tr></thead>
+    <tbody>
+      <tr><td><strong>mnt</strong></td><td>The mount table</td><td>mount and unmount without anyone outside seeing it</td><td><code>--mount</code></td><td>2.4.19 (2002)</td></tr>
+      <tr><td><strong>uts</strong></td><td>Hostname and domain name</td><td>set your own hostname</td><td><code>--uts</code></td><td>2.6.19</td></tr>
+      <tr><td><strong>ipc</strong></td><td>System V IPC, POSIX message queues</td><td>have private shared memory segments and queues (Day 19)</td><td><code>--ipc</code></td><td>2.6.19</td></tr>
+      <tr><td><strong>pid</strong></td><td>Process ID numbers</td><td>be PID 1 and see only your own processes</td><td><code>--pid</code></td><td>2.6.24</td></tr>
+      <tr><td><strong>net</strong></td><td>Interfaces, routes, firewall, sockets, ports</td><td>have your own <code>eth0</code> and your own port 80</td><td><code>--net</code></td><td>2.6.29</td></tr>
+      <tr><td><strong>user</strong></td><td>User and group IDs, capabilities</td><td>be UID 0 with full capabilities, over your own namespaces only</td><td><code>--user</code></td><td>3.8</td></tr>
+      <tr><td><strong>cgroup</strong></td><td>The view of the cgroup tree</td><td>see your cgroup as the root (Day 21)</td><td><code>--cgroup</code></td><td>4.6</td></tr>
+      <tr><td><strong>time</strong></td><td>Boot-time and monotonic clocks</td><td>have a different uptime (for checkpoint/restore)</td><td><code>--time</code></td><td>5.6</td></tr>
+    </tbody>
+  </table></div>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="One kernel, two views. The host's initial namespaces contain systemd as PID 1, sshd, a shell, hostname laptop, interfaces lo and wlp2s0, and the full mount tree. A container's set of namespaces has its own PID numbering where nginx is PID 1 and a worker is PID 2, its own hostname web1, its own interfaces lo and eth0 (a veth), and its own mount tree whose root is an image. The same container processes also appear in the host's PID namespace with ordinary PIDs such as 4810 and 4822, because a PID namespace is nested inside its parent. Everything runs on one shared kernel.">
+        <rect x="10" y="20" width="740" height="210" rx="12" class="box-w"/>
+        <text x="30" y="44" class="th">host: initial namespaces</text>
+        <text x="30" y="70" class="ts">PID 1 systemd · 812 sshd · 2304 bash · …</text>
+        <text x="30" y="90" class="ts">hostname: laptop</text>
+        <text x="30" y="110" class="ts">net: lo, wlp2s0, docker0</text>
+        <text x="30" y="130" class="ts">mounts: / (ext4), /home, /proc, …</text>
+        <text x="30" y="160" class="ts">also sees the container's</text>
+        <text x="30" y="178" class="ts">processes as 4810, 4822</text>
+        <rect x="380" y="50" width="350" height="160" rx="10" class="box-a"/>
+        <text x="400" y="74" class="th">container: new namespaces</text>
+        <text x="400" y="100" class="ts">PID 1 nginx (= 4810 on host) · PID 2 worker (= 4822)</text>
+        <text x="400" y="120" class="ts">hostname: web1</text>
+        <text x="400" y="140" class="ts">net: lo, eth0 (one end of a veth)</text>
+        <text x="400" y="160" class="ts">mounts: / = the image, its own /proc</text>
+        <text x="400" y="190" class="ts">user ns: root inside = UID 100000 outside</text>
+        <rect x="10" y="244" width="740" height="36" rx="8" class="box"/>
+        <text x="380" y="267" text-anchor="middle" class="th">one shared Linux kernel: same scheduler, same memory, same drivers</text>
+      </svg>
+    </div>
+    <figcaption>Namespaces change what a process can <em>see</em>. Limiting what it can <em>use</em> (CPU, memory) is cgroups' job, tomorrow.</figcaption>
+  </figure>
+  <p>Because there's only one kernel, namespaced processes start instantly and cost almost nothing extra; that's the big advantage over VMs. It's also the limit: everyone shares the same kernel, so a kernel bug can break the isolation, and anything not namespaced (the system clock's real time, kernel modules, most of <code>/proc/sys</code>, the kernel keyring for some keys) is shared.</p>
+
+  <h2 id="mech">2. How the kernel tracks namespaces</h2>
+  <p>Every process points to one namespace of each type. Child processes inherit their parent's, which is why everything you start from a shell is in the same namespaces as the shell. You can see a process's namespaces as symlinks:</p>
+<pre><span class="p">$ </span>ls -l /proc/self/ns
+lrwxrwxrwx 1 alice alice 0 … cgroup -&gt; cgroup:[4026531835]
+lrwxrwxrwx 1 alice alice 0 … ipc -&gt; ipc:[4026531839]
+lrwxrwxrwx 1 alice alice 0 … mnt -&gt; mnt:[4026531832]
+lrwxrwxrwx 1 alice alice 0 … net -&gt; net:[4026531833]
+lrwxrwxrwx 1 alice alice 0 … pid -&gt; pid:[4026531836]
+lrwxrwxrwx 1 alice alice 0 … pid_for_children -&gt; pid:[4026531836]
+lrwxrwxrwx 1 alice alice 0 … time -&gt; time:[4026531834]
+lrwxrwxrwx 1 alice alice 0 … time_for_children -&gt; time:[4026531834]
+lrwxrwxrwx 1 alice alice 0 … user -&gt; user:[4026531837]
+lrwxrwxrwx 1 alice alice 0 … uts -&gt; uts:[4026531838]</pre>
+  <p>The number is the namespace's identity (an inode number in the internal <code>nsfs</code> filesystem). <strong>Two processes are in the same namespace exactly when these numbers match.</strong> <code>lsns</code> lists every namespace on the system with the number of processes in it.</p>
+  <p>Three system calls do all the work:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Call</th><th>Effect</th><th>Command-line tool</th></tr></thead>
+    <tbody>
+      <tr><td><code>clone(CLONE_NEW…)</code></td><td>Create a child process in new namespaces</td><td>(used by container runtimes)</td></tr>
+      <tr><td><code>unshare(CLONE_NEW…)</code></td><td>Move the <em>calling</em> process into new namespaces</td><td><code>unshare</code></td></tr>
+      <tr><td><code>setns(fd)</code></td><td>Join an existing namespace, given an fd to its <code>/proc/PID/ns/…</code> file</td><td><code>nsenter</code>, <code>ip netns exec</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>A namespace lives as long as something refers to it: a process inside, an open fd to its ns file, or a <strong>bind mount</strong> of that file. <code>ip netns add red</code> (Day 16) works by bind-mounting a network namespace file onto <code>/run/netns/red</code>, so it survives with no process in it. Creating most namespaces needs <code>CAP_SYS_ADMIN</code> (root), with one big exception: user namespaces, which an unprivileged user can create, and which then unlock the others (section 7).</p>
+
+  <h2 id="uts">3. UTS and IPC: the simple ones</h2>
+  <p>The <strong>UTS</strong> namespace (named after the old "UNIX Time-sharing System" <code>utsname</code> structure that <code>uname</code> returns) holds the hostname and NIS domain name. Inside a new one, <code>hostname web1</code> changes only that namespace's name. That's how every container has its own hostname, and why your shell prompt inside a container shows a container ID.</p>
+  <p>The <strong>IPC</strong> namespace gives a private set of System V IPC objects (shared memory, semaphores, message queues from Day 19) and POSIX message queues. Programs that use numeric SysV keys can't accidentally collide with, or snoop on, another container's segments. POSIX shared memory in <code>/dev/shm</code> is a <em>file</em>, so it's isolated by the mount namespace instead (each container gets its own <code>/dev/shm</code> tmpfs).</p>
+
+  <h2 id="pid">4. PID namespaces and the job of PID 1</h2>
+  <p>A new PID namespace starts counting at 1. Its first process is PID 1 <em>inside</em>, and has an ordinary PID in the parent namespace too. PID namespaces <strong>nest</strong>: a parent sees all processes in its children, but a child sees nothing outside.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Nested PID namespaces. The outer host namespace contains systemd at PID 1, bash at 2304, unshare at 4809, and the container's processes at 4810 and 4822. Inside, a child PID namespace contains the same two processes numbered 1 and 2. Each process has one PID per level, listed in the NSpid line of /proc/PID/status: for example NSpid 4810 1. The child namespace cannot see systemd or bash.">
+        <rect x="10" y="10" width="740" height="230" rx="12" class="box-w"/>
+        <text x="30" y="36" class="th">host PID namespace</text>
+        <rect x="30" y="52" width="140" height="36" rx="6" class="box"/><text x="100" y="75" text-anchor="middle" class="ts">1 systemd</text>
+        <rect x="30" y="98" width="140" height="36" rx="6" class="box"/><text x="100" y="121" text-anchor="middle" class="ts">2304 bash</text>
+        <rect x="30" y="144" width="140" height="36" rx="6" class="box"/><text x="100" y="167" text-anchor="middle" class="ts">4809 unshare</text>
+        <rect x="240" y="44" width="490" height="180" rx="10" class="box-a"/>
+        <text x="260" y="68" class="th">child PID namespace</text>
+        <rect x="260" y="84" width="210" height="44" rx="6" class="box"/><text x="365" y="104" text-anchor="middle" class="th">PID 1: sh</text><text x="365" y="120" text-anchor="middle" class="ts">host sees 4810</text>
+        <rect x="500" y="84" width="210" height="44" rx="6" class="box"/><text x="605" y="104" text-anchor="middle" class="th">PID 2: sleep</text><text x="605" y="120" text-anchor="middle" class="ts">host sees 4822</text>
+        <text x="260" y="160" class="ts">/proc/4810/status → NSpid: 4810 1</text>
+        <text x="260" y="182" class="ts">inside, ps shows only PIDs 1 and 2;</text>
+        <text x="260" y="200" class="ts">when PID 1 exits, the kernel kills everything inside</text>
+      </svg>
+    </div>
+    <figcaption>The <code>NSpid</code> line in <code>/proc/PID/status</code> lists a process's PID at every nesting level, outermost first. You'll read it in the lab.</figcaption>
+  </figure>
+  <p>Being PID 1 is special, and that's the part that surprises people:</p>
+  <ul>
+    <li><strong>It adopts orphans.</strong> When a process's parent dies, the orphan is re-parented to the namespace's PID 1, which must <code>wait()</code> for it, or it stays a zombie forever (Day 4). A container whose PID 1 is your app (say, a Node or Python server that never reaps children) slowly fills with zombies. That's why <code>docker run --init</code> and <code>tini</code> exist: a tiny init that reaps and forwards signals.</li>
+    <li><strong>It ignores signals it hasn't set a handler for</strong>, even SIGTERM and SIGINT. The default action ("terminate") doesn't apply to a namespace's PID 1, and SIGKILL from inside the namespace is ignored too, so <code>kill -9 1</code> inside does nothing. The parent namespace can still SIGKILL it. This is why some containers ignore <code>docker stop</code> for 10 seconds until Docker sends SIGKILL: the app runs as PID 1 and never installed a SIGTERM handler.</li>
+    <li><strong>Its exit ends the namespace.</strong> When PID 1 exits, the kernel SIGKILLs every other process in the namespace, and no new processes can be created in it.</li>
+  </ul>
+  <p>That last rule explains the most common <code>unshare</code> mistake. <code>unshare(CLONE_NEWPID)</code> doesn't move the caller (its PID can't change); it makes the caller's <em>next child</em> PID 1 of the new namespace. If that first child exits (say, the first command you run in a shell), the namespace is dead, and every later <code>fork()</code> fails with <code>ENOMEM</code>: "fork: Cannot allocate memory". Hence <code>unshare --pid <strong>--fork</strong></code>, which forks once so a long-lived child becomes PID 1. That's Challenge A.</p>
+  <p>Also note: <code>ps</code> and <code>top</code> read <code>/proc</code>, and <code>/proc</code> shows the PID namespace of whoever <em>mounted</em> it. In a new PID namespace you must mount a fresh <code>/proc</code> (which needs a new mount namespace too) or <code>ps</code> keeps showing the host's processes. <code>unshare --mount-proc</code> does both.</p>
+
+  <h2 id="mnt">5. Mount namespaces and propagation</h2>
+  <p>A mount namespace has its own copy of the <strong>mount table</strong> (Day 11). At creation it's a copy of the parent's; after that, mounts and unmounts inside don't show up outside, and vice versa. That gives containers their own root filesystem (Day 22 switches root with <code>pivot_root</code>), and gives systemd services private <code>/tmp</code> directories.</p>
+  <p>A pure copy would be inconvenient, though: plug in a USB stick and you might want every namespace to see it. So each mount has a <strong>propagation type</strong>:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Type</th><th>Mount and unmount events…</th><th>Typical use</th></tr></thead>
+    <tbody>
+      <tr><td><code>shared</code></td><td>flow both ways between peers (copies of this mount in other namespaces)</td><td>systemd makes <code>/</code> shared at boot, so new namespaces receive new mounts</td></tr>
+      <tr><td><code>private</code></td><td>don't propagate at all</td><td>Containers; <code>unshare --mount</code> makes everything private by default</td></tr>
+      <tr><td><code>slave</code></td><td>flow one way: from the master into this copy, never back</td><td>A sandbox that should see the host's new mounts but not leak its own</td></tr>
+      <tr><td><code>unbindable</code></td><td>private, and can't be bind-mounted</td><td>Preventing mount explosions in recursive binds</td></tr>
+    </tbody>
+  </table></div>
+<pre><span class="p">$ </span>findmnt -o TARGET,PROPAGATION /
+TARGET PROPAGATION
+/      shared</pre>
+  <p>Here's the trap: the raw <code>unshare()</code> system call <em>keeps</em> the propagation types. On a systemd machine, a new mount namespace's <code>/</code> is still <code>shared</code> with the host's, and a mount made "inside" <strong>appears on the host</strong>. The <code>unshare</code> command protects you by making everything private (<code>--propagation private</code> is its default), but other tools and hand-written code may not; Challenge B makes the leak happen on purpose. Container runtimes set the root to private or slave before doing anything else.</p>
+
+  <h2 id="net">6. Network namespaces, revisited</h2>
+  <p>You built three of these on Day 16. In summary: a new network namespace has only a loopback interface, and it's <strong>down</strong>. It has its own routing tables, ARP table, firewall rules, conntrack table, sysctls under <code>/proc/sys/net</code>, and its own port numbers, so two namespaces can both bind port 80. Physical interfaces can be moved into one namespace at a time; virtual <strong>veth</strong> pairs connect namespaces; and a bridge or routing plus NAT connects them to the outside. Docker's default network is exactly that: a veth per container, plugged into the <code>docker0</code> bridge, with masquerade on the host's uplink.</p>
+  <p>One subtlety ties to section 5: Unix sockets with a <em>path</em> are reached through the filesystem, so they cross network namespaces if the path is visible. That's how a container talks to the host's Docker socket when it's bind-mounted in. <em>Abstract</em> Unix sockets (<code>@name</code>, Day 19) belong to the network namespace and don't cross.</p>
+
+  <h2 id="user">7. User namespaces: root without root</h2>
+  <p>The user namespace is the most powerful and the most subtle. It has its own set of UIDs and GIDs, connected to the parent's by a <strong>mapping</strong>:</p>
+<pre><span class="p">$ </span>unshare --user --map-root-user sh -c 'id; cat /proc/self/uid_map'
+uid=0(root) gid=0(root) groups=0(root)
+         0       1000          1</pre>
+  <p>The map line says "UID 0 inside = UID 1000 outside, for 1 ID". Inside, you're root, with a full set of capabilities (Day 23). But those capabilities apply only to <strong>resources owned by this user namespace</strong>: namespaces created from it, and the mounts and interfaces inside those. Towards everything else, the kernel still sees UID 1000. You can mount a tmpfs in your own mount namespace or create interfaces in your own network namespace, but you can't read <code>/etc/shadow</code>, load kernel modules or change the real clock.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="UID mapping between a user namespace and the host. On the left, inside the namespace, UID 0 root and UIDs 1 to 65535. On the right, on the host, UID 1000 alice, and UIDs 100000 to 165535 from /etc/subuid. Arrows: inside 0 maps to host 1000; inside 1 to 65535 map to host 100000 to 165534. Files owned on the host by UIDs with no mapping, such as real root's /etc/shadow, appear inside as owned by nobody, UID 65534, the overflow UID.">
+        <defs>
+          <marker id="d20a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="20" y="20" width="260" height="190" rx="10" class="box-a"/>
+        <text x="150" y="44" text-anchor="middle" class="th">inside the user namespace</text>
+        <rect x="40" y="60" width="220" height="36" rx="6" class="box"/><text x="150" y="83" text-anchor="middle" class="ts">UID 0 (root)</text>
+        <rect x="40" y="110" width="220" height="36" rx="6" class="box"/><text x="150" y="133" text-anchor="middle" class="ts">UIDs 1 … 65535</text>
+        <rect x="40" y="160" width="220" height="36" rx="6" class="box-w"/><text x="150" y="183" text-anchor="middle" class="ts">65534 "nobody" = unmapped</text>
+        <rect x="480" y="20" width="260" height="190" rx="10" class="box-w"/>
+        <text x="610" y="44" text-anchor="middle" class="th">on the host</text>
+        <rect x="500" y="60" width="220" height="36" rx="6" class="box"/><text x="610" y="83" text-anchor="middle" class="ts">UID 1000 (alice)</text>
+        <rect x="500" y="110" width="220" height="36" rx="6" class="box"/><text x="610" y="133" text-anchor="middle" class="ts">UIDs 100000 … 165534 (/etc/subuid)</text>
+        <rect x="500" y="160" width="220" height="36" rx="6" class="box"/><text x="610" y="183" text-anchor="middle" class="ts">UID 0, others: no mapping</text>
+        <line x1="262" y1="78" x2="496" y2="78" class="la" marker-end="url(#d20a)"/>
+        <line x1="262" y1="128" x2="496" y2="128" class="la" marker-end="url(#d20a)"/>
+        <line x1="496" y1="178" x2="264" y2="178" class="ln dash"/>
+        <text x="380" y="70" text-anchor="middle" class="ts">uid_map: 0 1000 1</text>
+        <text x="380" y="120" text-anchor="middle" class="ts">1 100000 65535</text>
+        <text x="380" y="170" text-anchor="middle" class="ts">shown as nobody</text>
+      </svg>
+    </div>
+    <figcaption>With only your own UID mapped, everything else on the system appears owned by <code>nobody</code> inside. Rootless Podman maps a whole range from <code>/etc/subuid</code> so containers can have many users.</figcaption>
+  </figure>
+  <ul>
+    <li><strong>Unprivileged containers:</strong> a normal user may only map their own UID. To map more (so a container can have a <code>www-data</code> user), the setuid helpers <code>newuidmap</code>/<code>newgidmap</code> (package <code>uidmap</code> on Ubuntu, <code>shadow-utils</code> on Fedora) allow ranges listed in <code>/etc/subuid</code> and <code>/etc/subgid</code>, like <code>alice:100000:65536</code>. That's how rootless Podman and rootless Docker work.</li>
+    <li><strong>Ownership:</strong> every other namespace is owned by a user namespace, and capabilities over it are checked there. That's why <code>unshare --user --map-root-user --mount</code> works without sudo: the new mount namespace belongs to your new user namespace, where you have <code>CAP_SYS_ADMIN</code>.</li>
+    <li><strong>Files on disk</strong> keep their real UIDs. A file created inside as "root" is owned by UID 1000 on disk. Newer kernels add <strong>idmapped mounts</strong> to translate ownership at mount time.</li>
+    <li><strong>Security trade-off:</strong> letting unprivileged users get capabilities, even scoped ones, exposes kernel code paths (mounting filesystems, netfilter) to them, and several kernel vulnerabilities have been reachable this way. Distributions differ in how much they allow.</li>
+  </ul>
+  <div class="note warm">
+    <p><span class="tag">Distro differences</span> Fedora allows unprivileged user namespaces freely. <strong>Ubuntu 24.04</strong> restricts them with AppArmor (<code>sysctl kernel.apparmor_restrict_unprivileged_userns</code> = 1): creating one still works, but unconfined programs get no capabilities inside it, so <code>unshare --user --map-root-user --mount …</code> fails with "Operation not permitted". Programs that need it (Chrome, Podman, Flatpak's bubblewrap) ship AppArmor profiles that allow it. Debian allows them by default (older Debian had a <code>kernel.unprivileged_userns_clone</code> switch). Lab exercise 9 shows how to tell which situation you're in.</p>
+  </div>
+
+  <h2 id="cgtime">8. cgroup and time namespaces</h2>
+  <p>A <strong>cgroup namespace</strong> virtualises the view of <code>/proc/self/cgroup</code> and the cgroup filesystem: a container sees its own cgroup as <code>/</code>, so it can't learn the host's layout or escape by path. It matters tomorrow (Day 21). A <strong>time namespace</strong> adds offsets to the <code>CLOCK_MONOTONIC</code> and <code>CLOCK_BOOTTIME</code> clocks (uptime, timeouts), not to the real date. It exists so a container can be checkpointed on one machine and restored on another (CRIU) without its timers jumping. The wall-clock time can't be namespaced: every namespace sees the same date.</p>
+
+  <h2 id="where">9. Where you already use namespaces</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Program</th><th>Namespaces it uses</th><th>For</th></tr></thead>
+    <tbody>
+      <tr><td>Docker, Podman, containerd, LXC</td><td>All of them</td><td>Containers</td></tr>
+      <tr><td><strong>systemd</strong> service options</td><td><code>PrivateTmp=</code>, <code>ProtectSystem=</code>, <code>ProtectHome=</code> (mount); <code>PrivateNetwork=</code> (net); <code>PrivateUsers=</code> (user); <code>ProtectHostname=</code> (uts)</td><td>Sandboxing ordinary services, e.g. <code>/tmp/systemd-private-…</code> directories</td></tr>
+      <tr><td>Flatpak (bubblewrap), Snap</td><td>user, mount, pid, often net</td><td>Desktop app sandboxes</td></tr>
+      <tr><td>Chrome, Chromium, Firefox</td><td>user, pid, net (renderer sandboxes)</td><td>Containing compromised web content</td></tr>
+      <tr><td><code>ip netns</code>, VPN split tunnels</td><td>net</td><td>Per-app networking (Day 16)</td></tr>
+      <tr><td><code>systemd-nspawn</code>, <code>unshare</code>, <code>firejail</code></td><td>Configurable</td><td>Lightweight containers and sandboxes</td></tr>
+    </tbody>
+  </table></div>
+  <p>Find them on your machine with <code>sudo lsns</code>: anything with a namespace number different from PID 1's is isolated somehow. To enter a running container's namespaces without Docker's help, get its host PID (<code>docker inspect -f '{{.State.Pid}}' name</code>) and use <code>sudo nsenter -t PID -a</code>: you get a shell with the container's view, but your host's tools, because the <em>mount</em> namespace is joined last and the shell binary was already loaded. That's very useful for debugging minimal images with no shell. (<code>-a</code> joins all namespaces; pick some with <code>-n</code>, <code>-m</code>, <code>-p</code>, <code>-u</code>, <code>-i</code>.)</p>
+
+  <h2 id="containers">10. From namespaces to containers</h2>
+  <p>A container is not a kernel object. It's a recipe that combines several features:</p>
+  <ol>
+    <li><strong>Namespaces</strong> (today): what the process can see.</li>
+    <li><strong>cgroups</strong> (Day 21): how much CPU, memory, I/O and how many processes it may use.</li>
+    <li><strong>A root filesystem</strong> (Day 22): an image's files, mounted with an overlay filesystem, switched to with <code>pivot_root</code>.</li>
+    <li><strong>Security restrictions</strong> (Day 23): dropped capabilities, a seccomp syscall filter, AppArmor or SELinux labels, <code>no_new_privs</code>.</li>
+  </ol>
+  <p>The lab's last exercises combine several namespaces into something that already looks like a container from the inside, minus its own filesystem and limits. Day 22 finishes the job.</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>pidfds:</strong> <code>pidfd_open()</code> returns an fd for a process. <code>setns(pidfd, CLONE_NEWNET|CLONE_NEWNS…)</code> joins several of its namespaces atomically, avoiding races with PID reuse.</li>
+    <li><strong>Joining order matters:</strong> join the user namespace first (it grants capabilities for the rest), the mount namespace last (it changes which binaries you can find). A PID namespace takes effect only for children after <code>setns</code>, so <code>nsenter</code> forks.</li>
+    <li><strong>/proc/PID/root</strong> is a magic link into a process's root as seen in its mount namespace: <code>sudo ls /proc/4810/root/etc</code> reads a container's files from the host. Useful for debugging, and a reason to protect <code>/proc</code> in multi-tenant systems.</li>
+    <li><strong>Limits:</strong> <code>/proc/sys/user/max_*_namespaces</code> caps how many of each kind a user can create; setting <code>max_user_namespaces</code> to 0 disables unprivileged user namespaces entirely.</li>
+    <li><strong>Leaky bits:</strong> not everything is namespaced: the kernel log (<code>dmesg</code>, unless restricted by <code>kernel.dmesg_restrict</code>), loaded modules, the real-time clock, <code>/sys</code> device information, and performance counters. Container runtimes mask or remount parts of <code>/proc</code> and <code>/sys</code> read-only for this reason.</li>
+    <li><strong>Network namespace tricks:</strong> <code>ip netns identify PID</code> names a process's netns; <code>nsenter -t PID -n tcpdump -i eth0</code> captures a container's traffic with the host's tcpdump.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>Eight namespaces: mnt, uts, ipc, pid, net, user, cgroup, time. Each gives processes a private view of one resource, on one shared kernel.</li>
+    <li><code>/proc/PID/ns/*</code> inode numbers identify them; same number = same namespace. <code>lsns</code> lists them. A namespace lives while a process, fd or bind mount holds it.</li>
+    <li><code>clone</code>/<code>unshare</code> create, <code>setns</code> joins; tools: <code>unshare</code>, <code>nsenter</code>, <code>ip netns</code>.</li>
+    <li>PID namespaces nest (<code>NSpid</code>). PID 1 reaps orphans, ignores unhandled signals, and its exit kills the namespace. <code>unshare --pid</code> needs <code>--fork</code>; <code>ps</code> needs a new <code>/proc</code> (<code>--mount-proc</code>).</li>
+    <li>Mount namespaces copy the mount table; propagation (<code>shared</code>/<code>private</code>/<code>slave</code>) decides what crosses. systemd's <code>/</code> is shared, so make it private first.</li>
+    <li>Net namespaces: own interfaces, routes, firewall, ports; start with <code>lo</code> down.</li>
+    <li>User namespaces map IDs (<code>uid_map</code>); root inside has capabilities only over what that namespace owns; unmapped owners show as <code>nobody</code>. <code>/etc/subuid</code> + <code>newuidmap</code> for rootless containers. Ubuntu 24.04 restricts them.</li>
+    <li>Containers = namespaces + cgroups + root filesystem + security restrictions.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. How can you tell, using only <code>/proc</code>, whether two processes share a network namespace?</summary><p>Compare <code>readlink /proc/PID1/ns/net</code> and <code>readlink /proc/PID2/ns/net</code>. Identical <code>net:[number]</code> means the same namespace. <code>sudo lsns -t net</code> lists all of them.</p></details>
+  <details><summary>2. Your container's app ignores <code>docker stop</code>, which takes exactly 10 seconds and then kills it. The same app stops instantly with Ctrl+C outside Docker. Why?</summary><p>Inside the container the app is PID 1 of its PID namespace, and the kernel doesn't apply default signal actions to PID 1: SIGTERM without a handler is ignored. Docker waits its 10-second timeout, then sends SIGKILL from the parent namespace. Fix: handle SIGTERM in the app, or run with an init (<code>docker run --init</code>, tini).</p></details>
+  <details><summary>3. You run <code>sudo unshare --pid --fork bash</code>, then <code>ps aux</code>, and see all the host's processes. Is the namespace broken?</summary><p>No. <code>ps</code> reads <code>/proc</code>, and the <code>/proc</code> you see was mounted in the host's PID namespace. Mount a new one in a new mount namespace: <code>unshare --pid --fork --mount-proc bash</code>. Then <code>ps</code> shows only PID 1 (bash) and <code>ps</code> itself.</p></details>
+  <details><summary>4. Inside <code>unshare --user --map-root-user</code>, <code>id</code> says <code>uid=0(root)</code>, yet <code>cat /etc/shadow</code> fails. Isn't root allowed everything?</summary><p>Only inside its own user namespace. Towards the real filesystem you're still your normal UID, and <code>/etc/shadow</code> belongs to real root, which isn't mapped into the namespace. That's why <code>ls -l</code> shows its owner as <code>nobody</code>.</p></details>
+  <details><summary>5. A tool creates a mount namespace with the raw <code>unshare(CLONE_NEWNS)</code> call and mounts a tmpfs on <code>/mnt/data</code>. Other users on the host suddenly see that tmpfs too. What happened?</summary><p>On systemd systems <code>/</code> is a <code>shared</code> mount, and a new mount namespace keeps the propagation types, so the new mount propagated back to the host's peer. The tool should first run the equivalent of <code>mount --make-rprivate /</code> (or <code>rslave</code>) inside the new namespace. The <code>unshare</code> command does this by default.</p></details>
+  <details><summary>6. Why does <code>docker exec</code> into a minimal "distroless" image fail ("no such file: sh"), while <code>sudo nsenter -t PID -n -p -u</code> gives you a working shell with the container's network and processes?</summary><p><code>docker exec</code> runs the command inside the container's mount namespace, where there's no shell binary. <code>nsenter</code> without <code>-m</code> keeps the host's mount namespace (so the host's <code>sh</code>, <code>ip</code> and <code>ss</code> are available) while joining the container's network, PID and UTS namespaces, which is often exactly what you need for debugging.</p></details>
+  <details><summary>7. Why must <code>unshare --pid</code> be combined with <code>--fork</code> in practice?</summary><p>A process's PID can't change, so <code>unshare(CLONE_NEWPID)</code> only puts the caller's <em>children</em> in the new namespace, and the first child becomes its PID 1. Without <code>--fork</code>, the shell's first command becomes PID 1 and exits, which ends the namespace, and every later fork fails with "Cannot allocate memory". <code>--fork</code> makes the long-lived program itself that first child.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: build every namespace by hand</h2>
+    <p>You'll use <code>unshare</code>, <code>nsenter</code> and <code>lsns</code> from util-linux, preinstalled on Ubuntu and Fedora. Most exercises need <code>sudo</code>, because creating namespaces is privileged (except user namespaces, exercise 9). Everything created disappears when its last process exits. The only thing that can touch your host is Challenge B's deliberate mount "leak", which is a small empty tmpfs inside your home directory, removed in the solution and at clean-up. Exit each inner shell with <code>exit</code> (or Ctrl+D) when an exercise is done.</p>
+    <p>Outputs marked "verified" were captured with these exact commands on Ubuntu 24.04 (util-linux 2.39, kernel 6.x), running as root or as an ordinary test user where noted. Namespace numbers, PIDs and hostnames differ on your machine.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day20/mnt &amp;&amp; cd ~/linux-lab/day20</pre>
+
+    <div class="ex"><h3>1. Your namespaces, and everyone else's <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>ls -l /proc/$$/ns | awk '{print $9, $10, $11}'
+<span class="p">$ </span>sudo readlink /proc/1/ns/net /proc/$$/ns/net
+<span class="p">$ </span>sudo lsns | head -12
+<span class="p">$ </span>sudo lsns -t net</pre>
+<pre class="out">cgroup -&gt; cgroup:[4026531835]
+ipc -&gt; ipc:[4026531839]
+mnt -&gt; mnt:[4026531832]
+net -&gt; net:[4026531833]
+pid -&gt; pid:[4026531836]
+…
+net:[4026531833]
+net:[4026531833]
+        NS TYPE   NPROCS   PID USER   COMMAND
+4026531832 mnt       312     1 root   /sbin/init splash
+4026531833 net       310     1 root   /sbin/init splash
+…
+4026532211 mnt         1   731 root   /usr/lib/systemd/systemd-udevd
+4026532236 mnt         1   902 systemd-resolve /usr/lib/systemd/systemd-resolved
+4026532290 net         1  4120 alice  /opt/google/chrome/chrome --type=…</pre>
+      <p><strong>Look for:</strong> (format verified; contents typical) your shell is in the same namespaces as PID 1, the "initial" namespaces. <code>lsns</code> then shows who isn't: systemd services with their own mount namespace (from <code>PrivateTmp=</code> or <code>ProtectSystem=</code>), browser sandboxes with their own network namespace, and any containers or Flatpak apps you're running. Each row is one namespace, with its first process.</p>
+    </div>
+
+    <div class="ex"><h3>2. A private hostname <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>sudo unshare --uts sh -c 'hostname lab-box; echo "inside: $(hostname)"'
+<span class="p">$ </span>echo "outside: $(hostname)"</pre>
+<pre class="out">inside: lab-box
+outside: vm</pre>
+      <p><strong>Look for:</strong> (verified) the change exists only inside. Without <code>--uts</code>, the same <code>hostname</code> command would rename your real machine (until reboot), so this is the namespace doing its job. Every container you run has its own UTS namespace for exactly this reason.</p>
+    </div>
+
+    <div class="ex"><h3>3. Become PID 1 <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>sudo unshare --pid --fork --mount-proc sh -c 'echo "my pid: $$"; ps -e -o pid,comm'</pre>
+<pre class="out">my pid: 1
+    PID COMMAND
+      1 sh
+      2 ps</pre>
+      <p>(Verified.) Now look at it from outside. In one terminal:</p>
+<pre><span class="p">$ </span>sudo unshare --pid --fork --mount-proc sleep 300 &amp;
+<span class="p">$ </span>P=$(pgrep -n -x sleep); grep NSpid /proc/$P/status
+<span class="p">$ </span>sudo readlink /proc/$P/ns/pid /proc/self/ns/pid
+<span class="p">$ </span>sudo kill $P</pre>
+<pre class="out">NSpid:	216	1
+pid:[4026532266]
+pid:[4026531836]</pre>
+      <p><strong>Look for:</strong> (verified) one process, two PIDs: 216 on the host, 1 inside. Different PID namespace numbers. Then try PID 1's signal protection:</p>
+<pre><span class="p">$ </span>sudo unshare --pid --fork --mount-proc sh -c 'kill -9 1; echo "still alive after kill -9 1: pid $$"'</pre>
+<pre class="out">still alive after kill -9 1: pid 1</pre>
+      <p>(Verified.) Inside the namespace, even SIGKILL to PID 1 is ignored. From the host, <code>sudo kill</code> works, as you just saw.</p>
+    </div>
+
+    <div class="ex"><h3>4. Why --mount-proc matters <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>sudo unshare --pid --fork sh -c 'echo "my pid: $$"; ps -e | wc -l'
+<span class="p">$ </span>ps -e | wc -l</pre>
+<pre class="out">my pid: 1
+81
+80</pre>
+      <p><strong>Look for:</strong> (verified; your counts will be larger) the shell <em>is</em> PID 1 in its namespace, but <code>ps</code> still lists every host process, because it reads the host's <code>/proc</code>. <code>/proc</code> reflects the PID namespace that mounted it. <code>--mount-proc</code> creates a mount namespace and mounts a fresh <code>/proc</code> in it, so only the new namespace's processes appear.</p>
+    </div>
+
+    <div class="ex"><h3>5. A private mount <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>findmnt -o TARGET,PROPAGATION /
+<span class="p">$ </span>sudo unshare --mount sh -c "mount -t tmpfs lab $PWD/mnt; findmnt $PWD/mnt; touch $PWD/mnt/inside; ls $PWD/mnt"
+<span class="p">$ </span>findmnt $PWD/mnt || echo "not visible outside"
+<span class="p">$ </span>ls mnt</pre>
+<pre class="out">TARGET PROPAGATION
+/      shared
+TARGET                          SOURCE FSTYPE OPTIONS
+/home/alice/linux-lab/day20/mnt lab    tmpfs  rw,relatime
+inside
+not visible outside</pre>
+      <p><strong>Look for:</strong> (verified) the tmpfs and its file existed only in the namespace, and vanished with it (the last <code>ls</code> prints nothing). Your <code>/</code> is <code>shared</code> (systemd's default), yet nothing leaked, because <code>unshare</code> made all mounts private in the new namespace. Remember that for Challenge B.</p>
+    </div>
+
+    <div class="ex"><h3>6. A network of nothing <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>sudo unshare --net sh -c 'ip -br link; ping -c1 -W1 127.0.0.1 2&gt;&amp;1 | tail -1; ip link set lo up; ping -c1 -W1 127.0.0.1 | sed -n 2p; ss -tln'</pre>
+<pre class="out">lo               DOWN           00:00:00:00:00:00 &lt;LOOPBACK&gt;
+ping: connect: Network is unreachable
+64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.094 ms
+State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess</pre>
+      <p><strong>Look for:</strong> (verified) only a loopback, and it's down, so even 127.0.0.1 is unreachable until you bring it up. No listening sockets: your host's services are invisible here. Day 16 showed how to wire such a namespace to the world with veth pairs. A process started with only this namespace is offline by design, which is what systemd's <code>PrivateNetwork=yes</code> does.</p>
+    </div>
+
+    <div class="ex"><h3>7. Step into a running namespace <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>sudo unshare --uts --pid --fork --mount-proc sh -c 'hostname inside-box; exec sleep 300' &amp;
+<span class="p">$ </span>P=$(pgrep -n -x sleep); echo "host pid: $P"
+<span class="p">$ </span>sudo nsenter -t $P -u hostname
+<span class="p">$ </span>sudo nsenter -t $P -p -m ps -e
+<span class="p">$ </span>sudo lsns -p $P
+<span class="p">$ </span>sudo kill $P</pre>
+<pre class="out">host pid: 286
+inside-box
+    PID TTY          TIME CMD
+      1 ?        00:00:00 sleep
+      3 ?        00:00:00 ps
+        NS TYPE   NPROCS   PID USER COMMAND
+4026531833 net        80     2 root kthreadd
+4026531834 time       80     2 root kthreadd
+4026531835 cgroup     80     2 root kthreadd
+4026531837 user       80     2 root kthreadd
+4026531839 ipc        80     2 root kthreadd
+4026532268 mnt         2   284 root unshare --uts --pid --fork --mount-proc sh -c hostname inside-box; exec sleep 300
+4026532269 uts         2   284 root unshare --uts --pid --fork --mount-proc sh -c hostname inside-box; exec sleep 300
+4026532270 pid         1   286 root `-sleep 300</pre>
+      <p><strong>Look for:</strong> (verified) <code>nsenter</code> joined only the namespaces you asked for: <code>-u</code> for the hostname, <code>-p -m</code> for its PIDs and its <code>/proc</code>. <code>lsns -p</code> shows exactly which of the process's namespaces are private (mnt, uts, pid) and which are the host's (the rest, shown with their first owner <code>kthreadd</code>). <code>ps</code> got PID 3 because <code>nsenter</code> itself forked into the namespace first. This is how you debug containers without their own tools.</p>
+    </div>
+
+    <div class="ex"><h3>8. Bend time (a little) <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>cat /proc/uptime
+<span class="p">$ </span>sudo unshare --time --fork --boottime 86400 cat /proc/uptime
+<span class="p">$ </span>sudo unshare --time --fork --boottime 86400 date</pre>
+<pre class="out">42.84 162.08
+86442.84 162.08
+Tue Nov 10 23:14:55 UTC 2026</pre>
+      <p><strong>Look for:</strong> (verified) the namespace's uptime is exactly one day ahead, but <code>date</code> is unchanged: only the boot-time and monotonic clocks can be offset; real time is global. Needs kernel 5.6+ and util-linux 2.36+.</p>
+    </div>
+
+    <div class="ex"><h3>9. Root without root <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>No sudo here. Run as your normal user:</p>
+<pre><span class="p">$ </span>unshare --user --map-root-user sh -c 'id; cat /proc/self/uid_map; grep CapEff /proc/self/status; ls -l /etc/shadow; cat /etc/shadow 2&gt;&amp;1 | head -1'
+<span class="p">$ </span>unshare --user sh -c id</pre>
+<pre class="out">uid=0(root) gid=0(root) groups=0(root)
+         0       1000          1
+CapEff:	000001ffffffffff
+-rw-r----- 1 nobody nogroup 1445 … /etc/shadow
+cat: /etc/shadow: Permission denied
+uid=65534(nobody) gid=65534(nogroup) groups=65534(nogroup)</pre>
+      <p><strong>Look for:</strong> (verified as an ordinary user) "root" with every capability bit set, yet <code>/etc/shadow</code> stays closed, and its owner shows as <code>nobody</code> because real root isn't mapped. Without <code>--map-root-user</code> nothing is mapped at all, so you are <code>nobody</code>. Now use those capabilities on something you own:</p>
+<pre><span class="p">$ </span>unshare --user --map-root-user --mount sh -c "mount -t tmpfs t $PWD/mnt &amp;&amp; findmnt -no FSTYPE $PWD/mnt"
+<span class="p">$ </span>sysctl kernel.apparmor_restrict_unprivileged_userns 2&gt;/dev/null</pre>
+<pre class="out">tmpfs</pre>
+      <p>(Verified on a system without the Ubuntu restriction.) A normal user mounted a filesystem, inside their own namespaces. <strong>On Ubuntu 24.04</strong>, the sysctl prints <code>= 1</code> and the mount command fails with <code>unshare: unshare failed: Operation not permitted</code> (not verified here): AppArmor refuses capabilities to unconfined programs in new user namespaces. That's a deliberate hardening choice. Run that one line with <code>sudo</code> instead, or skip it; don't turn the protection off on a machine you care about.</p>
+    </div>
+
+    <div class="ex"><h3>10. Almost a container <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>sudo unshare --uts --ipc --net --pid --fork --mount-proc bash</pre>
+      <p>Now you're inside. Run:</p>
+<pre><span class="p">$ </span>hostname box1; exec bash          # new prompt shows the new name
+<span class="p">$ </span>echo $$; ps -e
+<span class="p">$ </span>ip -br link
+<span class="p">$ </span>ipcs -m | tail -2
+<span class="p">$ </span>ls /home                          # but the filesystem is still the host's!
+<span class="p">$ </span>exit</pre>
+<pre class="out">1
+    PID TTY          TIME CMD
+      1 pts/0    00:00:00 bash
+     12 pts/0    00:00:00 ps
+lo               DOWN           00:00:00:00:00:00 &lt;LOOPBACK&gt;
+key        shmid      owner      perms      bytes      nattch     status
+alice</pre>
+      <p><strong>Look for:</strong> (expected; each piece was verified separately above) its own hostname, PID 1, no network, no host IPC objects. It looks like a container, yet it sees your real files, can use all your machine's memory and CPU, and runs as full root. Those gaps are the next three days: cgroups (21), its own root filesystem (22), and dropping privileges (23).</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the shell that can't run commands</h4>
+<pre><span class="p">$ </span>sudo unshare --pid bash -c 'ls / &gt;/dev/null &amp;&amp; echo first-ls-ok; ls / &gt;/dev/null &amp;&amp; echo second-ls-ok'</pre>
+      <p>The first command works, the second can't even start. Explain the error message (it's misleading: memory is fine) and fix the command with one option.</p>
+      <details><summary>Hint</summary><p>Which process became PID 1 of the new namespace: bash, or bash's first child? What happens to a PID namespace when its PID 1 exits? Section 4.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">first-ls-ok
+bash: fork: Cannot allocate memory</pre>
+        <p>(Verified.) <code>unshare(CLONE_NEWPID)</code> can't change bash's own PID, so bash stays in the host namespace and its <em>first child</em>, the first <code>ls</code>, becomes PID 1 of the new namespace. When that <code>ls</code> exits, PID 1 is gone, the namespace is shut down, and the kernel refuses all further forks into it with <code>ENOMEM</code>, which bash reports as "Cannot allocate memory". Fix: <code>sudo unshare --pid --fork bash -c '…'</code>, so <code>unshare</code> forks first and the long-lived bash becomes PID 1. Add <code>--mount-proc</code> too if you want <code>ps</code> to make sense.</p>
+      </details>
+
+      <h4>Challenge B: the mount that escaped</h4>
+      <p>Run a mount namespace the way some hand-written tools do, keeping the host's propagation settings:</p>
+<pre><span class="p">$ </span>sudo unshare --mount --propagation unchanged sh -c "mount -t tmpfs leak $PWD/mnt"
+<span class="p">$ </span>findmnt $PWD/mnt</pre>
+      <p>The namespace's only process has exited, yet the tmpfs is mounted on your host. Explain why (compare with exercise 5), clean up the host, and show two ways to do it safely.</p>
+      <details><summary>Hint</summary><p><code>findmnt -o TARGET,PROPAGATION /</code>. What does <code>shared</code> mean for a mount event inside a peer? What does <code>unshare</code> normally do that <code>--propagation unchanged</code> skipped?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">TARGET                          SOURCE FSTYPE OPTIONS
+/home/alice/linux-lab/day20/mnt leak   tmpfs  rw,relatime</pre>
+        <p>(Verified using a <code>shared</code> test mount; on a systemd machine your <code>/</code> is shared, so the same happens.) The new mount namespace started as a copy whose mounts are <strong>peers</strong> of the host's, because the propagation was left <code>shared</code>. A mount event inside a shared peer propagates to all its peers, including the host. Clean up, then do it safely:</p>
+<pre><span class="p">$ </span>sudo umount $PWD/mnt
+<span class="p">$ </span>sudo unshare --mount sh -c "mount -t tmpfs safe $PWD/mnt"                      # default: --propagation private
+<span class="p">$ </span>sudo unshare --mount --propagation unchanged sh -c "mount --make-rprivate /; mount -t tmpfs safe $PWD/mnt"
+<span class="p">$ </span>findmnt $PWD/mnt || echo "no leak"</pre>
+<pre class="out">no leak</pre>
+        <p>(Verified.) Either let <code>unshare</code> make everything private, or do it yourself first thing inside (<code>--make-rslave</code> also works, if you still want host mounts to flow <em>in</em>). Container runtimes do exactly this step before touching any mount. Leaks like this are how "temporary" sandbox mounts end up blocking unmounts on a host.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>findmnt ~/linux-lab/day20/mnt &amp;&amp; sudo umount ~/linux-lab/day20/mnt
+<span class="p">$ </span>sudo pkill -f 'sleep 300'
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day20</pre>
+    <p>Every namespace you created disappeared when its last process exited; nothing was registered anywhere. The <code>findmnt … &amp;&amp; umount</code> line only matters if you left Challenge B's leaked mount in place.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>If you have Docker or Podman: start a container, find its host PID (<code>docker inspect -f '{{.State.Pid}}' NAME</code>), compare <code>sudo ls -l /proc/PID/ns</code> with your shell's, and capture its traffic with <code>sudo nsenter -t PID -n tcpdump -ni eth0</code>.</li>
+      <li>Find the private <code>/tmp</code> of a systemd service with <code>PrivateTmp=yes</code> (try <code>systemd-resolved</code> or <code>colord</code>): <code>sudo ls /tmp/systemd-private-*</code>, and <code>sudo nsenter -t $(pidof NAME) -m ls /tmp</code>.</li>
+      <li>Run a throwaway sandboxed shell with systemd: <code>sudo systemd-run --pty -p PrivateNetwork=yes -p PrivateTmp=yes -p ProtectHome=yes bash</code>. What can't you see? (<code>lsns -p $$</code>.)</li>
+      <li>Rootless with ranges: check <code>grep $USER /etc/subuid</code>, then <code>podman unshare cat /proc/self/uid_map</code> to see a full mapping.</li>
+      <li>Read <code>man 7 namespaces</code>, <code>man 7 pid_namespaces</code>, <code>man 7 user_namespaces</code> and <code>man 7 mount_namespaces</code> (the last explains propagation with worked examples).</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 21:</strong> cgroups v2: how Linux limits and measures CPU, memory, I/O and process counts for groups of processes, how systemd organises every service into the cgroup tree, and what really happens when a container hits its memory limit.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day20-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

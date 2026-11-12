@@ -1,0 +1,721 @@
+<title>Linux Day 4: Processes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 4 of 30</div>
+  <h1>Processes: birth, life, death, and the undead</h1>
+  <p class="lede">A program is a file on disk. A process is that program <em>running</em>: memory, open files, an identity, a parent, and a state that changes thousands of times a second. On Day 1 you saw the shell fork and exec. Today we go inside: what the kernel keeps for each process, how threads fit in, how processes form a family tree, and why zombies and orphans are normal parts of Linux, not bugs.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 1 (fork/exec), Day 2 (/proc), Day 3 (UIDs)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#what">Program vs process</a></li>
+      <li><a href="#task">What the kernel keeps per process</a></li>
+      <li><a href="#pids">PIDs</a></li>
+      <li><a href="#tree">The process tree</a></li>
+      <li><a href="#fork">fork up close: copy-on-write</a></li>
+      <li><a href="#exec">exec up close: what survives</a></li>
+      <li><a href="#threads">Threads are processes that share</a></li>
+      <li><a href="#states">Process states</a></li>
+      <li><a href="#death">Exit, wait, zombies and orphans</a></li>
+      <li><a href="#tools">Reading ps and top</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="what">1. Program vs process</h2>
+  <p>Think of a recipe and a cook. The recipe (<code>/usr/bin/python3</code>) sits on the shelf and never changes. Each cook following it (each running Python) has their own kitchen, their own ingredients, and is at their own step. Ten people can run Python at once: one program file, ten processes.</p>
+  <p>Formally, a process is <strong>an instance of a program in execution</strong>, together with everything the kernel needs to run it and keep it separate from others:</p>
+  <ul>
+    <li><strong>An address space</strong>: its own view of memory (code, data, heap, stack, shared libraries), which you met in the memory guide.</li>
+    <li><strong>CPU state</strong>: register values, including where in the code it is, saved whenever it's not running.</li>
+    <li><strong>Resources</strong>: the file descriptor table (Day 1), current directory, root directory, umask, resource limits.</li>
+    <li><strong>Identity</strong>: PID, parent PID, user and group IDs (Day 3), capabilities.</li>
+    <li><strong>Scheduling info</strong>: state, priority, CPU time used (Day 7).</li>
+    <li><strong>Signal handling</strong>: what to do on each signal, which are blocked or pending (Day 5).</li>
+  </ul>
+
+  <h2 id="task">2. What the kernel keeps per process</h2>
+  <p>Inside the kernel, each process (strictly, each thread; section 7) is a C structure called <code>task_struct</code>. It's big, over 10 KB on a typical kernel, and mostly made of pointers to smaller shared structures:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 260" role="img" aria-label="task_struct with pid, tgid, state, parent pointer, children list; pointers to mm_struct (memory), files_struct (fd table), fs_struct (cwd, root, umask), cred (UIDs), signal_struct and sighand, nsproxy (namespaces).">
+        <defs>
+          <marker id="p1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="15" y="15" width="250" height="230" rx="8" class="box-a"/>
+        <text x="140" y="40" text-anchor="middle" class="th">task_struct</text>
+        <text x="35" y="66" class="t">pid, tgid</text>
+        <text x="35" y="88" class="t">__state (R, S, D…)</text>
+        <text x="35" y="110" class="t">real_parent, children</text>
+        <text x="35" y="132" class="t">prio, se (scheduler)</text>
+        <text x="35" y="154" class="t">utime, stime</text>
+        <text x="35" y="176" class="t">comm[16] "bash"</text>
+        <text x="35" y="198" class="t">exit_code, exit_state</text>
+        <text x="35" y="226" class="ts">plus pointers →</text>
+        <g>
+          <rect x="330" y="15" width="200" height="44" rx="5" class="box"/><text x="430" y="35" text-anchor="middle" class="t">mm_struct</text><text x="430" y="51" text-anchor="middle" class="ts">address space, page tables</text>
+          <rect x="330" y="70" width="200" height="44" rx="5" class="box"/><text x="430" y="90" text-anchor="middle" class="t">files_struct</text><text x="430" y="106" text-anchor="middle" class="ts">fd table (Day 1)</text>
+          <rect x="330" y="125" width="200" height="44" rx="5" class="box"/><text x="430" y="145" text-anchor="middle" class="t">fs_struct</text><text x="430" y="161" text-anchor="middle" class="ts">cwd, root, umask</text>
+          <rect x="545" y="15" width="200" height="44" rx="5" class="box"/><text x="645" y="35" text-anchor="middle" class="t">cred</text><text x="645" y="51" text-anchor="middle" class="ts">UIDs, GIDs, caps (Day 3)</text>
+          <rect x="545" y="70" width="200" height="44" rx="5" class="box"/><text x="645" y="90" text-anchor="middle" class="t">signal, sighand</text><text x="645" y="106" text-anchor="middle" class="ts">handlers, pending (Day 5)</text>
+          <rect x="545" y="125" width="200" height="44" rx="5" class="box"/><text x="645" y="145" text-anchor="middle" class="t">nsproxy</text><text x="645" y="161" text-anchor="middle" class="ts">namespaces (Day 20)</text>
+        </g>
+        <line x1="265" y1="80" x2="328" y2="37" class="ln" marker-end="url(#p1)"/>
+        <line x1="265" y1="100" x2="328" y2="92" class="ln" marker-end="url(#p1)"/>
+        <line x1="265" y1="120" x2="328" y2="147" class="ln" marker-end="url(#p1)"/>
+        <text x="330" y="205" class="ts">Because these are pointers, two tasks can point at the SAME</text>
+        <text x="330" y="223" class="ts">mm_struct or files_struct. That's what a thread is (section 7).</text>
+      </svg>
+    </div>
+    <figcaption>Almost every file under <code>/proc/&lt;pid&gt;/</code> is a view of one of these structures: <code>maps</code> shows the mm, <code>fd/</code> the files, <code>cwd</code> the fs_struct, <code>status</code> a bit of everything.</figcaption>
+  </figure>
+
+  <p>The <code>comm</code> field is the short name (max 15 characters) that <code>ps</code>, <code>top</code> and <code>pgrep</code> show by default. It's set from the program's file name at exec, and a program can change it. The full command line is something else: it lives in the process's own memory and is shown by <code>/proc/&lt;pid&gt;/cmdline</code>. Both can lie, which you'll exploit in break-it challenge B.</p>
+
+  <h2 id="pids">3. PIDs</h2>
+  <p>Every process gets a <strong>process ID</strong>, a positive integer, unique among currently running processes. The kernel hands them out in increasing order and wraps around at <code>/proc/sys/kernel/pid_max</code>, skipping numbers still in use. On modern 64-bit systems with systemd, the limit is 4,194,304 (the old default was 32,768). So a PID is unique <em>now</em>, but a number can be reused later for a different process. Scripts that store a PID in a file and kill it hours later can kill the wrong thing; section 11 shows the modern fix.</p>
+  <p>Two PIDs are special:</p>
+  <ul>
+    <li><strong>PID 1</strong> is the first user-space process, started by the kernel at the end of boot: <code>systemd</code> on nearly every distro today (Day 8–9). It's the ancestor of every other user process. If PID 1 exits, the kernel panics.</li>
+    <li><strong>PID 2</strong> is <code>kthreadd</code>, the parent of all <strong>kernel threads</strong>. These are tasks that run only kernel code, with no user memory: <code>kworker</code>, <code>ksoftirqd</code>, <code>kswapd</code>, <code>jbd2</code>. <code>ps</code> shows them in square brackets because their cmdline is empty.</li>
+  </ul>
+  <p>Variables you'll use: <code>$$</code> (the shell's PID), <code>$BASHPID</code> (the current bash process, which differs from <code>$$</code> inside subshells), <code>$PPID</code> (the shell's parent), <code>$!</code> (last background job).</p>
+
+  <h2 id="tree">4. The process tree</h2>
+  <p>Every process except PID 1 (and PID 2) was created by another process, its <strong>parent</strong>, so processes form a tree. The parent matters for two things: it's the one notified when the child dies, and it's the one expected to collect the child's exit status.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 270" role="img" aria-label="Process tree: kernel starts systemd PID 1 and kthreadd PID 2. Under systemd: sshd, systemd --user, journald. Under systemd --user: gnome-terminal, then bash, then vim and a pipeline ls | wc. Under kthreadd: kworker and kswapd in brackets.">
+        <defs>
+          <marker id="p2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="290" y="10" width="180" height="34" rx="5" class="box-w"/><text x="380" y="32" text-anchor="middle" class="t">kernel (PID 0, idle)</text>
+        <rect x="150" y="70" width="160" height="34" rx="5" class="box-a"/><text x="230" y="92" text-anchor="middle" class="t">systemd (1)</text>
+        <rect x="520" y="70" width="160" height="34" rx="5" class="box-w"/><text x="600" y="92" text-anchor="middle" class="t">kthreadd (2)</text>
+        <line x1="380" y1="44" x2="232" y2="68" class="ln" marker-end="url(#p2)"/>
+        <line x1="380" y1="44" x2="598" y2="68" class="ln" marker-end="url(#p2)"/>
+        <rect x="15" y="130" width="120" height="32" rx="5" class="box"/><text x="75" y="151" text-anchor="middle" class="t">sshd (812)</text>
+        <rect x="150" y="130" width="160" height="32" rx="5" class="box"/><text x="230" y="151" text-anchor="middle" class="t">systemd --user</text>
+        <rect x="325" y="130" width="140" height="32" rx="5" class="box"/><text x="395" y="151" text-anchor="middle" class="t">journald (402)</text>
+        <line x1="230" y1="104" x2="75" y2="128" class="ln" marker-end="url(#p2)"/>
+        <line x1="230" y1="104" x2="230" y2="128" class="ln" marker-end="url(#p2)"/>
+        <line x1="230" y1="104" x2="393" y2="128" class="ln" marker-end="url(#p2)"/>
+        <rect x="150" y="180" width="160" height="32" rx="5" class="box"/><text x="230" y="201" text-anchor="middle" class="t">gnome-terminal</text>
+        <line x1="230" y1="162" x2="230" y2="178" class="ln" marker-end="url(#p2)"/>
+        <rect x="150" y="226" width="160" height="32" rx="5" class="box-a"/><text x="230" y="247" text-anchor="middle" class="t">bash (48213)</text>
+        <line x1="230" y1="212" x2="230" y2="224" class="ln" marker-end="url(#p2)"/>
+        <rect x="340" y="226" width="80" height="32" rx="5" class="box"/><text x="380" y="247" text-anchor="middle" class="t">vim</text>
+        <rect x="430" y="226" width="60" height="32" rx="5" class="box"/><text x="460" y="247" text-anchor="middle" class="t">ls</text>
+        <rect x="500" y="226" width="60" height="32" rx="5" class="box"/><text x="530" y="247" text-anchor="middle" class="t">wc</text>
+        <line x1="310" y1="242" x2="338" y2="242" class="ln" marker-end="url(#p2)"/>
+        <path d="M310,236 C360,205 420,205 458,224" class="ln" marker-end="url(#p2)"/>
+        <path d="M310,232 C380,190 470,190 528,224" class="ln" marker-end="url(#p2)"/>
+        <rect x="560" y="130" width="90" height="32" rx="5" class="box-w"/><text x="605" y="151" text-anchor="middle" class="t">[kworker]</text>
+        <rect x="660" y="130" width="90" height="32" rx="5" class="box-w"/><text x="705" y="151" text-anchor="middle" class="t">[kswapd0]</text>
+        <line x1="600" y1="104" x2="605" y2="128" class="ln" marker-end="url(#p2)"/>
+        <line x1="600" y1="104" x2="703" y2="128" class="ln" marker-end="url(#p2)"/>
+      </svg>
+    </div>
+    <figcaption>Run <code>pstree -p</code> to see yours. Desktop terminals usually run under <code>systemd --user</code>, your per-login service manager; SSH sessions hang under <code>sshd</code>.</figcaption>
+  </figure>
+
+  <p>Processes are also grouped in two other ways, which Day 5 covers with signals: <strong>process groups</strong> (a pipeline like <code>ls | wc</code> is one group, so <kbd>Ctrl</kbd>+<kbd>C</kbd> reaches all of it) and <strong>sessions</strong> (everything started from one login terminal). And systemd groups processes into <strong>cgroups</strong> (Day 21), which is how it tracks every process belonging to a service even if they fork and re-parent.</p>
+
+  <h2 id="fork">5. fork up close: copy-on-write</h2>
+  <p>Day 1 said fork makes "a near-identical copy". Copying gigabytes of memory for every <code>ls</code> would be absurdly slow, so the kernel cheats with <strong>copy-on-write</strong> (COW):</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 240" role="img" aria-label="After fork, parent and child page tables point to the same physical pages, marked read-only. When the child writes to page B, the CPU faults, the kernel copies B to B-prime for the child only, and both continue. Untouched pages A and C stay shared.">
+        <text x="20" y="28" class="th">right after fork()</text>
+        <rect x="20" y="40" width="110" height="34" rx="4" class="box"/><text x="75" y="62" text-anchor="middle" class="t">parent PT</text>
+        <rect x="20" y="110" width="110" height="34" rx="4" class="box"/><text x="75" y="132" text-anchor="middle" class="t">child PT</text>
+        <rect x="200" y="50" width="50" height="30" rx="4" class="box-a"/><text x="225" y="70" text-anchor="middle" class="t">A</text>
+        <rect x="200" y="90" width="50" height="30" rx="4" class="box-a"/><text x="225" y="110" text-anchor="middle" class="t">B</text>
+        <rect x="200" y="130" width="50" height="30" rx="4" class="box-a"/><text x="225" y="150" text-anchor="middle" class="t">C</text>
+        <g class="ln"><line x1="130" y1="57" x2="198" y2="65"/><line x1="130" y1="57" x2="198" y2="105"/><line x1="130" y1="57" x2="198" y2="145"/>
+        <line x1="130" y1="127" x2="198" y2="65"/><line x1="130" y1="127" x2="198" y2="105"/><line x1="130" y1="127" x2="198" y2="145"/></g>
+        <text x="20" y="185" class="ts">all pages shared, marked read-only</text>
+        <text x="20" y="203" class="ts">cost: copy page tables, not data</text>
+
+        <text x="420" y="28" class="th">child writes to B</text>
+        <rect x="420" y="40" width="110" height="34" rx="4" class="box"/><text x="475" y="62" text-anchor="middle" class="t">parent PT</text>
+        <rect x="420" y="110" width="110" height="34" rx="4" class="box"/><text x="475" y="132" text-anchor="middle" class="t">child PT</text>
+        <rect x="600" y="50" width="50" height="30" rx="4" class="box-a"/><text x="625" y="70" text-anchor="middle" class="t">A</text>
+        <rect x="600" y="90" width="50" height="30" rx="4" class="box-a"/><text x="625" y="110" text-anchor="middle" class="t">B</text>
+        <rect x="600" y="130" width="50" height="30" rx="4" class="box-a"/><text x="625" y="150" text-anchor="middle" class="t">C</text>
+        <rect x="690" y="90" width="55" height="30" rx="4" class="box-w"/><text x="717" y="110" text-anchor="middle" class="t">B′</text>
+        <g class="ln"><line x1="530" y1="57" x2="598" y2="65"/><line x1="530" y1="57" x2="598" y2="105"/><line x1="530" y1="57" x2="598" y2="145"/>
+        <line x1="530" y1="127" x2="598" y2="65"/><line x1="530" y1="127" x2="598" y2="145"/></g>
+        <path d="M530,127 C600,190 690,180 712,122" class="lw"/>
+        <text x="420" y="203" class="ts">page fault → kernel copies only B</text>
+        <text x="420" y="221" class="ts">A and C stay shared until written</text>
+      </svg>
+    </div>
+    <figcaption>PT = page table. This is the same page-fault machinery from the memory guide, used for a different purpose.</figcaption>
+  </figure>
+
+  <p>Since most forks are followed immediately by exec, which throws all that memory away, COW means a fork costs roughly "copy the page tables", microseconds even for big processes. After fork:</p>
+  <ul>
+    <li>The child gets a new PID; its parent is the forking process.</li>
+    <li>Memory: logically a copy, physically shared until written.</li>
+    <li>File descriptors: copied, and the copies <em>share the file offset</em>. If parent and child both write to the same inherited fd, their output interleaves rather than overwriting. That's why <code>{ echo a; echo b; } &gt; f</code> and subprocesses appending to one log work.</li>
+    <li>Not inherited: pending signals, locks held with <code>fcntl</code>, timers, and the CPU time counters, which start at zero.</li>
+  </ul>
+  <p>In bash, any subshell <code>( … )</code>, pipeline stage, command substitution or <code>&amp;</code> job is a fork <em>without</em> exec: a second bash, with copies of all your variables. That's why changing a variable inside <code>( … )</code> doesn't affect the parent (lab exercise 6).</p>
+
+  <h2 id="exec">6. exec up close: what survives</h2>
+  <p><code>execve(path, argv, envp)</code> replaces the program running in the current process. The kernel checks permissions (x bit, Day 3; setuid, Day 3), reads the file's header (ELF binary, or <code>#!</code> script, Day 1), throws away the old address space, maps the new program and its dynamic loader, builds a fresh stack holding <code>argv</code> and <code>envp</code>, and jumps to the entry point. On success, exec never returns: the code that called it no longer exists.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Kept across exec</th><th>Reset or lost</th></tr></thead>
+    <tbody>
+      <tr><td>PID, parent PID, process group, session</td><td>All memory: code, heap, stack, mappings</td></tr>
+      <tr><td>Open fds (unless marked close-on-exec)</td><td>fds marked <code>O_CLOEXEC</code> / <code>FD_CLOEXEC</code></td></tr>
+      <tr><td>Current dir, root dir, umask, resource limits</td><td>Signal <em>handlers</em> (reset to default; ignored signals stay ignored)</td></tr>
+      <tr><td>Real UID/GID; supplementary groups</td><td>Effective UID/GID may change (setuid/setgid file)</td></tr>
+      <tr><td>Nice value, scheduling policy, cgroup, namespaces</td><td>Other threads (all killed; only the calling thread continues)</td></tr>
+      <tr><td>Pending signals, signal mask</td><td><code>comm</code> name (set to the new file's name)</td></tr>
+    </tbody>
+  </table></div>
+  <p>The "fds survive" row is what makes Unix plumbing work: the shell sets up fds 0, 1 and 2, then execs. It's also a classic leak: a server that opens a secret file or a socket, then forks and execs a helper, accidentally hands it that fd unless it used <code>O_CLOEXEC</code>. Modern libraries open almost everything close-on-exec by default.</p>
+
+  <h2 id="threads">7. Threads are processes that share</h2>
+  <p>Linux has no separate "thread" object. A thread is a task created with <code>clone()</code> flags that say "share my memory, my fd table, my signal handlers, my filesystem info" instead of copying them. A plain fork is <code>clone()</code> with nothing shared.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="Two separate processes each have their own mm and files. One process with three threads: three task_structs with TIDs 5000, 5001, 5002, all with TGID 5000, all pointing to one shared mm and one files table.">
+        <defs>
+          <marker id="p3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <text x="20" y="25" class="th">two processes (fork)</text>
+        <rect x="20" y="40" width="120" height="44" rx="5" class="box-a"/><text x="80" y="60" text-anchor="middle" class="t">task 4000</text><text x="80" y="76" text-anchor="middle" class="ts">tgid 4000</text>
+        <rect x="160" y="40" width="120" height="44" rx="5" class="box-a"/><text x="220" y="60" text-anchor="middle" class="t">task 4100</text><text x="220" y="76" text-anchor="middle" class="ts">tgid 4100</text>
+        <rect x="20" y="130" width="120" height="44" rx="5" class="box"/><text x="80" y="150" text-anchor="middle" class="t">mm + files</text><text x="80" y="166" text-anchor="middle" class="ts">own copy</text>
+        <rect x="160" y="130" width="120" height="44" rx="5" class="box"/><text x="220" y="150" text-anchor="middle" class="t">mm + files</text><text x="220" y="166" text-anchor="middle" class="ts">own copy</text>
+        <line x1="80" y1="84" x2="80" y2="128" class="ln" marker-end="url(#p3)"/>
+        <line x1="220" y1="84" x2="220" y2="128" class="ln" marker-end="url(#p3)"/>
+
+        <text x="360" y="25" class="th">one process, three threads</text>
+        <rect x="360" y="40" width="120" height="44" rx="5" class="box-a"/><text x="420" y="60" text-anchor="middle" class="t">task 5000</text><text x="420" y="76" text-anchor="middle" class="ts">tgid 5000 (leader)</text>
+        <rect x="490" y="40" width="120" height="44" rx="5" class="box-a"/><text x="550" y="60" text-anchor="middle" class="t">task 5001</text><text x="550" y="76" text-anchor="middle" class="ts">tgid 5000</text>
+        <rect x="620" y="40" width="120" height="44" rx="5" class="box-a"/><text x="680" y="60" text-anchor="middle" class="t">task 5002</text><text x="680" y="76" text-anchor="middle" class="ts">tgid 5000</text>
+        <rect x="450" y="130" width="200" height="44" rx="5" class="box-w"/><text x="550" y="150" text-anchor="middle" class="t">ONE mm + files</text><text x="550" y="166" text-anchor="middle" class="ts">shared</text>
+        <line x1="420" y1="84" x2="500" y2="128" class="ln" marker-end="url(#p3)"/>
+        <line x1="550" y1="84" x2="550" y2="128" class="ln" marker-end="url(#p3)"/>
+        <line x1="680" y1="84" x2="600" y2="128" class="ln" marker-end="url(#p3)"/>
+        <text x="550" y="200" text-anchor="middle" class="ts">"PID" in user space = tgid. Each thread's own number = TID.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>The naming is confusing, so be precise. Inside the kernel each task has a <code>pid</code> (which user space calls the <strong>TID</strong>, thread ID) and a <code>tgid</code> (thread group ID, which user space calls the <strong>PID</strong>). The first thread's TID equals the PID. <code>getpid()</code> returns the tgid; <code>gettid()</code> returns the task's own number.</p>
+  <p>In <code>/proc</code>, each process directory has a <code>task/</code> subdirectory with one entry per thread. <code>ps -L</code> or <code>ps -T</code> shows threads (the LWP or SPID column, for "light-weight process"), <code>top -H</code> shows per-thread CPU, and <code>/proc/&lt;pid&gt;/status</code> has a <code>Threads:</code> count. Each thread is scheduled independently, so a 4-thread program can use 4 CPUs at once.</p>
+
+  <h2 id="states">8. Process states</h2>
+  <p>A process is always in one state, shown as one letter in the <code>STAT</code> or <code>S</code> column of <code>ps</code> and <code>top</code>:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 280" role="img" aria-label="State machine: fork creates a task in R (runnable). R can go to S (interruptible sleep, waiting for an event) or D (uninterruptible sleep, waiting for I/O); both return to R when the event happens. SIGSTOP moves to T, SIGCONT back. exit moves to Z (zombie). wait by parent reaps Z, removing the task.">
+        <defs>
+          <marker id="p4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="p4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="40" y="128" class="t">fork()</text>
+        <line x1="90" y1="124" x2="198" y2="124" class="ln" marker-end="url(#p4)"/>
+        <rect x="200" y="95" width="150" height="60" rx="30" class="box-a"/>
+        <text x="275" y="120" text-anchor="middle" class="th">R</text>
+        <text x="275" y="140" text-anchor="middle" class="ts">running / runnable</text>
+        <rect x="430" y="15" width="170" height="56" rx="28" class="box"/>
+        <text x="515" y="38" text-anchor="middle" class="th">S</text>
+        <text x="515" y="57" text-anchor="middle" class="ts">sleeping (interruptible)</text>
+        <rect x="430" y="95" width="170" height="60" rx="30" class="box-w"/>
+        <text x="515" y="120" text-anchor="middle" class="th">D</text>
+        <text x="515" y="140" text-anchor="middle" class="ts">uninterruptible (I/O)</text>
+        <rect x="430" y="180" width="170" height="56" rx="28" class="box"/>
+        <text x="515" y="203" text-anchor="middle" class="th">T</text>
+        <text x="515" y="222" text-anchor="middle" class="ts">stopped</text>
+        <rect x="200" y="200" width="150" height="56" rx="28" class="box-w"/>
+        <text x="275" y="223" text-anchor="middle" class="th">Z</text>
+        <text x="275" y="242" text-anchor="middle" class="ts">zombie: exited</text>
+        <path d="M350,110 C390,70 400,50 428,45" class="ln" marker-end="url(#p4)"/>
+        <path d="M430,55 C390,80 370,100 352,112" class="ln" marker-end="url(#p4)"/>
+        <text x="355" y="62" class="ts">wait for event</text>
+        <line x1="350" y1="120" x2="428" y2="120" class="ln" marker-end="url(#p4)"/>
+        <line x1="428" y1="134" x2="352" y2="134" class="ln" marker-end="url(#p4)"/>
+        <path d="M350,145 C390,175 405,195 428,205" class="ln" marker-end="url(#p4)"/>
+        <path d="M430,195 C400,180 380,165 345,150" class="ln dash" marker-end="url(#p4)"/>
+        <text x="360" y="182" class="ts">SIGSTOP / SIGCONT</text>
+        <line x1="275" y1="155" x2="275" y2="198" class="la" marker-end="url(#p4a)"/>
+        <text x="285" y="180" class="ts">exit</text>
+        <line x1="200" y1="228" x2="80" y2="228" class="la" marker-end="url(#p4a)"/>
+        <text x="20" y="218" class="ts">parent wait()</text>
+        <text x="20" y="250" class="ts">→ gone</text>
+        <text x="620" y="125" class="ts">I = idle kernel</text>
+        <text x="620" y="141" class="ts">thread (a quiet D)</text>
+      </svg>
+    </div>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead><tr><th>Code</th><th>Meaning</th><th>Typical example</th></tr></thead>
+    <tbody>
+      <tr><td><code>R</code></td><td>Running on a CPU, or ready and waiting for one</td><td>a compile, <code>yes &gt; /dev/null</code></td></tr>
+      <tr><td><code>S</code></td><td>Sleeping until something happens; a signal wakes it</td><td>most processes, most of the time: waiting for input, a timer, a network packet</td></tr>
+      <tr><td><code>D</code></td><td>Sleeping inside the kernel in a section that can't be interrupted, usually disk or NFS I/O. Even <code>kill -9</code> waits.</td><td>a process reading from a dying disk or a hung NFS server</td></tr>
+      <tr><td><code>T</code></td><td>Stopped by a signal (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, SIGSTOP); <code>t</code> = stopped by a debugger</td><td>a suspended <code>vim</code></td></tr>
+      <tr><td><code>Z</code></td><td>Zombie: finished, waiting for its parent to collect its exit status</td><td>section 9</td></tr>
+      <tr><td><code>I</code></td><td>Idle kernel thread</td><td>most <code>[kworker/…]</code> entries</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>ps</code> adds modifier letters after the state: <code>s</code> session leader, <code>+</code> in the foreground process group of its terminal, <code>l</code> multi-threaded, <code>&lt;</code> high priority, <code>N</code> low priority (nice), <code>L</code> has pages locked in memory. So <code>Ss+</code> is a sleeping session leader in the foreground, typically your shell.</p>
+  <p>One practical consequence: Linux's <strong>load average</strong> (<code>uptime</code>, <code>/proc/loadavg</code>) counts tasks in R <em>and</em> D. A load of 30 on an idle-looking CPU usually means many processes stuck in D on slow storage, not CPU overload. Day 25 comes back to this.</p>
+
+  <h2 id="death">9. Exit, wait, zombies and orphans</h2>
+  <h3>How a process dies</h3>
+  <p>A process ends by calling <code>exit()</code> (or returning from <code>main</code>), or by being killed by a signal. The kernel then frees almost everything: memory, open files (closing them, which might flush data or send EOF down a pipe), locks. But it <strong>keeps a tiny stub</strong>: the task_struct with the PID, the exit status and resource usage totals. The process is now a <strong>zombie</strong>, state <code>Z</code>, shown as <code>&lt;defunct&gt;</code>.</p>
+  <p>Why keep anything? Because the parent may want to know how the child ended. The kernel sends the parent <code>SIGCHLD</code>, and the parent calls <code>wait()</code>/<code>waitpid()</code>, which returns the status and finally deletes the stub. This is called <strong>reaping</strong>. Your shell does it after every command; that's how <code>$?</code> gets its value.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 180" role="img" aria-label="Timeline: child runs, exits; becomes zombie holding PID and exit status 0; parent receives SIGCHLD, calls waitpid, receives status; zombie removed. If the parent never calls wait, the zombie stays.">
+        <defs>
+          <marker id="p5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="20" y="40" class="t">child</text>
+        <rect x="90" y="25" width="220" height="24" rx="4" class="box-a"/><text x="200" y="42" text-anchor="middle" class="ts">running (R/S)</text>
+        <rect x="310" y="25" width="220" height="24" rx="4" class="box-w"/><text x="420" y="42" text-anchor="middle" class="ts">zombie: pid + status + rusage</text>
+        <text x="315" y="70" class="ts">exit(3)</text>
+        <text x="20" y="120" class="t">parent</text>
+        <line x1="90" y1="115" x2="740" y2="115" class="ln"/>
+        <line x1="320" y1="49" x2="430" y2="108" class="la" marker-end="url(#p5)"/>
+        <text x="350" y="92" class="ts">SIGCHLD</text>
+        <circle cx="530" cy="115" r="6" class="aa"/>
+        <text x="530" y="140" text-anchor="middle" class="ts">waitpid() → status 3</text>
+        <line x1="530" y1="49" x2="530" y2="108" class="ln dash"/>
+        <text x="540" y="40" class="ts">✕ removed</text>
+        <text x="90" y="170" class="ts">If the parent never calls wait, the yellow bar never ends. That's a zombie leak.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>A zombie uses no CPU and almost no memory. It's harmless in small numbers. The problems:</p>
+  <ul>
+    <li><strong>You can't kill a zombie.</strong> It's already dead; signals go nowhere. <code>kill -9</code> does nothing.</li>
+    <li><strong>Zombies hold PIDs</strong>, and if a buggy parent creates them in a loop, eventually there are no PIDs left (or the user hits their process limit), and nothing can fork.</li>
+    <li><strong>The fix is always the parent:</strong> make it wait (fix the bug, or send it <code>SIGCHLD</code> if it reaps only on that signal), or kill the parent. When the parent dies, its zombies are adopted by a reaper (below), which waits on them immediately.</li>
+  </ul>
+
+  <h3>Orphans</h3>
+  <p>The opposite case: the <em>parent</em> dies first. The children keep running (they aren't killed by default) and become <strong>orphans</strong>. The kernel re-parents them to the nearest ancestor that has declared itself a <strong>subreaper</strong> (<code>prctl(PR_SET_CHILD_SUBREAPER)</code>), or, if there's none, to PID 1. On desktops, your <code>systemd --user</code> instance is a subreaper, so orphans from your terminal end up under it; on servers and over SSH they usually go to PID 1. Either way, the new parent's job includes reaping them when they exit, so they never become permanent zombies.</p>
+  <p>This is also the old way to make a <strong>daemon</strong> (a background service): fork, let the parent exit so the child is orphaned and adopted by init, call <code>setsid()</code> to leave the terminal's session, often fork again. Under systemd, services don't need this dance anymore; systemd starts them as its own children directly.</p>
+  <div class="note">
+    <p><span class="tag">Containers</span> In a container, your app is often PID 1 of its own PID namespace. It inherits init's duty to reap orphans, and most apps don't do it, so zombies pile up. That's why tools like <code>tini</code> and <code>docker run --init</code> exist: a tiny PID 1 that reaps and forwards signals. Day 22 returns to this.</p>
+  </div>
+
+  <h2 id="tools">10. Reading ps and top</h2>
+  <p><code>ps</code> has two syntaxes from Unix history: BSD style without dash (<code>ps aux</code>) and System V style with dash (<code>ps -ef</code>). Both show all processes. For anything specific, choose your columns with <code>-o</code>:</p>
+<pre>ps -eo pid,ppid,user,stat,ni,%cpu,%mem,vsz,rss,etime,cmd --sort=-%cpu | head
+ps -o pid,tid,stat,comm -L -p 1234       <span class="c"># threads of process 1234</span>
+ps -ef --forest                           <span class="c"># tree view (or: pstree -p)</span>
+pgrep -a nginx; pidof sshd                <span class="c"># find PIDs by name</span></pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>VSZ</code></td><td>Virtual size in KiB: all mapped address space. Often huge and mostly meaningless (memory guide).</td></tr>
+      <tr><td><code>RSS</code></td><td>Resident set: KiB of RAM actually in use right now, counting shared libraries fully.</td></tr>
+      <tr><td><code>%CPU</code></td><td>In <code>ps</code>: CPU time ÷ lifetime, an average over the whole life. In <code>top</code>: usage over the last refresh interval. They disagree, and both are right.</td></tr>
+      <tr><td><code>TIME</code></td><td>Total CPU time consumed (user + system).</td></tr>
+      <tr><td><code>NI</code>, <code>PRI</code></td><td>Nice value and priority (Day 7).</td></tr>
+      <tr><td><code>TTY</code></td><td>Controlling terminal; <code>?</code> means none (daemons, kernel threads).</td></tr>
+    </tbody>
+  </table></div>
+  <p>In <code>top</code>: <kbd>P</kbd> sort by CPU, <kbd>M</kbd> by memory, <kbd>H</kbd> toggle threads, <kbd>c</kbd> full command lines, <kbd>V</kbd> tree view, <kbd>1</kbd> per-CPU usage, <kbd>k</kbd> kill, <kbd>q</kbd> quit. <code>htop</code> is a friendlier alternative (<code>apt install htop</code> / <code>dnf install htop</code>).</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>clone, vfork, posix_spawn.</strong> All process and thread creation goes through <code>clone</code>/<code>clone3</code> with flags such as <code>CLONE_VM</code>, <code>CLONE_FILES</code>, <code>CLONE_THREAD</code>, <code>CLONE_NEWPID</code>. <code>vfork</code> and <code>posix_spawn</code> skip even the page-table copy by borrowing the parent's memory until exec, which matters when a 50 GB process (like a JVM or database) needs to start a tiny helper.</li>
+    <li><strong>pidfds fix PID reuse.</strong> <code>pidfd_open(pid)</code> returns a file descriptor that refers to one specific process forever. Signals sent via <code>pidfd_send_signal</code> can't hit a recycled PID. systemd and modern init systems use this. "Everything is a file" again (Day 2).</li>
+    <li><strong>/proc/&lt;pid&gt;/stat</strong> is the machine-readable one-line version of <code>status</code>. Careful parsing it: field 2 is <code>(comm)</code> in parentheses, and comm may itself contain spaces or <code>)</code>. Parse from the <em>last</em> <code>)</code>.</li>
+    <li><strong>Fork bombs.</strong> A process that forks endlessly (the famous <code>:(){ :|:&amp; };:</code>, <em>don't run it</em>) exhausts PIDs or memory. Defences: <code>ulimit -u</code> (RLIMIT_NPROC, per user), and the cgroup <code>pids.max</code> limit, which systemd sets per user and per service (<code>TasksMax=</code>). Check yours: <code>systemctl show user-$(id -u).slice -p TasksMax</code>.</li>
+    <li><strong>Unkillable D state.</strong> If a process is stuck in D, <code>cat /proc/&lt;pid&gt;/wchan</code> or <code>sudo cat /proc/&lt;pid&gt;/stack</code> shows the kernel function it's waiting in, often a filesystem or storage driver. The kernel's "hung task" detector logs to <code>dmesg</code> after 120 s.</li>
+    <li><strong>exit vs _exit.</strong> <code>exit()</code> in C runs <code>atexit</code> handlers and flushes stdio buffers; <code>_exit()</code> goes straight to the kernel. A forked child that calls <code>exit()</code> can flush a copy of the parent's buffered output a second time, which is why output sometimes appears twice in programs that fork. Children should call <code>_exit()</code>.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>A process = program + address space + resources + identity + state. In the kernel, a <code>task_struct</code> with pointers to shared pieces.</li>
+    <li>PIDs are reused; PID 1 is systemd, PID 2 is kthreadd. Every process has a parent; <code>pstree</code> shows the tree.</li>
+    <li>fork is cheap thanks to copy-on-write. exec replaces memory but keeps PID, fds (unless CLOEXEC), cwd and limits.</li>
+    <li>A thread is a task sharing memory and fds with others in its thread group; user-space "PID" = tgid.</li>
+    <li>States: R, S, D, T, Z, I. Load average counts R and D.</li>
+    <li>Dead children are zombies until the parent waits. Orphans are adopted by a subreaper or PID 1, which reaps them. Fix zombie leaks via the parent.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. You run <code>python3</code> in three terminals. How many program files, processes and address spaces are involved?</summary><p>One program file (<code>/usr/bin/python3.x</code>), three processes, three address spaces. Read-only parts like the code pages are shared in RAM via the page cache, but each process has its own mappings.</p></details>
+  <details><summary>2. Why doesn't forking a process with 4 GB of memory take seconds?</summary><p>Copy-on-write: the kernel copies only the page tables and marks pages read-only. Physical pages are copied one at a time, only when one side writes to them.</p></details>
+  <details><summary>3. <code>kill -9</code> on a <code>Z</code> process does nothing. Why, and what should you do?</summary><p>It's already dead; there's nothing left to receive a signal. Its parent hasn't called <code>wait()</code>. Fix or restart the parent; if the parent dies, the zombie is re-parented to a reaper and cleaned up at once.</p></details>
+  <details><summary>4. Load average is 25 on an 8-CPU server but <code>top</code> shows the CPUs 90% idle. What's the likely cause?</summary><p>Many tasks in D state, usually blocked on slow or hung storage (local disk or NFS). Load average counts uninterruptible sleep, not only CPU demand. Check with <code>ps -eo stat,pid,cmd | grep '^D'</code>.</p></details>
+  <details><summary>5. A Java process shows PID 3000 in <code>ps</code>, but <code>top -H</code> shows tasks 3000, 3001…3050. What are they?</summary><p>Threads of the same process: 51 tasks with TIDs 3000–3050, all with tgid 3000. <code>/proc/3000/task/</code> lists them.</p></details>
+  <details><summary>6. What does a child keep after exec that a security-conscious program should worry about?</summary><p>Open file descriptors without close-on-exec. A helper program could read a secret file or socket it was never meant to have. Use <code>O_CLOEXEC</code>.</p></details>
+  <details><summary>7. In a Docker container your app is PID 1 and zombies accumulate. Why, and what's the usual fix?</summary><p>Orphans in the container's PID namespace are re-parented to PID 1, which must reap them. Most apps never call <code>wait()</code> for children they didn't start. Run a minimal init like <code>tini</code> (<code>docker run --init</code>) as PID 1.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: create, inspect and bury processes</h2>
+    <p>No root needed. Everything you start, you'll stop. Use two terminals for some exercises. Exercise 5 uses <code>python3</code>, which is present on nearly every Ubuntu and Fedora install. Sample outputs come from an Ubuntu 24.04 desktop; your PIDs will differ.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day04 &amp;&amp; cd ~/linux-lab/day04</pre>
+
+    <div class="ex"><h3>1. Your place in the tree <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>pstree -ps $$
+<span class="p">$ </span>echo "me=$$ parent=$PPID"
+<span class="p">$ </span>ps -o pid,ppid,stat,comm -p 1,2,$$
+<span class="p">$ </span>pstree -p 2 | head -5</pre>
+<pre class="out">systemd(1)───systemd(1820)───gnome-terminal-(48190)───bash(48213)───pstree(52101)
+me=48213 parent=48190
+    PID    PPID STAT COMMAND
+      1       0 Ss   systemd
+      2       0 S    kthreadd
+  48213   48190 Ss   bash
+kthreadd(2)─┬─[kworker/0:0H-events_highpri](6)
+            ├─[kworker/R-mm_percpu_wq](8)
+            …</pre>
+      <p>Over SSH the chain goes through <code>sshd</code> instead of the terminal. <strong>Look for:</strong> PIDs 1 and 2 both have parent 0, the kernel itself. If <code>pstree</code> is missing, install <code>psmisc</code>.</p>
+    </div>
+
+    <div class="ex"><h3>2. PIDs only go up (until they wrap) <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>cat /proc/sys/kernel/pid_max
+<span class="p">$ </span>for i in 1 2 3 4; do bash -c 'echo $$'; done
+<span class="p">$ </span>cat /proc/loadavg</pre>
+<pre class="out">4194304
+52140
+52141
+52142
+52143
+0.31 0.28 0.25 1/1204 52144</pre>
+      <p><strong>Look for:</strong> consecutive numbers (gaps mean something else forked in between). The last field of <code>loadavg</code> is the most recently assigned PID, one higher than your last bash.</p>
+    </div>
+
+    <div class="ex"><h3>3. One program, many processes <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>sleep 1001 &amp; a=$!
+<span class="p">$ </span>sleep 1002 &amp; b=$!
+<span class="p">$ </span>readlink /proc/$a/exe /proc/$b/exe
+<span class="p">$ </span>tr '\0' ' ' &lt; /proc/$a/cmdline; echo; tr '\0' ' ' &lt; /proc/$b/cmdline; echo
+<span class="p">$ </span>cat /proc/$a/comm
+<span class="p">$ </span>kill $a $b</pre>
+<pre class="out">/usr/bin/sleep
+/usr/bin/sleep
+sleep 1001
+sleep 1002
+sleep</pre>
+      <p>Same program file, separate processes with different arguments. <code>comm</code> is just the file name, truncated to 15 characters.</p>
+    </div>
+
+    <div class="ex"><h3>4. Catch every state <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>yes &gt; /dev/null &amp; r=$!
+<span class="p">$ </span>sleep 600 &amp; s=$!
+<span class="p">$ </span>sleep 601 &amp; t=$!; kill -STOP $t
+<span class="p">$ </span>ps -o pid,stat,%cpu,cmd -p $r,$s,$t,$$
+<span class="p">$ </span>ps -eo stat= | cut -c1 | sort | uniq -c
+<span class="p">$ </span>kill $r $s; kill -CONT $t; kill $t</pre>
+<pre class="out">    PID STAT %CPU CMD
+  48213 Ss    0.0 bash
+  52150 R    99.6 yes
+  52151 S     0.0 sleep 600
+  52152 T     0.0 sleep 601
+    142 I
+      2 R
+    361 S</pre>
+      <p>Your counts will differ. <strong>Look for:</strong> <code>yes</code> in R using a full CPU, the stopped sleep in T, and most of the system in S. The many <code>I</code> entries are idle kernel threads. Your shell isn't <code>+</code> here because <code>ps</code> was the foreground job at that moment, not bash.</p>
+      <p>Also notice: your shell printed <code>[3]+  Stopped  sleep 601</code> when you sent SIGSTOP. Job control (Day 5) watches child state changes too.</p>
+    </div>
+
+    <div class="ex"><h3>5. Threads are tasks <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>python3 -c 'import threading, time
+for _ in range(3): threading.Thread(target=time.sleep, args=(300,), daemon=True).start()
+time.sleep(300)' &amp; p=$!
+<span class="p">$ </span>sleep 1; grep Threads /proc/$p/status
+<span class="p">$ </span>ls /proc/$p/task
+<span class="p">$ </span>ps -L -o pid,lwp,stat,comm -p $p
+<span class="p">$ </span>kill $p</pre>
+<pre class="out">Threads:	4
+52160  52161  52162  52163
+    PID     LWP STAT COMMAND
+  52160   52160 Sl   python3
+  52160   52161 Sl   python3
+  52160   52162 Sl   python3
+  52160   52163 Sl   python3</pre>
+      <p><strong>Look for:</strong> one PID, four LWPs (thread IDs); the first equals the PID. The <code>l</code> in <code>Sl</code> means multi-threaded. Also try <code>ls /proc/$p/task/*/</code> before killing it: each thread has its own <code>status</code>, <code>stat</code> and <code>comm</code>.</p>
+    </div>
+
+    <div class="ex"><h3>6. fork copies; it doesn't share <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>x=parent
+<span class="p">$ </span>( x=child; echo "inside:  x=$x  \$\$=$$  BASHPID=$BASHPID" )
+<span class="p">$ </span>echo "outside: x=$x  \$\$=$$  BASHPID=$BASHPID"
+<span class="p">$ </span>echo "a pipe stage is a fork too: $(echo $BASHPID)"</pre>
+<pre class="out">inside:  x=child  $$=48213  BASHPID=52170
+outside: x=parent  $$=48213  BASHPID=48213
+a pipe stage is a fork too: 52171</pre>
+      <p><strong>Look for:</strong> <code>$$</code> is the same everywhere (bash defines it as the main shell's PID even in subshells), but <code>BASHPID</code> reveals that the subshell and the command substitution are different processes. The child's change to <code>x</code> stayed in the child's copy of memory.</p>
+    </div>
+
+    <div class="ex"><h3>7. exec keeps the PID and the fds <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>exec 4&gt; inherited.txt
+<span class="p">$ </span>bash -c 'echo "I am bash, pid $$"; exec sleep 300' &amp; p=$!
+<span class="p">$ </span>sleep 1; ps -o pid,ppid,comm -p $p
+<span class="p">$ </span>ls -l /proc/$p/fd
+<span class="p">$ </span>kill $p; exec 4&gt;&amp;-</pre>
+<pre class="out">I am bash, pid 52180
+    PID    PPID COMMAND
+  52180   48213 sleep
+lrwx------ 1 sam sam 64 Oct 26 05:06 0 -&gt; /dev/pts/1
+lrwx------ 1 sam sam 64 Oct 26 05:06 1 -&gt; /dev/pts/1
+lrwx------ 1 sam sam 64 Oct 26 05:06 2 -&gt; /dev/pts/1
+l-wx------ 1 sam sam 64 Oct 26 05:06 4 -&gt; /home/sam/linux-lab/day04/inherited.txt</pre>
+      <p><strong>Look for:</strong> the same PID that was bash is now <code>sleep</code>, with the same parent. And <code>sleep</code> holds fd 4 open to a file it never asked for; it was inherited from your shell through fork and exec.</p>
+    </div>
+
+    <div class="ex"><h3>8. Make a zombie on purpose <label><input type="checkbox" id="ex8"> done</label></h3>
+      <p>This inner bash starts a short <code>sleep 1</code> child, then <em>execs</em> into <code>sleep 120</code>. The parent of <code>sleep 1</code> is now a program (<code>sleep</code>) that never calls <code>wait()</code>.</p>
+<pre><span class="p">$ </span>bash -c 'sleep 1 &amp; exec sleep 120' &amp; parent=$!
+<span class="p">$ </span>sleep 2; ps -o pid,ppid,stat,cmd --ppid $parent
+<span class="p">$ </span>kill -9 $(pgrep -P $parent); ps -o pid,stat,cmd --ppid $parent
+<span class="p">$ </span>kill $parent; sleep 1; ps -o pid,stat,cmd --ppid $parent</pre>
+<pre class="out">    PID    PPID STAT CMD
+  52191   52190 Z    [sleep] &lt;defunct&gt;
+    PID STAT CMD
+  52191 Z    [sleep] &lt;defunct&gt;
+    PID STAT CMD</pre>
+      <p><strong>Look for:</strong> <code>kill -9</code> did nothing to the zombie. Killing the <em>parent</em> made the zombie an orphan, it was adopted by a reaper, reaped at once, and disappeared (the last <code>ps</code> prints only a header).</p>
+    </div>
+
+    <div class="ex"><h3>9. Make an orphan and see who adopts it <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>child=$(bash -c 'sleep 300 &gt;/dev/null 2&gt;&amp;1 &amp; echo $!')
+<span class="p">$ </span>ps -o pid,ppid,cmd -p $child
+<span class="p">$ </span>ps -o pid,cmd -p $(ps -o ppid= -p $child)
+<span class="p">$ </span>kill $child</pre>
+<pre class="out">    PID    PPID CMD
+  52201    1820 sleep 300
+    PID CMD
+   1820 /usr/lib/systemd/systemd --user</pre>
+      <p>Over SSH or on a server, the new parent is usually PID 1, <code>/sbin/init</code> or <code>/usr/lib/systemd/systemd</code>. <strong>Look for:</strong> the bash that started <code>sleep</code> exited immediately, yet <code>sleep</code> kept running with a new parent. (The output redirect matters: without it, <code>sleep</code> would hold the <code>$( )</code> pipe open and your command would wait 300 seconds. Day 1, pipes.)</p>
+    </div>
+
+    <div class="ex"><h3>10. Limits are inherited too <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>grep -E 'Max (processes|open files)' /proc/$$/limits
+<span class="p">$ </span>( ulimit -n 3; read -r h &lt; /etc/hostname; echo "read: $h" )
+<span class="p">$ </span>read -r h &lt; /etc/hostname; echo "read: $h"
+<span class="p">$ </span>systemctl show "user-$(id -u).slice" -p TasksMax</pre>
+<pre class="out">Max processes             62585                62585                processes
+Max open files            1024                 1048576              files
+bash: /etc/hostname: Too many open files
+read: 
+read: laptop
+TasksMax=37548</pre>
+      <p>Numbers vary with your RAM and configuration. <strong>Look for:</strong> with a limit of 3 open files, fds 0–2 used them all, so bash's own <code>open()</code> for the <code>&lt;</code> redirection failed with EMFILE. The limit lived only in the subshell and its children. (Try <code>( ulimit -n 3; cat /etc/hostname )</code> too: <code>cat</code> can't even start, because the dynamic loader needs an fd to open <code>libc.so.6</code>.) Soft limit (first column) can be raised up to the hard limit (second) by any user.</p>
+    </div>
+
+    <div class="ex"><h3>Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the zombie factory</h4>
+      <p>A "buggy server" spawns workers and never reaps them:</p>
+<pre><span class="p">$ </span>bash -c 'for i in 1 2 3 4 5 6; do sleep 0.$i &amp; done; exec sleep 900' &amp;
+<span class="p">$ </span>sleep 2; ps -eo pid,ppid,stat,cmd | awk '$3 ~ /^Z/'</pre>
+      <p>Six zombies. Your mission: (1) prove that killing them directly doesn't work, (2) identify the culprit by name and PID using only <code>ps</code> or <code>/proc</code>, (3) clear all six with a single command, and (4) say what the real long-term fix would be.</p>
+      <details><summary>Hint</summary><p>Zombies have a PPID. What is that process, and what is it failing to do?</p></details>
+      <details><summary>Solution</summary>
+<pre>ps -eo pid,ppid,stat,cmd | awk '$3 ~ /^Z/ {print $1}' | xargs kill -9   <span class="c"># (1) nothing changes</span>
+ps -eo ppid=,stat= | awk '$2 ~ /^Z/ {print $1}' | sort -u               <span class="c"># (2) one PPID for all six</span>
+ps -o pid,comm,cmd -p &lt;that PPID&gt;                                      <span class="c">#     → sleep 900</span>
+kill &lt;that PPID&gt;                                                      <span class="c"># (3) orphans get adopted and reaped</span></pre>
+        <p>(4) Fix the parent so it calls <code>wait()</code>/<code>waitpid()</code>, typically in a SIGCHLD handler, or sets SIGCHLD to <code>SIG_IGN</code>, which tells Linux to auto-reap children. In containers, run an init like <code>tini</code>.</p>
+      </details>
+
+      <h4>Challenge B: the fake kernel thread</h4>
+      <p>Malware often disguises itself as a kernel thread. Simulate it:</p>
+<pre><span class="p">$ </span>bash -c 'exec -a "[kworker/u8:3-events]" yes' &gt; /dev/null &amp;
+<span class="p">$ </span>ps -eo pid,ppid,stat,%cpu,cmd | grep -F 'kworker/u8'</pre>
+      <p>In <code>ps</code> it looks like a kernel worker. Using what you learned today, find <strong>three independent pieces of evidence</strong> that it's a user process, not a kernel thread, then stop it.</p>
+      <details><summary>Hint</summary><p>Who is the parent of every real kernel thread? What do <code>exe</code>, <code>comm</code> and <code>maps</code> look like for a task with no user-space memory?</p></details>
+      <details><summary>Solution</summary>
+<pre>P=$(pgrep -f 'kworker/u8:3-events' | head -1)
+ps -o ppid= -p $P            <span class="c"># your shell's PID, not 2 (kthreadd)</span>
+readlink /proc/$P/exe        <span class="c"># /usr/bin/yes; real kernel threads have no exe</span>
+cat /proc/$P/comm            <span class="c"># "yes"; exec -a changed argv[0], not comm</span>
+head -2 /proc/$P/maps        <span class="c"># real kernel threads have an empty maps file</span>
+kill $P</pre>
+        <p>Real kernel threads: parent 2, empty <code>cmdline</code> (which is <em>why</em> ps shows them bracketed), <code>exe</code> unreadable, empty <code>maps</code>, and a <code>comm</code> that matches the bracketed name. This fake set its <code>argv[0]</code> to look bracketed, but every other field gives it away, and so does the 100% CPU for a "worker".</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>jobs -l; kill $(jobs -p) 2&gt;/dev/null
+<span class="p">$ </span>pkill -u "$USER" -x sleep; pkill -u "$USER" -x yes
+<span class="p">$ </span>cd ~ &amp;&amp; rm -r ~/linux-lab/day04</pre>
+    <p>The <code>pkill</code> line only touches <code>sleep</code> and <code>yes</code> processes owned by you. If you have unrelated <code>sleep</code> processes you care about, skip it and kill the PIDs from this lab individually.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Install <code>htop</code>, press <kbd>F5</kbd> for tree view and <kbd>H</kbd> to toggle threads. Find your browser and count its processes and threads.</li>
+      <li>Run <code>strace -f -e trace=%process bash -c 'sleep 0.1 &amp; wait'</code> and match each line to sections 5, 6 and 9.</li>
+      <li>Read <code>man 7 credentials</code> and <code>man 2 clone</code>; skim the list of <code>CLONE_*</code> flags and spot which ones Day 20 (namespaces) will need.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 5:</strong> signals, job control, terminals and sessions: what really happens on <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <code>kill</code>, <code>nohup</code> and closing a terminal window.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day04-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

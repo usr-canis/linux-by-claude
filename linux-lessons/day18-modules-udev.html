@@ -1,0 +1,812 @@
+<title>Linux Day 18: Modules and udev</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 18 of 30</div>
+  <h1>Kernel modules, device drivers and udev</h1>
+  <p class="lede">Plug in a USB stick and, within a second, a new disk appears in your file manager. Behind that second sits a chain of events. The USB controller notices a new device. The kernel reads its ID, finds and loads the right <strong>driver</strong> (often a <strong>kernel module</strong> loaded on demand), and the driver creates a device. The kernel then announces it to user space, where <strong>udev</strong> creates <code>/dev</code> entries, sets permissions and friendly names, and tells the desktop. Today you'll follow that chain link by link. In the lab you'll load and unload real modules, watch device events live, write a udev rule that names and hands over a practice disk, build your own tiny driver that creates <code>/dev/hello</code>, and fix a module "disable" that doesn't disable anything.</p>
+  <div class="meta"><span>~60 min read + 50 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 6 (syscalls), Day 8 (boot, initramfs), Day 10 (block devices), Day 14 (building software)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#big">The big picture: from hardware to /dev</a></li>
+      <li><a href="#drivers">What a driver is</a></li>
+      <li><a href="#modules">Kernel modules: drivers you can load</a></li>
+      <li><a href="#load">Loading, unloading and parameters</a></li>
+      <li><a href="#match">How a device finds its driver</a></li>
+      <li><a href="#sysfs">sysfs: the kernel's device tree, as files</a></li>
+      <li><a href="#udev">udev: from kernel event to /dev entry</a></li>
+      <li><a href="#rules">Writing udev rules</a></li>
+      <li><a href="#firmware">Firmware</a></li>
+      <li><a href="#write">Writing a module</a></li>
+      <li><a href="#sign">Secure Boot, signing and taint</a></li>
+      <li><a href="#trouble">"My device doesn't work": a checklist</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="big">1. The big picture: from hardware to /dev</h2>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 400" role="img" aria-label="The hotplug chain. Bottom: hardware, a USB stick, plugged into a USB port. The USB host controller driver, in the kernel, enumerates it and reads its vendor and product IDs and class. The kernel creates a device object in sysfs and computes a modalias string. It sends a uevent over netlink to user space with ACTION add and the MODALIAS. systemd-udevd receives it, loads the matching module, usb-storage, through libkmod. The usb-storage driver probes and binds the device, and the SCSI and block layers create a disk, sdb, which causes another uevent. The kernel's devtmpfs has already created /dev/sdb. udev applies rules: permissions, symlinks such as /dev/disk/by-id and by-uuid, and tags. Then it notifies listeners such as systemd and udisks, and the desktop shows the disk.">
+        <defs>
+          <marker id="d18a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="d18b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="10" y="22" class="th">user space</text>
+        <rect x="430" y="34" width="320" height="92" rx="8" class="box-w"/>
+        <text x="590" y="56" text-anchor="middle" class="th">systemd-udevd</text>
+        <text x="590" y="76" text-anchor="middle" class="ts">① load module for MODALIAS (libkmod)</text>
+        <text x="590" y="94" text-anchor="middle" class="ts">② rules: owner, mode, symlinks, tags</text>
+        <text x="590" y="112" text-anchor="middle" class="ts">③ tell systemd, udisks, desktop</text>
+        <rect x="20" y="40" width="300" height="80" rx="8" class="box"/>
+        <text x="170" y="64" text-anchor="middle" class="th">/dev</text>
+        <text x="170" y="84" text-anchor="middle" class="ts">/dev/sdb (made by devtmpfs)</text>
+        <text x="170" y="102" text-anchor="middle" class="ts">/dev/disk/by-id/usb-… (made by udev)</text>
+        <line x1="428" y1="96" x2="324" y2="96" class="la" marker-end="url(#d18b)"/>
+        <line x1="10" y1="146" x2="750" y2="146" class="ln dash"/>
+        <text x="750" y="162" text-anchor="end" class="ts">kernel</text>
+        <rect x="20" y="176" width="200" height="56" rx="8" class="box-a"/>
+        <text x="120" y="200" text-anchor="middle" class="th">USB core + host driver</text>
+        <text x="120" y="218" text-anchor="middle" class="ts">enumerate: IDs, class</text>
+        <rect x="270" y="176" width="200" height="56" rx="8" class="box-a"/>
+        <text x="370" y="200" text-anchor="middle" class="th">device in sysfs</text>
+        <text x="370" y="218" text-anchor="middle" class="ts">MODALIAS=usb:v0781p5583…</text>
+        <rect x="520" y="176" width="230" height="56" rx="8" class="box-a"/>
+        <text x="635" y="200" text-anchor="middle" class="th">uevent (netlink)</text>
+        <text x="635" y="218" text-anchor="middle" class="ts">ACTION=add DEVPATH=… MODALIAS=…</text>
+        <line x1="222" y1="204" x2="266" y2="204" class="ln" marker-end="url(#d18a)"/>
+        <line x1="472" y1="204" x2="516" y2="204" class="ln" marker-end="url(#d18a)"/>
+        <line x1="635" y1="174" x2="635" y2="130" class="ln" marker-end="url(#d18a)"/>
+        <rect x="270" y="262" width="230" height="56" rx="8" class="box-a"/>
+        <text x="385" y="286" text-anchor="middle" class="th">usb-storage driver</text>
+        <text x="385" y="304" text-anchor="middle" class="ts">probe() → SCSI → block: sdb</text>
+        <path d="M 560 128 C 560 250, 520 280, 504 288" class="la" fill="none" marker-end="url(#d18b)"/>
+        <text x="572" y="270" class="ts">module loaded, driver binds</text>
+        <line x1="270" y1="290" x2="180" y2="290" class="ln"/>
+        <line x1="180" y1="290" x2="180" y2="124" class="ln" marker-end="url(#d18a)"/>
+        <text x="100" y="270" class="ts">new block device</text>
+        <text x="100" y="286" class="ts">→ another uevent</text>
+        <line x1="10" y1="336" x2="750" y2="336" class="ln dash"/>
+        <text x="750" y="352" text-anchor="end" class="ts">hardware</text>
+        <rect x="20" y="356" width="200" height="36" rx="6" class="box"/>
+        <text x="120" y="379" text-anchor="middle" class="t">USB stick</text>
+        <line x1="120" y1="354" x2="120" y2="236" class="ln" marker-end="url(#d18a)"/>
+      </svg>
+    </div>
+    <figcaption>The kernel finds the device and announces it; user space (udev) decides what it should be called, who may use it, and who to tell. Each arrow is something you'll observe in the lab.</figcaption>
+  </figure>
+  <p>The division of labour is the key idea. The <strong>kernel</strong> owns the hardware: it talks to buses, runs drivers and creates basic device nodes. <strong>User space</strong> owns policy: names, permissions, which program reacts. That's why you configure udev with rules instead of patching the kernel.</p>
+
+  <h2 id="drivers">2. What a driver is</h2>
+  <p>A <strong>device driver</strong> is kernel code that knows how to operate one kind of hardware (or a virtual device) and presents it through a standard kernel interface, so programs don't need to know the details. <code>cat</code> reads an NVMe drive, a USB stick and an SD card the same way, because three different drivers all plug into the same block layer.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Kind</th><th>What user space sees</th><th>Examples</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Character device</strong></td><td>A file in <code>/dev</code> you read/write as a stream of bytes; <code>ioctl()</code> for special commands</td><td><code>/dev/tty*</code>, <code>/dev/null</code>, <code>/dev/input/event*</code>, <code>/dev/snd/*</code>, <code>/dev/dri/card0</code></td></tr>
+      <tr><td><strong>Block device</strong></td><td>A file in <code>/dev</code> addressed in blocks, with the page cache and I/O scheduler in front (Day 12)</td><td><code>/dev/nvme0n1</code>, <code>/dev/sda</code>, <code>/dev/loop0</code></td></tr>
+      <tr><td><strong>Network device</strong></td><td><em>No</em> <code>/dev</code> file: an interface name used through sockets and <code>ip</code> (Day 15)</td><td><code>eth0</code>, <code>wlp2s0</code>, <code>lo</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>A device file is just a name pointing at a driver, through two numbers:</p>
+<pre><span class="p">$ </span>ls -l /dev/null /dev/sda /dev/loop0
+crw-rw-rw- 1 root root 1, 3 … /dev/null
+brw-rw---- 1 root disk 8, 0 … /dev/sda
+brw-rw---- 1 root disk 7, 0 … /dev/loop0</pre>
+  <p>The first letter is the type (<code>c</code> = character, <code>b</code> = block). <code>1, 3</code> is the <strong>major</strong> number (which driver: 1 = memory devices, 8 = SCSI disks, 7 = loop) and the <strong>minor</strong> number (which instance). When you <code>open()</code> a device file, the kernel uses these numbers to find the driver; the name itself doesn't matter, which is why udev can add any number of symlinks. <code>cat /proc/devices</code> lists the registered majors.</p>
+  <p>Drivers plug into <strong>buses</strong>: PCI (most internal hardware, including NVMe, GPUs and network cards), USB, I²C/SPI (sensors on laptops and boards), platform (devices described by firmware tables, ACPI or Device Tree), and virtio (virtual machines). Each bus knows how to enumerate its devices and read their IDs, which is how the right driver gets found (section 5).</p>
+
+  <h2 id="modules">3. Kernel modules: drivers you can load</h2>
+  <p>A driver can be <strong>built in</strong> (compiled into the kernel image, always present) or built as a <strong>module</strong> (a <code>.ko</code> file loaded only when needed). Distribution kernels make most drivers modules, because one kernel has to support every machine; loading all of them would waste memory. A module isn't a separate program: once loaded, it's part of the kernel, with full privileges.</p>
+<pre><span class="p">$ </span>ls /lib/modules/$(uname -r)/
+build  kernel  modules.alias  modules.builtin  modules.dep  modules.order  modules.symbols  …
+<span class="p">$ </span>find /lib/modules/$(uname -r) -name '*.ko*' | head -3
+/lib/modules/6.8.0-147-generic/kernel/drivers/net/dummy.ko.zst
+/lib/modules/6.8.0-147-generic/kernel/drivers/usb/storage/usb-storage.ko.zst
+/lib/modules/6.8.0-147-generic/kernel/drivers/usb/storage/uas.ko.zst</pre>
+  <ul>
+    <li>Modules live in <code>/lib/modules/<em>kernel-version</em>/</code>, one tree per installed kernel, mirroring the kernel source layout (<code>kernel/drivers/net/…</code>, <code>kernel/fs/…</code>). They're usually compressed: <code>.ko.zst</code> on Ubuntu, <code>.ko.xz</code> on Fedora.</li>
+    <li><code>modules.builtin</code> lists what's compiled in. On Ubuntu 24.04, for example, <code>ext4</code>, <code>vfat</code> and <code>loop</code> are built in, so they never appear in <code>lsmod</code> even though they're in use.</li>
+    <li>A module must match the running kernel exactly. <code>modinfo</code> shows its <code>vermagic</code> (version and build options); after a kernel update you reboot into a new tree, which is why out-of-tree drivers need rebuilding (DKMS, section 10).</li>
+    <li>The kernel's build configuration is in <code>/boot/config-$(uname -r)</code>: <code>CONFIG_X=y</code> means built in, <code>=m</code> means module.</li>
+  </ul>
+<pre><span class="p">$ </span>lsmod | head -5
+Module                  Size  Used by
+dummy                  12288  0
+nvme                   61440  3
+nvme_core             208896  4 nvme
+snd_hda_intel          61440  4</pre>
+  <p><code>lsmod</code> (a pretty-printer for <code>/proc/modules</code>) shows each loaded module, its size in memory, and <strong>Used by</strong>: a reference count plus the modules that depend on it. A module with a count above zero can't be removed. Here <code>nvme</code> needs <code>nvme_core</code>, so <code>nvme_core</code> is "used by nvme".</p>
+  <p><code>modinfo</code> reads a module's metadata without loading it:</p>
+<pre><span class="p">$ </span>modinfo dummy
+filename:       /lib/modules/6.8.0-147-generic/kernel/drivers/net/dummy.ko.zst
+alias:          rtnl-link-dummy
+description:    Dummy netdevice driver which discards all packets sent to it
+license:        GPL
+depends:
+intree:         Y
+name:           dummy
+vermagic:       6.8.0-147-generic SMP preempt mod_unload modversions
+sig_id:         PKCS#7
+signer:         Build time autogenerated kernel key
+…
+parm:           numdummies:Number of dummy pseudo devices (int)</pre>
+  <p>Note <code>depends</code> (other modules it needs), <code>alias</code> (names it answers to, which drive auto-loading), <code>parm</code> (its options), <code>intree</code> (part of the official kernel source), and the signature lines (section 11).</p>
+
+  <h2 id="load">4. Loading, unloading and parameters</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>sudo modprobe dummy</code></td><td>Load by name from the module tree, <strong>with dependencies</strong> and configured options</td></tr>
+      <tr><td><code>sudo modprobe -r dummy</code></td><td>Unload it (and dependencies nobody else uses)</td></tr>
+      <tr><td><code>sudo insmod ./hello.ko</code></td><td>Load one specific file; no dependency handling, no config. For your own builds</td></tr>
+      <tr><td><code>sudo rmmod hello</code></td><td>Unload one module by name</td></tr>
+      <tr><td><code>modprobe --show-depends uas</code></td><td>Print what <em>would</em> be loaded, in order</td></tr>
+      <tr><td><code>sudo depmod -a</code></td><td>Rebuild <code>modules.dep</code> and the alias indexes after adding a module to the tree</td></tr>
+    </tbody>
+  </table></div>
+<pre><span class="p">$ </span>modprobe --show-depends uas
+insmod /lib/modules/6.8.0-147-generic/kernel/drivers/usb/storage/usb-storage.ko.zst
+insmod /lib/modules/6.8.0-147-generic/kernel/drivers/usb/storage/uas.ko.zst</pre>
+  <p>Use <code>modprobe</code> for anything in the module tree; it reads <code>modules.dep</code>, which <code>depmod</code> computes by checking which exported kernel symbols each module uses. <code>insmod</code> is the low-level tool <code>modprobe</code> itself uses.</p>
+  <p><strong>Parameters</strong> tune a module at load time. Three ways to set them:</p>
+  <ul>
+    <li>On the command line: <code>sudo modprobe dummy numdummies=2</code>.</li>
+    <li>Permanently, in <code>/etc/modprobe.d/*.conf</code>: <code>options snd_hda_intel power_save=1</code>.</li>
+    <li>On the kernel command line (for built-in drivers, or modules loaded from the initramfs): <code>snd_hda_intel.power_save=1</code>.</li>
+  </ul>
+  <p>Current values of many parameters are readable (and some writable) in <code>/sys/module/<em>name</em>/parameters/</code>, if the driver chose to expose them. <code>modprobe -c</code> prints the whole merged configuration, which is how you find options set by packages. For example, systemd ships <code>options dummy numdummies=0</code>, so loading <code>dummy</code> creates no interfaces unless you ask.</p>
+  <p><code>/etc/modprobe.d/</code> also controls loading:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Line</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>blacklist nouveau</code></td><td>Ignore the module's <em>aliases</em>, so it isn't auto-loaded for hardware. Loading it <em>by name</em> still works, including as another module's dependency</td></tr>
+      <tr><td><code>install nouveau /bin/false</code></td><td>Replace loading with a command; <code>/bin/false</code> makes every load attempt fail. The real way to prevent a module loading</td></tr>
+      <tr><td><code>options iwlwifi power_save=0</code></td><td>Default parameters</td></tr>
+      <tr><td><code>softdep x pre: y</code></td><td>Load <code>y</code> before <code>x</code>, for dependencies the symbol check can't see</td></tr>
+    </tbody>
+  </table></div>
+  <p>The blacklist-versus-install difference surprises people constantly, and it's Challenge B in the lab. Also remember that drivers needed during boot are copied into the <strong>initramfs</strong> (Day 8): after changing <code>modprobe.d</code> for such a driver, regenerate it (<code>sudo update-initramfs -u</code> on Ubuntu, <code>sudo dracut -f</code> on Fedora).</p>
+
+  <h2 id="match">5. How a device finds its driver</h2>
+  <p>Nobody types <code>modprobe</code> for a new mouse. Matching works through <strong>IDs and aliases</strong>:</p>
+  <ol>
+    <li>The bus driver enumerates the device and reads its IDs: for PCI and USB, a vendor ID, product ID and class (<code>lspci -nn</code> and <code>lsusb</code> show them, e.g. <code>[8086:15fb]</code>).</li>
+    <li>The kernel encodes them as a <strong>modalias</strong> string, e.g. <code>pci:v00008086d000015FBsv…bc02sc00i00</code>, visible in <code>/sys/…/modalias</code>.</li>
+    <li>Each driver declares which IDs it handles (a <code>MODULE_DEVICE_TABLE</code> in its source). Those become <code>alias</code> lines with wildcards, collected by <code>depmod</code> into <code>modules.alias</code>.</li>
+    <li>On the uevent, udev effectively runs <code>modprobe <em>$MODALIAS</em></code>; the alias matches, and the module loads.</li>
+    <li>The loaded driver registers with the bus, which calls its <strong>probe()</strong> function for each matching device. If probe succeeds, the driver is <strong>bound</strong> to the device.</li>
+  </ol>
+<pre><span class="p">$ </span>cat /sys/class/net/wlp2s0/device/modalias
+pci:v00008086d00002723sv00008086sd00000084bc02sc80i00
+<span class="p">$ </span>modprobe -R "$(cat /sys/class/net/wlp2s0/device/modalias)"
+iwlwifi</pre>
+  <p><code>modprobe -R</code> (resolve) shows which module an alias maps to without loading anything. The same alias mechanism serves software requests too: running <code>ip link add x type dummy</code> makes the kernel ask for <code>rtnl-link-dummy</code>, the alias you saw in <code>modinfo dummy</code>, and the module loads by itself. Filesystems (<code>fs-btrfs</code>), network protocols (<code>net-pf-…</code>) and crypto algorithms load the same way.</p>
+  <p>At boot, devices already present don't generate hotplug events, so <code>systemd-udev-trigger.service</code> runs <code>udevadm trigger</code> to <strong>replay</strong> an <code>add</code> event for every device ("coldplug"). After that, the same code path handles boot-time hardware and hotplugged hardware.</p>
+
+  <h2 id="sysfs">6. sysfs: the kernel's device tree, as files</h2>
+  <p><code>/sys</code> is a virtual filesystem (like <code>/proc</code>, Day 2) that exposes the kernel's model of devices, drivers and buses. Every device is a directory in <code>/sys/devices</code>, nested by how it's connected; other directories are indexes of symlinks into it:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Path</th><th>What's there</th></tr></thead>
+    <tbody>
+      <tr><td><code>/sys/devices/…</code></td><td>The real tree: <code>pci0000:00/0000:00:14.0/usb1/1-2/1-2:1.0/host6/…/block/sdb</code> shows the full path from CPU to disk</td></tr>
+      <tr><td><code>/sys/class/<em>net|block|input|tty…</em></code></td><td>Devices grouped by what they <em>are</em>, regardless of bus</td></tr>
+      <tr><td><code>/sys/bus/<em>pci|usb…</em>/devices</code>, <code>/drivers</code></td><td>Devices and drivers grouped by bus; each driver directory links to the devices it's bound to</td></tr>
+      <tr><td><code>/sys/module/<em>name</em></code></td><td>Each loaded module (and built-in ones with parameters): <code>parameters/</code>, <code>refcnt</code>, <code>holders/</code></td></tr>
+      <tr><td><code>…/device/driver</code></td><td>Symlink from a device to the driver bound to it</td></tr>
+      <tr><td><code>…/uevent</code></td><td>The device's event variables; writing <code>change</code> to it re-sends an event</td></tr>
+    </tbody>
+  </table></div>
+<pre><span class="p">$ </span>readlink -f /sys/class/net/eth0/device/driver
+/sys/bus/virtio/drivers/virtio_net
+<span class="p">$ </span>readlink -f /sys/class/block/loop0
+/sys/devices/virtual/block/loop0</pre>
+  <p>Devices under <code>/sys/devices/virtual</code> have no hardware behind them: loop devices, <code>lo</code>, bridges, dummy interfaces. Files inside device directories are <strong>attributes</strong>: one value per file, such as <code>size</code>, <code>address</code>, <code>power/control</code>. They're what udev rules match on.</p>
+
+  <h2 id="udev">7. udev: from kernel event to /dev entry</h2>
+  <p>For each device change, the kernel emits a <strong>uevent</strong> over a netlink socket: <code>ACTION</code> (<code>add</code>, <code>remove</code>, <code>change</code>, <code>bind</code>, <code>unbind</code>, <code>move</code>), <code>DEVPATH</code> (the sysfs path), <code>SUBSYSTEM</code>, and for device nodes <code>DEVNAME</code>, <code>MAJOR</code>, <code>MINOR</code>. Meanwhile the kernel's <strong>devtmpfs</strong> (mounted on <code>/dev</code>) already creates the basic node, like <code>/dev/sdb</code>, owned by root.</p>
+  <p><strong>systemd-udevd</strong> receives the event and runs it through its <strong>rules</strong>, which can:</p>
+  <ul>
+    <li>load the driver module (the <code>kmod load $env{MODALIAS}</code> built-in);</li>
+    <li>import extra properties: <code>blkid</code> for filesystem UUIDs and labels, USB serial numbers, the <code>hwdb</code> database for keyboard mappings and device names;</li>
+    <li>set <strong>owner, group and mode</strong>: e.g. disks to group <code>disk</code>, serial ports to <code>dialout</code>, and the <code>uaccess</code> tag that gives the user at the physical seat access to webcams and sound;</li>
+    <li>create <strong>symlinks</strong>: <code>/dev/disk/by-id/</code>, <code>by-uuid/</code>, <code>by-path/</code>, <code>/dev/serial/by-id/</code>, which stay stable even when <code>sda</code> and <code>sdb</code> swap between boots;</li>
+    <li><strong>rename network interfaces</strong> to predictable names (<code>enp3s0</code> = PCI bus 3, slot 0) instead of <code>eth0</code>, whose order could change;</li>
+    <li>tag devices for <strong>systemd</strong>, so units can depend on them (<code>dev-sdb.device</code>), and run short helper programs.</li>
+  </ul>
+  <p>After processing, udev re-broadcasts the enriched event, and its database in <code>/run/udev/data</code> holds the results. Programs like udisks (desktop auto-mount), NetworkManager, PipeWire and libinput listen for these events instead of polling.</p>
+  <div class="note warm">
+    <p><span class="tag">Tools</span> <code>udevadm monitor</code> shows events live (<code>KERNEL</code> = raw event, <code>UDEV</code> = after rules). <code>udevadm info /dev/X</code> shows a device's properties; <code>udevadm info -a /dev/X</code> shows its attributes and every parent's, ready to paste into rules. <code>udevadm test</code> dry-runs the rules for a device and shows which lines applied. <code>udevadm control --reload</code> reloads rules; <code>udevadm trigger</code> re-sends events; <code>udevadm settle</code> waits until the queue is empty; <code>udevadm verify</code> (systemd 254+) checks rule syntax.</p>
+  </div>
+
+  <h2 id="rules">8. Writing udev rules</h2>
+  <p>Rules live in <code>/usr/lib/udev/rules.d/</code> (shipped by packages; don't edit) and <code>/etc/udev/rules.d/</code> (yours). All files are read in lexical order of their names across both directories, and a file in <code>/etc</code> with the same name replaces the packaged one. Files must end in <code>.rules</code>. Each rule is <strong>one line</strong>: comma-separated <em>match</em> keys, all of which must be true, followed by <em>assignment</em> keys.</p>
+<pre># /etc/udev/rules.d/99-arduino.rules
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2341", ATTRS{idProduct}=="0043", SYMLINK+="arduino", GROUP="dialout", MODE="0660"</pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Key</th><th>Kind</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>ACTION</code>, <code>SUBSYSTEM</code>, <code>KERNEL</code></td><td>match</td><td>Event type, subsystem, kernel name (<code>sd*</code>, <code>loop*</code>)</td></tr>
+      <tr><td><code>ATTR{x}</code></td><td>match</td><td>A sysfs attribute of <em>this</em> device</td></tr>
+      <tr><td><code>ATTRS{x}</code>, <code>SUBSYSTEMS</code>, <code>DRIVERS</code></td><td>match</td><td>Same, but on this device <strong>or any parent</strong> (e.g. a USB serial number up the tree)</td></tr>
+      <tr><td><code>ENV{x}</code></td><td>match / assign</td><td>A property (e.g. <code>ID_FS_UUID</code>, <code>ID_SERIAL</code>)</td></tr>
+      <tr><td><code>SYMLINK+=</code>, <code>OWNER=</code>, <code>GROUP=</code>, <code>MODE=</code></td><td>assign</td><td>Extra name, ownership, permissions</td></tr>
+      <tr><td><code>TAG+=</code>, <code>RUN+=</code>, <code>NAME=</code></td><td>assign</td><td>Tags (<code>systemd</code>, <code>uaccess</code>); short program to run; interface name (network only)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Operators: <code>==</code> and <code>!=</code> <strong>compare</strong>; <code>=</code> assigns, <code>+=</code> adds to a list, <code>:=</code> assigns and locks against later changes. Match values are shell-style globs: <code>*</code>, <code>?</code>, <code>[0-9]</code>, and <code>|</code> for alternatives. The two classic mistakes: forgetting that a value must match <em>completely</em> (use <code>*</code>), and writing <code>==</code> where you meant to assign (it silently becomes one more condition). One more rule from <code>udevadm info -a</code>: you may combine keys from the device itself and from <strong>one</strong> parent, not several.</p>
+  <p>Workflow: find the attributes with <code>udevadm info -a</code>, write the rule, run <code>udevadm verify</code>, dry-run with <code>udevadm test</code>, then <code>sudo udevadm control --reload</code> and re-plug or <code>sudo udevadm trigger</code>. <code>RUN</code> programs must be short (udev kills them after a timeout and they run in a sandbox); start a systemd service with <code>ENV{SYSTEMD_WANTS}="x.service"</code> for anything long-running.</p>
+
+  <h2 id="firmware">9. Firmware</h2>
+  <p>Many devices (Wi-Fi, GPUs, Bluetooth, some network cards) contain their own processor that needs a program, the <strong>firmware</strong>, uploaded at every start. The driver asks the kernel's firmware loader for a file like <code>iwlwifi-cc-a0-77.ucode</code>, found under <code>/lib/firmware</code> (packages <code>linux-firmware</code> on Ubuntu, <code>linux-firmware</code> plus split packages on Fedora; Debian keeps some in <code>firmware-nonfree</code>). If it's missing, the module loads fine, but the device doesn't work, and <code>dmesg</code> says something like <code>Direct firmware load for … failed with error -2</code> (-2 = ENOENT, file not found). That message is the first thing to look for when new Wi-Fi "has a driver but no networks". Boot-critical firmware must also be in the initramfs.</p>
+
+  <h2 id="write">10. Writing a module</h2>
+  <p>A module is a C file with an init function (run on load) and an exit function (run on unload). Here is the complete driver you'll build in the lab. It creates a character device, <code>/dev/hello</code>, that greets whoever reads it:</p>
+<pre>#include &lt;linux/module.h&gt;
+#include &lt;linux/miscdevice.h&gt;
+#include &lt;linux/fs.h&gt;
+#include &lt;linux/atomic.h&gt;
+
+static char *whom = "world";
+module_param(whom, charp, 0444);                 /* readable in /sys/module/hello/parameters/ */
+MODULE_PARM_DESC(whom, "Who to greet");
+
+static atomic_t reads = ATOMIC_INIT(0);
+
+static ssize_t hello_read(struct file *f, char __user *buf, size_t len, loff_t *off)
+{
+	char msg[64];
+	int n;
+
+	if (*off &gt; 0)
+		return 0;                       /* second read: end of file */
+	n = scnprintf(msg, sizeof(msg), "Hello, %s! (read #%d)\n",
+		      whom, atomic_inc_return(&amp;reads));
+	return simple_read_from_buffer(buf, len, off, msg, n);
+}
+
+static const struct file_operations hello_fops = {
+	.owner = THIS_MODULE,
+	.read  = hello_read,
+};
+
+static struct miscdevice hello_dev = {
+	.minor = MISC_DYNAMIC_MINOR,
+	.name  = "hello",                       /* becomes /dev/hello */
+	.fops  = &amp;hello_fops,
+};
+
+static int __init hello_init(void)
+{
+	int ret = misc_register(&amp;hello_dev);
+	if (ret)
+		return ret;
+	pr_info("hello: loaded, greeting %s, minor %d\n", whom, hello_dev.minor);
+	return 0;
+}
+
+static void __exit hello_exit(void)
+{
+	misc_deregister(&amp;hello_dev);
+	pr_info("hello: unloaded after %d reads\n", atomic_read(&amp;reads));
+}
+
+module_init(hello_init);
+module_exit(hello_exit);
+MODULE_LICENSE("GPL");
+MODULE_AUTHOR("Linux lab, Day 18");
+MODULE_DESCRIPTION("Says hello through /dev/hello");</pre>
+  <p>What each piece does:</p>
+  <ul>
+    <li><strong><code>file_operations</code></strong> is the heart of every character driver: a table of functions the kernel calls when a program does <code>read()</code>, <code>write()</code>, <code>open()</code>, <code>ioctl()</code> on the device file. That's how a syscall (Day 6) reaches driver code.</li>
+    <li><strong><code>simple_read_from_buffer</code></strong> copies data to the user's buffer safely. Kernel code must never touch user memory directly; it uses <code>copy_to_user()</code>, which this helper calls, because the user pointer could be invalid or malicious.</li>
+    <li><strong><code>miscdevice</code></strong> is the easy way to get a character device: one shared major number (10), a dynamic minor, and the node created for you. Registering it sends a uevent, so devtmpfs and udev make <code>/dev/hello</code>, exactly the path from section 7.</li>
+    <li><strong><code>pr_info</code></strong> writes to the kernel log ring buffer, read with <code>dmesg</code> or <code>journalctl -k</code>. There's no stdout in the kernel.</li>
+    <li>A bug here isn't a segfault: a bad pointer in a module can crash or corrupt the <strong>whole kernel</strong>. That's why you test new modules in a VM.</li>
+  </ul>
+  <p>Modules are built with the kernel's own build system, <strong>kbuild</strong>, using the headers for your exact running kernel:</p>
+<pre>obj-m += hello.o
+
+all:
+	make -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
+
+clean:
+	make -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean</pre>
+  <p>Headers come from <code>linux-headers-$(uname -r)</code> (Ubuntu) or <code>kernel-devel-$(uname -r)</code> (Fedora). For drivers that live outside the kernel source, like NVIDIA's or VirtualBox's, <strong>DKMS</strong> keeps the source in <code>/usr/src</code> and rebuilds the module automatically for every new kernel, which is what you see scrolling past during some kernel updates.</p>
+
+  <h2 id="sign">11. Secure Boot, signing and taint</h2>
+  <p>With <strong>UEFI Secure Boot</strong> on, Ubuntu and Fedora kernels enter <strong>lockdown</strong> mode and only load modules signed by a trusted key: the distribution's key (which signs all their in-tree modules) or a key you enrolled yourself as a <strong>MOK</strong> (Machine Owner Key). An unsigned module like your <code>hello.ko</code> is refused with <code>Key was rejected by service</code>. Check your state with <code>mokutil --sb-state</code>. Your options for the lab, from simplest:</p>
+  <ol>
+    <li>Use a VM (virt-manager, GNOME Boxes, Multipass) with Secure Boot off, which is also the safe place for kernel experiments.</li>
+    <li>Sign it with a MOK: create a key, <code>sudo mokutil --import key.der</code>, confirm in the blue MOK manager screen at reboot, then sign with the kernel's <code>scripts/sign-file</code>. DKMS on Ubuntu sets up a MOK for you the first time it's needed.</li>
+    <li>Turning Secure Boot off in firmware works too, but it's a security trade-off for your whole machine, not just this lab.</li>
+  </ol>
+  <p>The kernel also tracks <strong>taint</strong>: flags recorded when something happens that kernel developers can't vouch for. Loading an out-of-tree module sets <code>O</code>, an unsigned one sets <code>E</code>, a proprietary one sets <code>P</code>. <code>cat /proc/sys/kernel/tainted</code> shows the flags as a number (0 = clean), and crash reports print them, so bug reports from tainted kernels can be triaged. The kernel's <code>tools/debugging/kernel-chktaint</code> script decodes the number.</p>
+
+  <h2 id="trouble">12. "My device doesn't work": a checklist</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Question</th><th>Check</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Does the kernel see the hardware at all?</td><td><code>lsusb</code>, <code>lspci -nn</code>; <code>sudo dmesg -w</code> while plugging in. Nothing at all = cable, port, power, or hardware</td></tr>
+      <tr><td>2</td><td>Is a driver bound?</td><td><code>lspci -k</code> shows "Kernel driver in use" and "Kernel modules" (candidates); <code>lsusb -t</code> shows <code>Driver=</code></td></tr>
+      <tr><td>3</td><td>Is there a driver for it?</td><td><code>modprobe -R "$(cat /sys/…/modalias)"</code>; nothing = not supported by this kernel (newer kernel, or vendor driver via DKMS)</td></tr>
+      <tr><td>4</td><td>Did it refuse to load?</td><td><code>sudo modprobe -v X</code>; <code>dmesg</code> for "Key was rejected", "Unknown symbol", "disagrees about version"</td></tr>
+      <tr><td>5</td><td>Is it blocked?</td><td><code>modprobe -c | grep -E 'blacklist|install' | grep X</code>; kernel cmdline <code>module_blacklist=</code></td></tr>
+      <tr><td>6</td><td>Firmware?</td><td><code>dmesg | grep -i firmware</code></td></tr>
+      <tr><td>7</td><td>Node exists but "Permission denied"?</td><td><code>ls -l /dev/X</code>, your groups (<code>id</code>), <code>udevadm info</code>; fix with a rule or group membership</td></tr>
+      <tr><td>8</td><td>Rule not applied?</td><td><code>udevadm verify</code>, <code>udevadm test</code>, then reload and trigger</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="pro">13. Pro corner</h2>
+  <ul>
+    <li><strong>Manual binding:</strong> write a device's address to <code>/sys/bus/pci/drivers/X/unbind</code> and <code>…/bind</code> to detach and reattach a driver without unloading the module, or set <code>driver_override</code> to force a specific driver. This is how GPUs are handed to <code>vfio-pci</code> for VM passthrough.</li>
+    <li><strong>Drivers in user space:</strong> not every driver is in the kernel. libusb (most USB gadgets, scanners), VFIO and UIO (DPDK, VM passthrough), FUSE for filesystems, and uinput for virtual keyboards let user programs drive hardware, safely isolated from the kernel.</li>
+    <li><strong>Device Tree and ACPI:</strong> devices that can't be enumerated (sensors on I²C, Raspberry Pi peripherals) are described by firmware tables. On ARM boards, Device Tree <em>overlays</em> add them.</li>
+    <li><strong>Rust:</strong> the kernel accepts drivers written in Rust since 6.1; recent kernels include Rust drivers for some hardware (for example the Nova GPU work and the Android binder).</li>
+    <li><strong>hwdb:</strong> <code>/etc/udev/hwdb.d/*.hwdb</code> remaps keyboard scancodes or corrects device descriptions without code; rebuild with <code>systemd-hwdb update</code>.</li>
+    <li><strong>Persistent device names:</strong> in <code>/etc/fstab</code> use <code>UUID=</code> or <code>/dev/disk/by-id/…</code>, never <code>/dev/sdb1</code>. For network interfaces, a systemd <code>.link</code> file renames by MAC address.</li>
+    <li><strong>Module loading is attack surface:</strong> hardened systems set <code>kernel.modules_disabled=1</code> after boot (one-way until reboot), or block rarely used network-protocol and filesystem modules with <code>install … /bin/false</code>. Several kernel exploits relied on auto-loading obscure modules.</li>
+  </ul>
+
+  <h2 id="recap">14. Recap and quiz</h2>
+  <ul>
+    <li>Drivers present hardware as character devices, block devices or network interfaces. Device files point at drivers by major/minor number.</li>
+    <li>Drivers are built in or modules (<code>/lib/modules/$(uname -r)</code>, matching <code>vermagic</code>). <code>lsmod</code>, <code>modinfo</code>, <code>modprobe</code> (with dependencies and config) vs <code>insmod</code>.</li>
+    <li>Parameters: command line, <code>/etc/modprobe.d</code> <code>options</code>, kernel cmdline; visible in <code>/sys/module/X/parameters</code>.</li>
+    <li><code>blacklist</code> stops alias-based auto-loading only; <code>install X /bin/false</code> really blocks. Regenerate the initramfs for boot drivers.</li>
+    <li>Matching: device IDs → modalias → <code>modules.alias</code> → module → <code>probe()</code> → bound. Coldplug replays events at boot.</li>
+    <li>sysfs is the device tree: <code>/sys/devices</code>, indexes in <code>/sys/class</code> and <code>/sys/bus</code>, <code>device/driver</code> links, attributes.</li>
+    <li>uevents → devtmpfs node → udev rules (permissions, symlinks, names, tags) → listeners. <code>udevadm monitor/info/test/verify/trigger</code>.</li>
+    <li>Rules: one line, matches (<code>==</code>) then assignments (<code>=</code>, <code>+=</code>), globs must match fully; <code>ATTRS</code> walks parents (only one parent per rule).</li>
+    <li>Missing firmware = loaded driver, dead device. Secure Boot needs signed modules; taint flags record what was loaded.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. <code>lsmod | grep ext4</code> prints nothing, yet your root filesystem is ext4. How?</summary><p>ext4 is built into your kernel (check <code>grep ext4 /lib/modules/$(uname -r)/modules.builtin</code> or <code>CONFIG_EXT4_FS=y</code> in <code>/boot/config-$(uname -r)</code>). Built-in drivers never appear in <code>lsmod</code>.</p></details>
+  <details><summary>2. <code>sudo rmmod snd_hda_intel</code> fails with "Module snd_hda_intel is in use". What does that mean, and how do you find out by whom?</summary><p>Its reference count is above zero: a program has a sound device open (PipeWire), or another module depends on it. <code>lsmod</code> shows the count and dependent modules; <code>sudo fuser -v /dev/snd/*</code> shows processes holding the device files.</p></details>
+  <details><summary>3. You added <code>blacklist pcspkr</code> to stop the beep, rebooted, and it still beeps. Two possible reasons?</summary><p>The module is loaded by name or as a dependency (blacklist only ignores aliases; use <code>install pcspkr /bin/false</code>), or it's loaded from the initramfs, which still has the old configuration (regenerate it). It might also be built in, in which case only <code>module_blacklist=pcspkr</code> on the kernel command line (or nothing) helps.</p></details>
+  <details><summary>4. Your rule <code>KERNEL=="ttyUSB0", SYMLINK+="gps"</code> works until you plug in a second USB serial adapter first. Then <code>/dev/gps</code> points at the wrong device. Fix?</summary><p>Kernel names are assigned in detection order. Match something that belongs to the device itself, typically its serial number or vendor/product: <code>SUBSYSTEM=="tty", ATTRS{idVendor}=="1546", ATTRS{serial}=="ABC123", SYMLINK+="gps"</code> (find the values with <code>udevadm info -a /dev/ttyUSB0</code>). Or simply use the <code>/dev/serial/by-id/…</code> link udev already makes.</p></details>
+  <details><summary>5. A new laptop's Wi-Fi card shows up in <code>lspci -k</code> with "Kernel modules: iwlwifi" but no "Kernel driver in use", and there's no Wi-Fi interface. What do you check?</summary><p><code>sudo dmesg | grep -i iwlwifi</code>. Most likely the firmware file is missing ("Direct firmware load … failed with error -2"): install or update <code>linux-firmware</code>. If the card is newer than the kernel, the driver may not know its ID yet, and a newer kernel is needed.</p></details>
+  <details><summary>6. Why does <code>ip link add x type dummy</code> work on a system where <code>lsmod</code> showed no <code>dummy</code> module a second earlier?</summary><p>The kernel requested the module by its alias <code>rtnl-link-dummy</code> (the kernel runs <code>modprobe</code> for such requests), the alias resolved to <code>dummy</code>, and it loaded on demand. <code>lsmod</code> shows it afterwards.</p></details>
+  <details><summary>7. <code>sudo insmod hello.ko</code> fails with "Key was rejected by service" on your laptop but works in a VM. What's different?</summary><p>The laptop has Secure Boot on, so the kernel is in lockdown and refuses unsigned modules. Sign the module with an enrolled MOK, or experiment in a VM.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: modules, events, rules and your own driver</h2>
+    <p>Everything here is safe for a normal Linux PC. You'll load only the harmless <code>dummy</code> network module and your own tiny module, use a 64 MB practice <strong>file</strong> as a disk (no real disk is touched), and add one udev rule and one modprobe config file, both removed at clean-up. Exercises 10 and 11B need a kernel that accepts your own modules (see section 11). A <strong>VM is the ideal place</strong> for exercise 10, and everything else runs fine on your real machine.</p>
+    <p><strong>Install:</strong> Ubuntu/Debian <code>sudo apt install kmod pciutils usbutils build-essential linux-headers-$(uname -r)</code>; Fedora <code>sudo dnf install kmod pciutils usbutils gcc make kernel-devel-$(uname -r)</code> (if <code>kernel-devel</code> for your exact version isn't found, update and reboot into the newest kernel first).</p>
+    <p><strong>How these outputs were checked:</strong> the machine I verify labs on runs a kernel without module support, so I couldn't load modules there. Outputs marked "verified" were captured on Ubuntu 24.04 with systemd-udevd running (udev exercises) or against the Ubuntu 6.8.0-147 module tree and headers (<code>modinfo</code>, <code>modprobe</code> dry runs, and compiling the module). Outputs marked "expected" for actually loading modules weren't run here; they show the standard messages, and your numbers and names will differ.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day18 &amp;&amp; cd ~/linux-lab/day18</pre>
+
+    <div class="ex"><h3>1. Your kernel's driver inventory <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>uname -r
+<span class="p">$ </span>find /lib/modules/$(uname -r) -name '*.ko*' | wc -l
+<span class="p">$ </span>wc -l &lt; /lib/modules/$(uname -r)/modules.builtin
+<span class="p">$ </span>grep -E '/(ext4|vfat|loop)\.ko' /lib/modules/$(uname -r)/modules.builtin
+<span class="p">$ </span>grep -E '^CONFIG_(EXT4_FS|BTRFS_FS|USB_STORAGE|DUMMY)=' /boot/config-$(uname -r)</pre>
+<pre class="out">6.8.0-147-generic
+6247
+288
+kernel/fs/ext4/ext4.ko
+kernel/fs/fat/vfat.ko
+kernel/drivers/block/loop.ko
+CONFIG_EXT4_FS=y
+CONFIG_BTRFS_FS=m
+CONFIG_USB_STORAGE=m
+CONFIG_DUMMY=m</pre>
+      <p><strong>Look for:</strong> (the 288 built-ins and the three built-in lines were verified for Ubuntu's 6.8 kernel; the module count and config lines are typical. Ubuntu's base <code>linux-modules</code> package alone has 1011 modules, and <code>linux-modules-extra</code> adds most of the rest) thousands of modules available, a few hundred drivers built in. Ubuntu builds <code>ext4</code>, <code>vfat</code> and <code>loop</code> in; Fedora's choices differ, so compare. <code>=y</code> built in, <code>=m</code> module. On Fedora, files end in <code>.ko.xz</code>.</p>
+    </div>
+
+    <div class="ex"><h3>2. What's loaded right now <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>lsmod | wc -l
+<span class="p">$ </span>lsmod | sort -k2 -n -r | head -5
+<span class="p">$ </span>lsmod | awk '$3 &gt; 0 &amp;&amp; NF == 4' | head -5
+<span class="p">$ </span>cat /proc/sys/kernel/tainted</pre>
+<pre class="out">120
+nvidia               56799232  70
+zfs                   6176768  6
+i915                  4210688  29
+btrfs                 2015232  0
+kvm                   1409024  1 kvm_intel
+snd_hda_codec_realtek  204800  1
+mac80211             1720320  2 iwlmvm,iwlwifi
+cfg80211             1355776  3 iwlmvm,iwlwifi,mac80211
+…
+0</pre>
+      <p><strong>Look for:</strong> (typical) around 100 to 200 loaded modules on a desktop. The largest are usually graphics and filesystem drivers. The <code>Used by</code> lists show dependency chains, such as Wi-Fi: <code>iwlmvm → iwlwifi → mac80211 → cfg80211</code>. A tainted value of 0 means clean; proprietary NVIDIA drivers make it non-zero (<code>P</code> and <code>O</code>).</p>
+    </div>
+
+    <div class="ex"><h3>3. Read a module before loading it <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>modinfo dummy | grep -E '^(filename|alias|description|depends|intree|vermagic|signer|parm):'
+<span class="p">$ </span>modinfo loop | head -2
+<span class="p">$ </span>modprobe --show-depends uas
+<span class="p">$ </span>modprobe -c | grep -w dummy</pre>
+<pre class="out">filename:       /lib/modules/6.8.0-147-generic/kernel/drivers/net/dummy.ko.zst
+alias:          rtnl-link-dummy
+description:    Dummy netdevice driver which discards all packets sent to it
+depends:
+intree:         Y
+vermagic:       6.8.0-147-generic SMP preempt mod_unload modversions
+signer:         Build time autogenerated kernel key
+parm:           numdummies:Number of dummy pseudo devices (int)
+name:           loop
+filename:       (builtin)
+insmod /lib/modules/6.8.0-147-generic/kernel/drivers/usb/storage/usb-storage.ko.zst
+insmod /lib/modules/6.8.0-147-generic/kernel/drivers/usb/storage/uas.ko.zst
+options dummy numdummies=0
+alias rtnl_link_dummy dummy</pre>
+      <p><strong>Look for:</strong> (verified against the Ubuntu 6.8 module tree) the alias that enables auto-loading, the single parameter, and the signature. <code>modinfo</code> works on built-in drivers too, showing <code>(builtin)</code>. <code>uas</code> needs <code>usb-storage</code> first. And there's that systemd-shipped default <code>numdummies=0</code>.</p>
+    </div>
+
+    <div class="ex"><h3>4. Load, inspect, unload, and auto-load <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>lsmod | grep -w dummy || echo "dummy not loaded"
+<span class="p">$ </span>sudo modprobe -v dummy numdummies=2
+<span class="p">$ </span>lsmod | grep -w dummy
+<span class="p">$ </span>ip -br link | grep dummy
+<span class="p">$ </span>ls /sys/module/dummy/
+<span class="p">$ </span>sudo modprobe -rv dummy
+<span class="p">$ </span>ip -br link | grep -c dummy</pre>
+<pre class="out">dummy not loaded
+insmod /lib/modules/6.8.0-147-generic/kernel/drivers/net/dummy.ko.zst numdummies=0 numdummies=2
+dummy                  12288  0
+dummy0           DOWN           …
+dummy1           DOWN           …
+coresize  holders  initsize  initstate  notes  refcnt  sections  srcversion  taint  uevent
+rmmod dummy
+0</pre>
+      <p><strong>Look for:</strong> (expected; the <code>-v</code> line's form was verified with a dry run) <code>-v</code> shows the configured option <em>and</em> yours; the last value wins, so you get two interfaces. Unloading the module removed them. There's no <code>parameters/</code> directory, because this driver doesn't expose its parameter in sysfs. Now let the kernel load it for you:</p>
+<pre><span class="p">$ </span>sudo ip link add lab0 type dummy
+<span class="p">$ </span>lsmod | grep -w dummy
+<span class="p">$ </span>sudo ip link del lab0 &amp;&amp; sudo modprobe -r dummy</pre>
+<pre class="out">dummy                  12288  0</pre>
+      <p>(Expected.) You never named a module; the kernel asked for <code>rtnl-link-dummy</code>, the alias resolved, and it loaded. Remember this for Challenge B.</p>
+    </div>
+
+    <div class="ex"><h3>5. Which driver runs each device? <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>lspci -k | head -12
+<span class="p">$ </span>lsusb
+<span class="p">$ </span>lsusb -t
+<span class="p">$ </span>for i in /sys/class/net/*/device; do n=$(basename $(dirname $i)); echo "$n: driver=$(basename $(readlink $i/driver)) alias→$(modprobe -R "$(cat $i/modalias)" 2&gt;/dev/null | head -1)"; done</pre>
+<pre class="out">00:14.3 Network controller: Intel Corporation Wi-Fi 6 AX201 (rev 20)
+	Subsystem: Intel Corporation Wi-Fi 6 AX201
+	Kernel driver in use: iwlwifi
+	Kernel modules: iwlwifi
+…
+Bus 001 Device 003: ID 046d:c52b Logitech, Inc. Unifying Receiver
+…
+/:  Bus 001.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/12p, 480M
+    |__ Port 002: Dev 003, If 0, Class=Human Interface Device, Driver=usbhid, 12M
+…
+enp0s31f6: driver=e1000e alias→e1000e
+wlp0s20f3: driver=iwlwifi alias→iwlwifi</pre>
+      <p><strong>Look for:</strong> (typical; your hardware differs) <code>lspci -k</code>'s "driver in use" vs "modules" (candidates that could drive it), the vendor:product IDs in <code>lsusb</code>, and the tree of USB hubs, ports and drivers. The loop shows the full matching chain from section 5: device → modalias → module. Built-in drivers resolve to nothing in the last column, and virtual interfaces like <code>lo</code> have no <code>device</code> directory, so they're skipped.</p>
+    </div>
+
+    <div class="ex"><h3>6. Walk sysfs from a device to its driver <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>D=$(lsblk -dno NAME | grep -v loop | head -1); echo $D
+<span class="p">$ </span>readlink -f /sys/class/block/$D
+<span class="p">$ </span>cat /sys/class/block/$D/size /sys/class/block/$D/queue/rotational
+<span class="p">$ </span>udevadm info -q property -n /dev/$D | grep -E '^(ID_MODEL|ID_SERIAL_SHORT|ID_BUS|DEVLINKS)='
+<span class="p">$ </span>ls /sys/bus/*/drivers/ | head -20</pre>
+<pre class="out">nvme0n1
+/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1
+1953525168
+0
+ID_MODEL=Samsung SSD 980 PRO 1TB
+ID_SERIAL_SHORT=S5GXNF0R123456
+DEVLINKS=/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_1TB_S5GXNF0R123456 /dev/disk/by-path/pci-0000:3d:00.0-nvme-1 …</pre>
+      <p><strong>Look for:</strong> (typical) the physical path: PCI root → PCIe bridge → NVMe controller → namespace. <code>size</code> is in 512-byte sectors (1953525168 × 512 ≈ 1.0 TB), <code>rotational 0</code> = SSD. The stable <code>by-id</code> name is built from model and serial; that's what to use in scripts and <code>fstab</code>. Read-only browsing; nothing is changed.</p>
+    </div>
+
+    <div class="ex"><h3>7. Watch device events live <label><input type="checkbox" id="ex7"> done</label></h3>
+      <p>A loop device turns a file into a block device (Day 10), which generates real uevents. In one terminal:</p>
+<pre><span class="p">$ </span>truncate -s 64M day18.img
+<span class="p">$ </span>udevadm monitor --kernel --udev --subsystem-match=block</pre>
+      <p>In a second terminal (same directory):</p>
+<pre><span class="p">$ </span>L=$(sudo losetup -f --show ~/linux-lab/day18/day18.img); echo $L</pre>
+<pre class="out">/dev/loop0
+KERNEL[77.987534] change   /devices/virtual/block/loop0 (block)
+UDEV  [77.991246] change   /devices/virtual/block/loop0 (block)</pre>
+      <p><strong>Look for:</strong> (verified) a <code>KERNEL</code> event (raw, from the kernel) followed milliseconds later by the <code>UDEV</code> event (after rules ran). Loop devices usually exist already and get a <code>change</code> event when a file is attached; a USB stick produces a burst of <code>add</code> events for the USB device, interface, SCSI host, disk and each partition. If you have one, plug it in now and watch, then stop the monitor with Ctrl+C. Keep <code>$L</code> attached for the next exercises.</p>
+    </div>
+
+    <div class="ex"><h3>8. Everything udev knows about a device <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>udevadm info -q property -n $L
+<span class="p">$ </span>ls -l /dev/disk/by-loop-ref/
+<span class="p">$ </span>udevadm info -a -n $L | grep -E "looking at|KERNEL==|SUBSYSTEM==|DRIVER==|loop/" | head -9</pre>
+<pre class="out">DEVPATH=/devices/virtual/block/loop0
+DEVNAME=/dev/loop0
+DEVTYPE=disk
+DISKSEQ=16
+MAJOR=7
+MINOR=0
+SUBSYSTEM=block
+…
+ID_LOOP_BACKING_FILENAME=/home/alice/linux-lab/day18/day18.img
+DEVLINKS=/dev/disk/by-diskseq/16 /dev/disk/by-loop-inode/254:0-688670 /dev/disk/by-loop-ref/\x2fhome\x2falice\x2flinux-lab\x2fday18\x2fday18.img
+TAGS=:systemd:
+lrwxrwxrwx 1 root root 11 … \x2fhome\x2falice\x2flinux-lab\x2fday18\x2fday18.img -&gt; ../../loop0
+  looking at device '/devices/virtual/block/loop0':
+    KERNEL=="loop0"
+    SUBSYSTEM=="block"
+    DRIVER==""
+    ATTR{loop/autoclear}=="0"
+    ATTR{loop/dio}=="0"
+    ATTR{loop/offset}=="0"
+    ATTR{loop/partscan}=="0"</pre>
+      <p><strong>Look for:</strong> (verified) properties added by rules (<code>ID_LOOP_BACKING_*</code>), the symlinks udev created, and the <code>systemd</code> tag. <code>udevadm info -a</code> prints attributes already in rule syntax. Also run <code>cat /sys/block/$(basename $L)/loop/backing_file</code>: that's the attribute you'll match on next. (Your systemd version may not create <code>by-loop-*</code> links; recent ones do.)</p>
+    </div>
+
+    <div class="ex"><h3>9. Write a udev rule <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>Goal: when <em>your</em> practice image is attached, give it a stable name <code>/dev/day18disk</code> and let your user read it without sudo.</p>
+<pre><span class="p">$ </span>ls -l $L
+<span class="p">$ </span>echo "SUBSYSTEM==\"block\", KERNEL==\"loop*\", ATTR{loop/backing_file}==\"*/day18.img\", SYMLINK+=\"day18disk\", OWNER=\"$USER\", MODE=\"0640\"" | sudo tee /etc/udev/rules.d/99-day18.rules
+<span class="p">$ </span>sudo udevadm verify /etc/udev/rules.d/99-day18.rules
+<span class="p">$ </span>sudo udevadm test --action=change /sys/class/block/$(basename $L) 2&gt;&amp;1 | grep 99-day18
+<span class="p">$ </span>sudo udevadm control --reload
+<span class="p">$ </span>sudo udevadm trigger --action=change --settle $L
+<span class="p">$ </span>ls -l /dev/day18disk $L
+<span class="p">$ </span>head -c 16 /dev/day18disk | od -An -tx1</pre>
+<pre class="out">brw-rw---- 1 root disk 7, 0 … /dev/loop0
+1 udev rules files have been checked.
+  Success: 1
+  Fail:    0
+loop0: /etc/udev/rules.d/99-day18.rules:1 OWNER 1000
+loop0: /etc/udev/rules.d/99-day18.rules:1 MODE 0640
+loop0: /etc/udev/rules.d/99-day18.rules:1 Added SYMLINK 'day18disk'
+lrwxrwxrwx 1 root  root    5 … /dev/day18disk -&gt; loop0
+brw-r----- 1 alice disk 7, 0 … /dev/loop0
+ 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</pre>
+      <p><strong>Look for:</strong> (verified, with a test user called alice) <code>udevadm test</code> shows exactly which line set what, before anything changes. After the trigger, the symlink exists and you own the device node, so you can read your (empty, all-zero) disk without sudo. <code>verify</code> checks syntax only; <code>test</code> checks whether the rule actually matches. On older systemd without <code>udevadm verify</code>, skip that line.</p>
+    </div>
+
+    <div class="ex"><h3>10. Build and load your own driver <label><input type="checkbox" id="ex10"> done</label></h3>
+      <p>Check first: <code>mokutil --sb-state</code>. If it says <code>SecureBoot enabled</code>, loading will fail (that's lesson material, see below); a VM without Secure Boot is the easy way through. Save the source from section 10 as <code>hello.c</code> and the <code>Makefile</code> from section 10 as <code>Makefile</code> (the indented lines must start with a <strong>tab</strong>), then:</p>
+<pre><span class="p">$ </span>make
+<span class="p">$ </span>ls *.ko
+<span class="p">$ </span>modinfo ./hello.ko | grep -E '^(description|depends|vermagic|parm):'</pre>
+<pre class="out">  CC [M]  /home/alice/linux-lab/day18/hello.o
+  MODPOST /home/alice/linux-lab/day18/Module.symvers
+  CC [M]  /home/alice/linux-lab/day18/hello.mod.o
+  LD [M]  /home/alice/linux-lab/day18/hello.ko
+hello.ko
+description:    Says hello through /dev/hello
+depends:
+vermagic:       6.8.0-147-generic SMP preempt mod_unload modversions
+parm:           whom:Who to greet (charp)</pre>
+      <p>(Verified: compiled with no errors or code warnings against the Ubuntu 6.8.0-147 headers. You may see a harmless note that "the compiler differs from the one used to build the kernel" when only the package naming differs, and "Skipping BTF generation".) Now load it, use it, and unload it:</p>
+<pre><span class="p">$ </span>sudo insmod ./hello.ko whom=Linux
+<span class="p">$ </span>sudo dmesg | tail -2
+<span class="p">$ </span>ls -l /dev/hello
+<span class="p">$ </span>sudo cat /dev/hello; sudo cat /dev/hello
+<span class="p">$ </span>cat /sys/module/hello/parameters/whom
+<span class="p">$ </span>lsmod | grep hello
+<span class="p">$ </span>cat /proc/sys/kernel/tainted
+<span class="p">$ </span>sudo rmmod hello &amp;&amp; sudo dmesg | tail -1</pre>
+<pre class="out">[ 1234.567890] hello: loading out-of-tree module taints kernel.
+[ 1234.567999] hello: loaded, greeting Linux, minor 121
+crw------- 1 root root 10, 121 … /dev/hello
+Hello, Linux! (read #1)
+Hello, Linux! (read #2)
+Linux
+hello                  12288  0
+4096
+[ 1240.123456] hello: unloaded after 2 reads</pre>
+      <p><strong>Look for:</strong> (expected; minor number, times and taint value vary) your <code>pr_info</code> in the kernel log, a character device with major 10 (misc) created automatically, each <code>cat</code> calling your <code>hello_read()</code>, and the parameter in sysfs. 4096 is taint bit 12, <code>O</code> = out-of-tree module; it may include <code>E</code> (8192, unsigned module) too. The taint stays until reboot; it's a label, not damage. <strong>With Secure Boot on</strong>, the first command instead fails with <code>insmod: ERROR: could not insert module ./hello.ko: Key was rejected by service</code>.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the rule that never fires</h4>
+      <p>A colleague "simplified" your rule:</p>
+<pre><span class="p">$ </span>echo 'SUBSYSTEM=="block", KERNEL=="loop*", ATTR{loop/backing_file}=="day18.img", SYMLINK=="day18disk"' | sudo tee /etc/udev/rules.d/99-day18.rules
+<span class="p">$ </span>sudo udevadm verify /etc/udev/rules.d/99-day18.rules
+<span class="p">$ </span>sudo losetup -d $L; L=$(sudo losetup -f --show ~/linux-lab/day18/day18.img); sudo udevadm settle
+<span class="p">$ </span>ls -l /dev/day18disk</pre>
+      <p>Syntax check passes, yet there's no symlink. Find <strong>both</strong> bugs using <code>udevadm test</code> and section 8, and fix them.</p>
+      <details><summary>Hint</summary><p>Compare the rule's value with <code>cat /sys/block/$(basename $L)/loop/backing_file</code>: does it match <em>completely</em>? Then look at the operator in front of <code>"day18disk"</code>: is it asking or telling?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">1 udev rules files have been checked.
+  Success: 1
+  Fail:    0
+ls: cannot access '/dev/day18disk': No such file or directory</pre>
+        <p>(Verified.) Bug 1: <code>backing_file</code> holds the full path (<code>/home/alice/linux-lab/day18/day18.img</code>), and match values must match the whole string, so <code>"day18.img"</code> never matches; use <code>"*/day18.img"</code>. <code>udevadm test</code> shows no line from <code>99-day18.rules</code> being applied. Bug 2: <code>SYMLINK=="day18disk"</code> is a <em>comparison</em> ("does the device already have this symlink?"), valid syntax, so <code>verify</code> is happy, but it never creates anything; it needs <code>SYMLINK+=</code>. Fix both, then <code>sudo udevadm control --reload</code> and <code>sudo udevadm trigger --action=change --settle $L</code>, and the link appears.</p>
+      </details>
+
+      <h4>Challenge B: the module that won't stay disabled</h4>
+      <p>Policy says the <code>dummy</code> module must never load on this machine. Someone added:</p>
+<pre><span class="p">$ </span>echo 'blacklist dummy' | sudo tee /etc/modprobe.d/day18.conf
+<span class="p">$ </span>sudo modprobe -r dummy 2&gt;/dev/null
+<span class="p">$ </span>sudo ip link add lab0 type dummy; lsmod | grep -cw dummy
+<span class="p">$ </span>sudo modprobe dummy; lsmod | grep -cw dummy</pre>
+      <p>Explain the two different results, then change the file so that <em>both</em> ways fail. Prove it with dry runs (<code>modprobe -n -v</code>) and for real.</p>
+      <details><summary>Hint</summary><p>Section 4's table: what exactly does <code>blacklist</code> ignore? Which of the two commands goes through an alias? Then look at <code>install</code>.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">Error: Unknown device type.
+0
+1</pre>
+        <p>(Expected; the dry runs below were verified.) <code>ip link add … type dummy</code> asks for the alias <code>rtnl-link-dummy</code>, and <code>blacklist</code> makes modprobe ignore the module's aliases, so nothing loads and <code>ip</code> fails. <code>modprobe dummy</code> asks by <strong>name</strong>, which blacklist doesn't affect, so it loads. To really block it:</p>
+<pre><span class="p">$ </span>sudo modprobe -r dummy
+<span class="p">$ </span>printf 'blacklist dummy\ninstall dummy /bin/false\n' | sudo tee /etc/modprobe.d/day18.conf
+<span class="p">$ </span>modprobe -n -v dummy
+<span class="p">$ </span>modprobe -n -v rtnl-link-dummy; echo "rc=$?"
+<span class="p">$ </span>sudo modprobe dummy</pre>
+<pre class="out">install /bin/false numdummies=0
+rc=0
+modprobe: ERROR: Error running install command '/bin/false' for module dummy: retcode 1</pre>
+        <p>The dry run shows modprobe would run <code>/bin/false</code> instead of loading anything, so every attempt by name or as a dependency fails (the exact error wording varies by kmod version). The alias request still finds nothing to do, thanks to the blacklist line. Root can still <code>insmod</code> the file directly; for a hard guarantee, hardened systems set <code>kernel.modules_disabled=1</code> after boot. If a module is in the initramfs, also regenerate it.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>sudo rm -f /etc/udev/rules.d/99-day18.rules /etc/modprobe.d/day18.conf
+<span class="p">$ </span>sudo udevadm control --reload
+<span class="p">$ </span>sudo losetup -d $L
+<span class="p">$ </span>sudo chown root:disk $L &amp;&amp; sudo chmod 660 $L
+<span class="p">$ </span>sudo ip link del lab0 2&gt;/dev/null; sudo modprobe -r dummy 2&gt;/dev/null; sudo rmmod hello 2&gt;/dev/null
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day18</pre>
+    <p>The <code>chown</code>/<code>chmod</code> line matters: the loop device node outlives the detach, and udev doesn't automatically reset the owner your rule set (verified), so restore the default. A reboot also resets everything. If <code>tainted</code> is non-zero from exercise 10, that clears at the next boot.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Make <code>/dev/hello</code> readable by everyone with a rule: <code>KERNEL=="hello", SUBSYSTEM=="misc", MODE="0444"</code>. Reload rules, reload the module, and <code>cat /dev/hello</code> without sudo.</li>
+      <li>Add a <code>write</code> function to <code>hello.c</code> so <code>echo Bob | sudo tee /dev/hello</code> changes who is greeted. Remember <code>copy_from_user()</code> and a length limit.</li>
+      <li>Install your module properly: <code>sudo mkdir -p /lib/modules/$(uname -r)/extra &amp;&amp; sudo cp hello.ko $_ &amp;&amp; sudo depmod -a</code>, then <code>sudo modprobe hello whom=you</code> works by name. Undo with <code>rm</code> and <code>depmod -a</code> again.</li>
+      <li>Plug in a USB stick with <code>udevadm monitor --property</code> running and identify each <code>add</code> event: USB device, interface, SCSI host, target, disk, partition. Then compare <code>ls -l /dev/disk/by-id/</code> before and after.</li>
+      <li>Read <code>man 7 udev</code>, <code>man 5 modprobe.d</code>, and the kernel's "Linux Device Drivers" and "The Linux Kernel Module Programming Guide" (free online).</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 19:</strong> inter-process communication: how processes talk to each other through pipes, shared memory, Unix sockets and D-Bus, and which one to use when.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day18-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

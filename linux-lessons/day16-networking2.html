@@ -1,0 +1,845 @@
+<title>Linux Day 16: Networking 2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 16 of 30</div>
+  <h1>Networking 2: routing, ARP, DNS and the firewall</h1>
+  <p class="lede">Yesterday a packet left a socket and went down the kernel's stack. Today you'll see the decisions the kernel makes on the way: <strong>which way</strong> the packet goes (routing), <strong>which machine</strong> on the local link gets it next (ARP), <strong>what address</strong> a name like <code>example.com</code> stands for (DNS and NSS), and <strong>whether it's allowed</strong> at all (netfilter and nftables). In the lab you'll build three private mini-networks on your own machine with network namespaces, wire a router between them, watch ARP on the wire, firewall and NAT the traffic, and then debug two classic failures.</p>
+  <div class="meta"><span>~60 min read + 50 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 15 (sockets, ip, ss), Day 6 (strace)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#big">The big picture: four questions per packet</a></li>
+      <li><a href="#addr">Addresses, prefixes and subnets</a></li>
+      <li><a href="#route">The routing table</a></li>
+      <li><a href="#fwd">When Linux is the router</a></li>
+      <li><a href="#rules">Policy routing: more than one table</a></li>
+      <li><a href="#arp">ARP and the neighbour table</a></li>
+      <li><a href="#nss">From name to address: NSS and the resolver</a></li>
+      <li><a href="#dns">How DNS itself works</a></li>
+      <li><a href="#nf">Netfilter: the kernel's checkpoints</a></li>
+      <li><a href="#nft">nftables: writing the rules</a></li>
+      <li><a href="#trouble">A troubleshooting order that works</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="big">1. The big picture: four questions per packet</h2>
+  <p>Type <code>curl http://example.com</code>. Before a single byte of HTTP leaves, four questions get answered, by four different parts of the system:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Four steps from left to right. One: name to address, answered by the C library's resolver using NSS, /etc/hosts and DNS, in user space. Two: which way, answered by the kernel's routing table, giving an outgoing interface and a next hop. Three: is it allowed, answered by netfilter rules in the kernel, nftables or iptables. Four: who is the next hop on this link, answered by ARP or NDP via the neighbour table, giving a MAC address. Then the frame goes on the wire.">
+        <defs>
+          <marker id="d16a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="40" width="160" height="150" rx="8" class="box-w"/>
+        <text x="90" y="66" text-anchor="middle" class="th">1. Name → address</text>
+        <text x="90" y="92" text-anchor="middle" class="ts">"example.com" → IP</text>
+        <text x="90" y="116" text-anchor="middle" class="ts">getaddrinfo() → NSS</text>
+        <text x="90" y="136" text-anchor="middle" class="ts">/etc/hosts, DNS</text>
+        <text x="90" y="174" text-anchor="middle" class="ts">user space (libc)</text>
+        <rect x="200" y="40" width="160" height="150" rx="8" class="box-a"/>
+        <text x="280" y="66" text-anchor="middle" class="th">2. Which way?</text>
+        <text x="280" y="92" text-anchor="middle" class="ts">routing table</text>
+        <text x="280" y="116" text-anchor="middle" class="ts">→ interface + next hop</text>
+        <text x="280" y="136" text-anchor="middle" class="ts">ip route get</text>
+        <text x="280" y="174" text-anchor="middle" class="ts">kernel</text>
+        <rect x="390" y="40" width="160" height="150" rx="8" class="box-a"/>
+        <text x="470" y="66" text-anchor="middle" class="th">3. Allowed?</text>
+        <text x="470" y="92" text-anchor="middle" class="ts">netfilter hooks</text>
+        <text x="470" y="116" text-anchor="middle" class="ts">accept / drop / NAT</text>
+        <text x="470" y="136" text-anchor="middle" class="ts">nft list ruleset</text>
+        <text x="470" y="174" text-anchor="middle" class="ts">kernel</text>
+        <rect x="580" y="40" width="160" height="150" rx="8" class="box-a"/>
+        <text x="660" y="66" text-anchor="middle" class="th">4. Next hop's MAC?</text>
+        <text x="660" y="92" text-anchor="middle" class="ts">ARP (IPv4) / NDP (IPv6)</text>
+        <text x="660" y="116" text-anchor="middle" class="ts">neighbour table</text>
+        <text x="660" y="136" text-anchor="middle" class="ts">ip neigh</text>
+        <text x="660" y="174" text-anchor="middle" class="ts">kernel</text>
+        <line x1="172" y1="115" x2="196" y2="115" class="la" marker-end="url(#d16a)"/>
+        <line x1="362" y1="115" x2="386" y2="115" class="la" marker-end="url(#d16a)"/>
+        <line x1="552" y1="115" x2="576" y2="115" class="la" marker-end="url(#d16a)"/>
+        <line x1="660" y1="192" x2="660" y2="232" class="ln" marker-end="url(#d16a)"/>
+        <rect x="560" y="236" width="200" height="40" rx="6" class="box"/>
+        <text x="660" y="261" text-anchor="middle" class="t">frame on the wire</text>
+        <text x="20" y="250" class="ts">When something "can't connect", one of these four</text>
+        <text x="20" y="270" class="ts">answers is wrong. Today you'll learn to check each one.</text>
+      </svg>
+    </div>
+    <figcaption>Every outgoing connection passes these four checkpoints. The order is roughly as shown; the firewall actually has several checkpoints (section 9).</figcaption>
+  </figure>
+  <p>The first answer comes from a library in your process. The other three are kernel decisions you can inspect with <code>ip route</code>, <code>nft list ruleset</code> and <code>ip neigh</code>. Keep this picture: the troubleshooting order in section 11 walks it step by step.</p>
+
+  <h2 id="addr">2. Addresses, prefixes and subnets</h2>
+  <p>An IPv4 address is 32 bits, written as four numbers: <code>192.168.1.42</code>. On its own it isn't enough; the kernel also needs to know which addresses are <em>on the same link</em> (reachable directly) and which are not. That's what the <strong>prefix length</strong> says. In <code>192.168.1.42/24</code>, the first 24 bits (<code>192.168.1</code>) name the network, and the last 8 bits name a host on it.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Written as</th><th>Network part</th><th>Addresses in it</th><th>Typical use</th></tr></thead>
+    <tbody>
+      <tr><td><code>10.0.1.0/24</code></td><td>10.0.1</td><td>256 (10.0.1.0 – 10.0.1.255)</td><td>A home or office LAN</td></tr>
+      <tr><td><code>10.0.0.0/16</code></td><td>10.0</td><td>65,536</td><td>A cloud VPC</td></tr>
+      <tr><td><code>10.0.0.0/8</code></td><td>10</td><td>~16.7 million</td><td>A whole private range</td></tr>
+      <tr><td><code>192.168.1.42/32</code></td><td>all 32 bits</td><td>1</td><td>One exact host</td></tr>
+      <tr><td><code>0.0.0.0/0</code></td><td>nothing</td><td>every IPv4 address</td><td>The default route</td></tr>
+    </tbody>
+  </table></div>
+  <p>Rule of thumb: each step of 8 in the prefix is one dotted number. Smaller prefix = bigger network. Some ranges are reserved: <strong>private</strong> <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code> (not routed on the internet, which is why NAT exists); <strong>loopback</strong> <code>127.0.0.0/8</code>; <strong>link-local</strong> <code>169.254.0.0/16</code> (self-assigned when DHCP fails). IPv6 works the same way with 128-bit addresses: <code>2001:db8::/32</code>, <code>fe80::/64</code> (link-local), <code>::1</code> (loopback).</p>
+  <p>Linux decides "same link or not" from the routes, not the address alone: when you add <code>10.0.1.2/24</code> to an interface, the kernel automatically adds the route <code>10.0.1.0/24 dev red0 proto kernel scope link</code>. You'll see this happen in the lab.</p>
+
+  <h2 id="route">3. The routing table</h2>
+  <p>For every packet it sends, the kernel asks: given the destination address, which interface do I use, and do I send it straight to the destination or to a <strong>gateway</strong> (a router) first? The answers live in the routing table:</p>
+<pre><span class="p">$ </span>ip route
+default via 192.168.1.1 dev wlp2s0 proto dhcp src 192.168.1.42 metric 600
+10.8.0.0/16 via 10.8.0.1 dev tun0
+10.8.0.0/24 dev tun0 proto kernel scope link src 10.8.0.5
+192.168.1.0/24 dev wlp2s0 proto kernel scope link src 192.168.1.42 metric 600</pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>192.168.1.0/24</code>, <code>default</code></td><td>The destination this route covers. <code>default</code> = <code>0.0.0.0/0</code>, everything.</td></tr>
+      <tr><td><code>via 192.168.1.1</code></td><td>Send to this gateway (next hop). No <code>via</code> means the destination is directly on the link.</td></tr>
+      <tr><td><code>dev wlp2s0</code></td><td>Outgoing interface.</td></tr>
+      <tr><td><code>proto kernel</code> / <code>dhcp</code> / <code>static</code></td><td>Who added it: the kernel (from an address), a DHCP client, an admin.</td></tr>
+      <tr><td><code>scope link</code></td><td>Valid only on this link (directly reachable).</td></tr>
+      <tr><td><code>src 192.168.1.42</code></td><td>The source address to use if the socket didn't pick one.</td></tr>
+      <tr><td><code>metric 600</code></td><td>Priority among routes to the <em>same</em> destination: lower wins. Wired usually gets 100, Wi-Fi 600 (NetworkManager defaults), so a cable wins.</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>Longest prefix match.</strong> If several routes match, the most specific (longest prefix) wins, regardless of order. Worked example with the table above:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Destination</th><th>Routes that match</th><th>Winner</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>192.168.1.7</td><td>/24 wlp2s0, default</td><td>/24</td><td>Direct on Wi-Fi, no gateway</td></tr>
+      <tr><td>10.8.0.9</td><td>/24 tun0, /16 tun0, default</td><td>/24</td><td>Direct on the VPN link</td></tr>
+      <tr><td>10.8.44.1</td><td>/16 tun0, default</td><td>/16</td><td>Via 10.8.0.1 on the VPN</td></tr>
+      <tr><td>1.1.1.1</td><td>default only</td><td>default</td><td>Via 192.168.1.1 on Wi-Fi</td></tr>
+    </tbody>
+  </table></div>
+  <p>Don't do this in your head: ask the kernel. <code>ip route get</code> runs the real lookup and prints the decision, including the source address it would pick:</p>
+<pre><span class="p">$ </span>ip route get 10.8.44.1
+10.8.44.1 via 10.8.0.1 dev tun0 src 10.8.0.5 uid 1000
+    cache</pre>
+  <div class="note warm">
+    <p><span class="tag">The gateway must be on-link</span> A route <code>via 10.0.9.1</code> only works if 10.0.9.1 is itself reachable directly, through a <code>scope link</code> route. The gateway's IP address is never written into the packet. The packet keeps its final destination IP; only the <em>Ethernet</em> destination becomes the gateway's MAC address. That's why the next section (ARP) exists.</p>
+  </div>
+  <p>If nothing matches (no default route and no specific one), <code>connect()</code> fails immediately with <strong>"Network is unreachable"</strong> (<code>ENETUNREACH</code>). That error comes from your own kernel, before any packet is sent; you'll trigger it in the lab.</p>
+
+  <h2 id="fwd">4. When Linux is the router</h2>
+  <p>A packet that arrives at a machine but isn't addressed to it is normally dropped. If <code>net.ipv4.ip_forward = 1</code>, the kernel instead <strong>forwards</strong> it: looks up the routing table for the destination, decrements the <strong>TTL</strong> (time to live) by one, and sends it out the right interface. That one setting is the difference between a host and a router. Home routers, Docker hosts and Kubernetes nodes all run with forwarding on.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="The lab topology. Namespace red with address 10.0.1.2 slash 24 on interface red0, connected by a virtual cable to the router namespace's interface r-red with 10.0.1.1. The router has a second interface r-blue with 10.0.2.1, connected to namespace blue's interface blue0 with 10.0.2.2 slash 24. Red's default route is via 10.0.1.1; blue's default route is via 10.0.2.1. The router has ip_forward set to 1. A ping from red to blue leaves red with TTL 64 and arrives at blue with TTL 63.">
+        <defs>
+          <marker id="d16b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="30" width="200" height="110" rx="8" class="box"/>
+        <text x="110" y="56" text-anchor="middle" class="th">red</text>
+        <text x="110" y="80" text-anchor="middle" class="ts">red0 10.0.1.2/24</text>
+        <text x="110" y="102" text-anchor="middle" class="ts">default via 10.0.1.1</text>
+        <rect x="280" y="30" width="200" height="110" rx="8" class="box-a"/>
+        <text x="380" y="56" text-anchor="middle" class="th">router</text>
+        <text x="380" y="80" text-anchor="middle" class="ts">r-red 10.0.1.1/24</text>
+        <text x="380" y="100" text-anchor="middle" class="ts">r-blue 10.0.2.1/24</text>
+        <text x="380" y="122" text-anchor="middle" class="ts">ip_forward = 1</text>
+        <rect x="550" y="30" width="200" height="110" rx="8" class="box"/>
+        <text x="650" y="56" text-anchor="middle" class="th">blue</text>
+        <text x="650" y="80" text-anchor="middle" class="ts">blue0 10.0.2.2/24</text>
+        <text x="650" y="102" text-anchor="middle" class="ts">default via 10.0.2.1</text>
+        <line x1="210" y1="85" x2="280" y2="85" class="ln"/>
+        <line x1="480" y1="85" x2="550" y2="85" class="ln"/>
+        <text x="245" y="78" text-anchor="middle" class="ts">veth</text>
+        <text x="515" y="78" text-anchor="middle" class="ts">veth</text>
+        <line x1="110" y1="165" x2="640" y2="165" class="la" marker-end="url(#d16b)"/>
+        <text x="110" y="190" class="ts">ping leaves red: TTL 64</text>
+        <text x="650" y="190" text-anchor="end" class="ts">arrives at blue: TTL 63 (one router hop)</text>
+      </svg>
+    </div>
+    <figcaption>This is exactly what you'll build in the lab: two small networks joined by a Linux router, all inside your own machine.</figcaption>
+  </figure>
+  <p>TTL protects the internet from routing loops: a packet whose TTL reaches 0 is dropped, and the router sends back an ICMP <strong>"Time to live exceeded"</strong> message. <code>traceroute</code> and <code>mtr</code> exploit this: they send packets with TTL 1, 2, 3… and each router on the path reveals itself by sending that error. A hop shown as <code>* * *</code> just means that router doesn't send ICMP errors (common), not that it's down.</p>
+  <p>Seen from a TTL, you can even guess the sender's OS: Linux and macOS start at 64, Windows at 128. A reply with <code>ttl=57</code> from a Linux server means about 7 hops away.</p>
+
+  <h2 id="rules">5. Policy routing: more than one table</h2>
+  <p><code>ip route</code> shows the <code>main</code> table, but Linux has up to 2<sup>32</sup> tables and an ordered list of <strong>rules</strong> that decides which table to consult:</p>
+<pre><span class="p">$ </span>ip rule
+0:	from all lookup local
+32766:	from all lookup main
+32767:	from all lookup default</pre>
+  <p>The <code>local</code> table is checked first. The kernel fills it automatically with your own addresses (<code>local 192.168.1.42 dev wlp2s0 proto kernel scope host</code>), which is how it knows a packet is for <em>this</em> machine. See it with <code>ip route show table local</code>.</p>
+  <p>Extra rules let you route by more than the destination: by source address, by the firewall mark, by user (<code>uidrange</code>) or by incoming interface. Real uses: VPN clients (WireGuard's <code>wg-quick</code> adds a rule so only non-tunnel traffic uses the VPN table), a server with two uplinks that must answer each from the link the request came in on, or "send only this user's traffic through the VPN". Example:</p>
+<pre><span class="p">$ </span>sudo ip route add default via 10.9.0.1 dev wg0 table 100
+<span class="p">$ </span>sudo ip rule add from 192.168.1.50 lookup 100 priority 1000</pre>
+
+  <h2 id="arp">6. ARP and the neighbour table</h2>
+  <p>Routing decided "send it to 192.168.1.1 via wlp2s0". But Ethernet and Wi-Fi deliver frames to <strong>MAC addresses</strong> (48-bit hardware addresses like <code>3c:52:82:aa:bb:cc</code>), not IP addresses. The <strong>Address Resolution Protocol</strong> fills the gap: broadcast a question to everyone on the link, and the owner answers.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 270" role="img" aria-label="ARP exchange. Red, 10.0.1.2 with MAC ending 6c, sends a broadcast frame to ff:ff:ff:ff:ff:ff asking who has 10.0.1.1, tell 10.0.1.2. Every host on the link receives it. The router, which owns 10.0.1.1, replies with a unicast frame: 10.0.1.1 is at 32:8e:86:83:ae:f3. Red stores this in its neighbour table as REACHABLE, then sends the queued IP packet to that MAC address.">
+        <defs>
+          <marker id="d16c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="d16d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="40" y="10" width="180" height="44" rx="6" class="box"/>
+        <text x="130" y="30" text-anchor="middle" class="th">red 10.0.1.2</text>
+        <text x="130" y="47" text-anchor="middle" class="ts">MAC …:11:6c</text>
+        <rect x="540" y="10" width="180" height="44" rx="6" class="box-a"/>
+        <text x="630" y="30" text-anchor="middle" class="th">router 10.0.1.1</text>
+        <text x="630" y="47" text-anchor="middle" class="ts">MAC 32:8e:86:83:ae:f3</text>
+        <line x1="130" y1="56" x2="130" y2="260" class="ln dash"/>
+        <line x1="630" y1="56" x2="630" y2="260" class="ln dash"/>
+        <line x1="130" y1="90" x2="626" y2="90" class="ln" marker-end="url(#d16c)"/>
+        <text x="380" y="82" text-anchor="middle" class="ts">to ff:ff:ff:ff:ff:ff (broadcast): "who-has 10.0.1.1 tell 10.0.1.2"</text>
+        <line x1="630" y1="130" x2="134" y2="130" class="la" marker-end="url(#d16d)"/>
+        <text x="380" y="122" text-anchor="middle" class="ts">to …:11:6c (unicast): "10.0.1.1 is-at 32:8e:86:83:ae:f3"</text>
+        <text x="140" y="164" class="ts">red stores: 10.0.1.1 → 32:8e:… REACHABLE</text>
+        <line x1="130" y1="196" x2="626" y2="196" class="ln" marker-end="url(#d16c)"/>
+        <text x="380" y="188" text-anchor="middle" class="ts">IP packet 10.0.1.2 → 10.0.2.2, Ethernet dst 32:8e:86:83:ae:f3</text>
+        <text x="380" y="236" text-anchor="middle" class="ts">The IP destination is blue (10.0.2.2); the MAC destination is the router.</text>
+      </svg>
+    </div>
+    <figcaption>Captured for real in the lab (exercise 7). Only on-link addresses are ARPed: red never ARPs for 10.0.2.2, only for its gateway.</figcaption>
+  </figure>
+  <p>Answers are cached in the <strong>neighbour table</strong>:</p>
+<pre><span class="p">$ </span>ip neigh
+192.168.1.1 dev wlp2s0 lladdr 9c:53:22:01:02:03 REACHABLE
+192.168.1.17 dev wlp2s0 lladdr 5a:11:aa:bb:cc:dd STALE
+192.168.1.99 dev wlp2s0 FAILED</pre>
+  <div class="tbl"><table>
+    <thead><tr><th>State</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>REACHABLE</code></td><td>Confirmed recently (by an ARP reply, or by TCP making progress).</td></tr>
+      <tr><td><code>STALE</code></td><td>Known but not confirmed lately. Still used; re-checked on next use.</td></tr>
+      <tr><td><code>DELAY</code> / <code>PROBE</code></td><td>Being re-checked: wait briefly for upper-layer confirmation, then send unicast ARP probes.</td></tr>
+      <tr><td><code>INCOMPLETE</code></td><td>Request sent, no answer yet. Packets wait in a small queue.</td></tr>
+      <tr><td><code>FAILED</code></td><td>No answer after several tries. Sends fail with "Destination Host Unreachable", generated <em>locally</em>.</td></tr>
+      <tr><td><code>PERMANENT</code></td><td>Added by hand (<code>ip neigh add … nud permanent</code>), never expires.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Practical consequences: "Destination Host Unreachable" with your <em>own</em> IP in the <code>From</code> field means ARP for an on-link address failed (wrong address, host off, wrong VLAN). An IP conflict (two machines claiming one address) shows up as the MAC for that IP flapping. ARP has no authentication, which is why a hostile machine on the same Wi-Fi can answer for your gateway (ARP spoofing); that's one reason TLS matters even on "trusted" LANs. IPv6 replaces ARP with <strong>Neighbor Discovery</strong> (NDP, ICMPv6 messages to multicast addresses), shown in the same <code>ip neigh</code> table.</p>
+
+  <h2 id="nss">7. From name to address: NSS and the resolver</h2>
+  <p>The kernel knows nothing about names. Turning <code>example.com</code> into an address is done <strong>inside your process</strong>, by the C library's <code>getaddrinfo()</code>. Which sources it asks, and in what order, comes from the <strong>Name Service Switch</strong>, <code>/etc/nsswitch.conf</code>:</p>
+<pre><span class="p">$ </span>grep ^hosts /etc/nsswitch.conf
+hosts:          files mdns4_minimal [NOTFOUND=return] dns</pre>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Name resolution path on a typical Ubuntu or Fedora desktop. An application such as curl calls getaddrinfo in glibc. glibc reads /etc/nsswitch.conf, which lists sources in order. First the files module reads /etc/hosts. If not found, mdns handles .local names. Then the dns module reads /etc/resolv.conf, which says nameserver 127.0.0.53, and sends a UDP query to port 53 on that address. That is systemd-resolved's stub listener, which has a cache and forwards to the real upstream DNS servers learned from DHCP, such as the home router or the ISP's resolver. Those resolve the name recursively on the internet.">
+        <defs>
+          <marker id="d16e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="20" width="200" height="44" rx="6" class="box"/>
+        <text x="110" y="47" text-anchor="middle" class="t">curl: getaddrinfo()</text>
+        <line x1="110" y1="66" x2="110" y2="92" class="ln" marker-end="url(#d16e)"/>
+        <rect x="10" y="96" width="200" height="44" rx="6" class="box-w"/>
+        <text x="110" y="116" text-anchor="middle" class="th">glibc NSS</text>
+        <text x="110" y="132" text-anchor="middle" class="ts">reads /etc/nsswitch.conf</text>
+        <line x1="212" y1="118" x2="266" y2="60" class="ln" marker-end="url(#d16e)"/>
+        <line x1="212" y1="118" x2="266" y2="128" class="ln" marker-end="url(#d16e)"/>
+        <line x1="212" y1="118" x2="266" y2="196" class="ln" marker-end="url(#d16e)"/>
+        <rect x="270" y="38" width="200" height="44" rx="6" class="box-w"/>
+        <text x="370" y="58" text-anchor="middle" class="th">1. files</text>
+        <text x="370" y="74" text-anchor="middle" class="ts">/etc/hosts</text>
+        <rect x="270" y="106" width="200" height="44" rx="6" class="box-w"/>
+        <text x="370" y="126" text-anchor="middle" class="th">2. mdns / resolve</text>
+        <text x="370" y="142" text-anchor="middle" class="ts">.local names, systemd-resolved</text>
+        <rect x="270" y="174" width="200" height="44" rx="6" class="box-w"/>
+        <text x="370" y="194" text-anchor="middle" class="th">3. dns</text>
+        <text x="370" y="210" text-anchor="middle" class="ts">/etc/resolv.conf → 127.0.0.53</text>
+        <line x1="472" y1="196" x2="526" y2="196" class="ln" marker-end="url(#d16e)"/>
+        <text x="499" y="188" text-anchor="middle" class="ts">UDP 53</text>
+        <rect x="530" y="160" width="220" height="72" rx="6" class="box-a"/>
+        <text x="640" y="182" text-anchor="middle" class="th">systemd-resolved</text>
+        <text x="640" y="200" text-anchor="middle" class="ts">stub on 127.0.0.53, cache,</text>
+        <text x="640" y="216" text-anchor="middle" class="ts">per-link DNS servers</text>
+        <line x1="640" y1="234" x2="640" y2="256" class="ln" marker-end="url(#d16e)"/>
+        <text x="640" y="276" text-anchor="middle" class="ts">upstream: router / ISP / 1.1.1.1 …</text>
+        <text x="20" y="200" class="ts">first answer wins;</text>
+        <text x="20" y="218" class="ts">[NOTFOUND=return]</text>
+        <text x="20" y="236" class="ts">stops the search early</text>
+      </svg>
+    </div>
+    <figcaption>The common desktop setup on Ubuntu and Fedora. Servers and minimal installs may skip systemd-resolved and list real DNS servers in resolv.conf directly.</figcaption>
+  </figure>
+  <p>Key files and tools:</p>
+  <ul>
+    <li><strong><code>/etc/hosts</code></strong>: a static name → address list, checked first (the <code>files</code> source). Great for overrides and testing.</li>
+    <li><strong><code>/etc/resolv.conf</code></strong>: <code>nameserver</code> lines (up to 3), <code>search</code> domains appended to short names, and <code>options</code> like <code>timeout:2</code>. On systemd-resolved systems it's a symlink to a generated file pointing at the local stub <code>127.0.0.53</code>; edit DNS through NetworkManager or <code>resolvectl</code>, not by hand.</li>
+    <li><strong><code>resolvectl status</code></strong> shows the real upstream servers per interface; <code>resolvectl query example.com</code> resolves through resolved; <code>resolvectl flush-caches</code> clears its cache.</li>
+    <li><strong><code>getent hosts NAME</code></strong> resolves exactly the way programs do (through NSS). Use it when you want the truth for applications.</li>
+    <li><strong><code>dig</code></strong> and <code>nslookup</code> talk DNS directly to a server and <strong>bypass NSS</strong>: they ignore <code>/etc/hosts</code>. Great for debugging DNS itself, misleading for "why does my app resolve this wrongly?".</li>
+  </ul>
+  <div class="note warm">
+    <p><span class="tag">Distro differences</span> Ubuntu's line is usually <code>files mdns4_minimal [NOTFOUND=return] dns</code>, where <code>mdns4_minimal</code> (Avahi) answers <code>.local</code> names. Fedora uses the <code>resolve</code> NSS module, which talks to systemd-resolved over its own API instead of DNS on 127.0.0.53; the exact line varies by release, so check yours. Both default to systemd-resolved on desktops. Each program also resolves for itself: Firefox and Chrome can use DNS-over-HTTPS and bypass the system resolver entirely.</p>
+  </div>
+
+  <h2 id="dns">8. How DNS itself works</h2>
+  <p>DNS is a distributed database. Your machine asks a <strong>recursive resolver</strong> (your router, ISP, or a public one like 1.1.1.1). If the answer isn't cached, the resolver walks the tree: a <strong>root server</strong> says who handles <code>.com</code>; a <code>.com</code> server says who's <strong>authoritative</strong> for <code>example.com</code>; that server gives the answer. Each answer carries a <strong>TTL</strong> (seconds it may be cached), which is why DNS changes "take time to propagate": old answers live until their TTL expires.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Record</th><th>Holds</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><code>A</code> / <code>AAAA</code></td><td>IPv4 / IPv6 address</td><td><code>example.com. 300 IN A 203.0.113.10</code></td></tr>
+      <tr><td><code>CNAME</code></td><td>"This name is an alias of that name"</td><td><code>www → example.com.</code></td></tr>
+      <tr><td><code>MX</code></td><td>Mail servers for a domain, with priority</td><td><code>10 mail.example.com.</code></td></tr>
+      <tr><td><code>TXT</code></td><td>Free text: SPF, domain verification</td><td><code>"v=spf1 …"</code></td></tr>
+      <tr><td><code>NS</code></td><td>Authoritative servers for a zone</td><td><code>ns1.example.com.</code></td></tr>
+      <tr><td><code>PTR</code></td><td>Reverse lookup: address → name</td><td><code>10.113.0.203.in-addr.arpa.</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Useful <code>dig</code> forms (package <code>bind9-dnsutils</code> on Ubuntu, <code>bind-utils</code> on Fedora): <code>dig +short example.com</code>, <code>dig example.com AAAA</code>, <code>dig @1.1.1.1 example.com</code> (ask a specific server), <code>dig +trace example.com</code> (walk root → TLD → authoritative yourself), <code>dig -x 1.1.1.1</code> (reverse). Answers are tiny UDP packets on port 53; large ones fall back to TCP 53. In the <code>status:</code> field, <code>NXDOMAIN</code> means "this name does not exist" and <code>SERVFAIL</code> means the resolver couldn't get an answer (often broken DNSSEC or unreachable authoritative servers).</p>
+
+  <h2 id="nf">9. Netfilter: the kernel's checkpoints</h2>
+  <p>Netfilter is a set of <strong>hooks</strong> in the kernel's packet path where code can inspect, change, accept or drop packets. Firewalls (nftables, iptables, firewalld, ufw), NAT, Docker's port publishing and Kubernetes' Services are all rules attached to these five hooks:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Netfilter hooks. An incoming packet from a network interface enters PREROUTING, where destination NAT happens. Then the routing decision: if the packet is for this host it goes to INPUT and then to a local process. If it is for another host it goes to FORWARD, then POSTROUTING, where source NAT and masquerade happen, then out an interface. A packet created by a local process goes to OUTPUT, then the routing decision, then POSTROUTING, then out.">
+        <defs>
+          <marker id="d16f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="d16g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aw"/></marker>
+        </defs>
+        <text x="10" y="150" class="ts">in</text>
+        <line x1="28" y1="146" x2="56" y2="146" class="ln" marker-end="url(#d16f)"/>
+        <rect x="60" y="122" width="130" height="48" rx="6" class="box-a"/>
+        <text x="125" y="143" text-anchor="middle" class="th">PREROUTING</text>
+        <text x="125" y="160" text-anchor="middle" class="ts">DNAT</text>
+        <line x1="192" y1="146" x2="226" y2="146" class="ln" marker-end="url(#d16f)"/>
+        <rect x="230" y="126" width="100" height="40" rx="20" class="box-w"/>
+        <text x="280" y="151" text-anchor="middle" class="ts">route?</text>
+        <line x1="280" y1="124" x2="280" y2="92" class="ln" marker-end="url(#d16f)"/>
+        <text x="290" y="112" class="ts">for me</text>
+        <rect x="215" y="40" width="130" height="48" rx="6" class="box-a"/>
+        <text x="280" y="69" text-anchor="middle" class="th">INPUT</text>
+        <line x1="347" y1="64" x2="396" y2="64" class="ln" marker-end="url(#d16f)"/>
+        <rect x="400" y="40" width="160" height="48" rx="6" class="box"/>
+        <text x="480" y="69" text-anchor="middle" class="t">local process</text>
+        <line x1="332" y1="146" x2="396" y2="146" class="ln" marker-end="url(#d16f)"/>
+        <text x="364" y="138" text-anchor="middle" class="ts">not me</text>
+        <rect x="400" y="122" width="130" height="48" rx="6" class="box-a"/>
+        <text x="465" y="151" text-anchor="middle" class="th">FORWARD</text>
+        <line x1="532" y1="146" x2="576" y2="146" class="ln" marker-end="url(#d16f)"/>
+        <rect x="580" y="122" width="140" height="48" rx="6" class="box-a"/>
+        <text x="650" y="143" text-anchor="middle" class="th">POSTROUTING</text>
+        <text x="650" y="160" text-anchor="middle" class="ts">SNAT / masquerade</text>
+        <line x1="722" y1="146" x2="752" y2="146" class="ln" marker-end="url(#d16f)"/>
+        <text x="738" y="136" text-anchor="middle" class="ts">out</text>
+        <line x1="520" y1="90" x2="520" y2="214" class="lw" marker-end="url(#d16g)"/>
+        <rect x="440" y="218" width="130" height="48" rx="6" class="box-a"/>
+        <text x="505" y="247" text-anchor="middle" class="th">OUTPUT</text>
+        <line x1="572" y1="242" x2="596" y2="242" class="lw"/>
+        <text x="610" y="236" class="ts">route</text>
+        <line x1="650" y1="242" x2="650" y2="174" class="lw" marker-end="url(#d16g)"/>
+        <line x1="596" y1="242" x2="650" y2="242" class="lw"/>
+        <text x="20" y="250" class="ts">Locally generated packets:</text>
+        <text x="20" y="268" class="ts">OUTPUT → route → POSTROUTING</text>
+      </svg>
+    </div>
+    <figcaption>Three paths: to a local process (PREROUTING → INPUT), through the machine (PREROUTING → FORWARD → POSTROUTING), and from a local process (OUTPUT → POSTROUTING).</figcaption>
+  </figure>
+  <p>So a host firewall ("who may connect to me?") lives in <strong>input</strong>; a router or Docker host filters <strong>forward</strong>; port forwarding rewrites the destination in <strong>prerouting</strong>; and sharing one public address (masquerade) rewrites the source in <strong>postrouting</strong>.</p>
+  <p><strong>Connection tracking (conntrack)</strong> is what makes stateful firewalls easy. The kernel remembers every flow it has seen, so each packet gets a state: <code>new</code> (first packet), <code>established</code> (part of a known flow, in either direction), <code>related</code> (e.g. an ICMP error about a known flow), or <code>invalid</code>. The near-universal pattern is "allow established and related, then decide only about new connections". Forget that first rule and replies get dropped; that's Challenge B in the lab. NAT is built on conntrack too: only the <em>first</em> packet of a connection goes through the NAT rules, and conntrack applies the same translation to every later packet in both directions.</p>
+
+  <h2 id="nft">10. nftables: writing the rules</h2>
+  <p><strong>nftables</strong> (the <code>nft</code> command) is the current Linux firewall framework, replacing iptables. On Ubuntu and Fedora today, the <code>iptables</code> command is usually <code>iptables-nft</code>, a compatibility layer that writes nftables rules (check with <code>iptables -V</code>: it says <code>(nf_tables)</code>). <strong>ufw</strong> (Ubuntu) and <strong>firewalld</strong> (Fedora) are friendlier front-ends that generate rules for you.</p>
+  <p>The structure is three levels:</p>
+  <ul>
+    <li><strong>Table</strong>: a namespace for your rules, with a family: <code>ip</code> (IPv4), <code>ip6</code>, <code>inet</code> (both at once, usually what you want), <code>arp</code>, <code>bridge</code>, <code>netdev</code>.</li>
+    <li><strong>Chain</strong>: a list of rules. A <em>base chain</em> is attached to a hook with a <code>type</code> (<code>filter</code>, <code>nat</code>, <code>route</code>), a <code>priority</code> (order among chains on the same hook) and a <code>policy</code> (what happens if no rule decides: <code>accept</code> or <code>drop</code>).</li>
+    <li><strong>Rule</strong>: matches (<code>ip saddr 10.0.1.0/24</code>, <code>tcp dport 22</code>, <code>iifname "eth0"</code>, <code>ct state new</code>) followed by statements (<code>counter</code>, <code>log</code>, <code>accept</code>, <code>drop</code>, <code>reject</code>, <code>masquerade</code>, <code>dnat to …</code>). Rules are checked top to bottom; the first verdict wins.</li>
+  </ul>
+  <p>A complete, typical host firewall in one file:</p>
+<pre>table inet host {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    ct state established,related accept      # replies to my own connections
+    ct state invalid drop
+    iifname "lo" accept                      # local traffic
+    ip protocol icmp accept                  # ping, and ICMP errors
+    meta l4proto ipv6-icmp accept            # IPv6 needs ICMPv6 to work at all
+    tcp dport { 22, 443 } ct state new accept
+    counter                                  # count what falls through to the drop policy
+  }
+}</pre>
+  <p>Load it with <code>sudo nft -f file.nft</code>; persist it in <code>/etc/nftables.conf</code> with the <code>nftables</code> service. And two NAT examples a router would use:</p>
+<pre>table ip nat {
+  chain prerouting {
+    type nat hook prerouting priority dstnat;
+    iifname "wan0" tcp dport 8080 dnat to 10.0.2.2:80     # port forward
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat;
+    oifname "wan0" masquerade                             # hide LAN behind my address
+  }
+}</pre>
+  <p>Day-to-day commands: <code>sudo nft list ruleset</code> (everything), <code>sudo nft -a list chain inet host input</code> (with rule <em>handles</em>), <code>sudo nft delete rule inet host input handle 7</code>, <code>sudo nft add rule …</code> (append), <code>sudo nft insert rule …</code> (prepend), <code>sudo nft delete table inet host</code>. <code>reject</code> sends back an error (fast "connection refused") whereas <code>drop</code> stays silent (the client waits for a timeout), which is the refused-versus-timed-out difference from Day 15.</p>
+  <div class="note warm">
+    <p><span class="tag">Don't lock yourself out</span> <code>nft flush ruleset</code> deletes <em>every</em> rule, including the ones Docker, libvirt, firewalld or ufw installed, and a <code>policy drop</code> input chain loaded over SSH without an <code>established</code> rule cuts your own session. On a remote machine, test with a scheduled undo (<code>sleep 120 &amp;&amp; nft delete table inet host &amp;</code>) or firewalld's timeout options. In the lab, all rules live inside a disposable namespace, so you can't break your host.</p>
+  </div>
+
+  <h2 id="trouble">11. A troubleshooting order that works</h2>
+  <p>"I can't reach X" is solved fastest by walking the stack bottom-up and stopping at the first wrong answer:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Question</th><th>Check</th><th>Bad sign</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Is the link up?</td><td><code>ip -br link</code></td><td><code>DOWN</code>, <code>NO-CARRIER</code></td></tr>
+      <tr><td>2</td><td>Do I have an address?</td><td><code>ip -br addr</code></td><td>None, or <code>169.254.x.x</code> (DHCP failed)</td></tr>
+      <tr><td>3</td><td>Is there a route?</td><td><code>ip route get &lt;ip&gt;</code></td><td>"Network is unreachable"</td></tr>
+      <tr><td>4</td><td>Is the next hop answering ARP?</td><td><code>ip neigh</code>, <code>ping &lt;gateway&gt;</code></td><td><code>FAILED</code>, "Destination Host Unreachable"</td></tr>
+      <tr><td>5</td><td>Can I reach the IP?</td><td><code>ping</code>, <code>mtr -n &lt;ip&gt;</code></td><td>Loss starting at some hop</td></tr>
+      <tr><td>6</td><td>Does the name resolve correctly?</td><td><code>getent hosts &lt;name&gt;</code>, then <code>dig</code></td><td>No answer, wrong address, slow</td></tr>
+      <tr><td>7</td><td>Is the port open?</td><td><code>nc -vz host port</code>, <code>curl -v</code></td><td>Refused = nothing listening; timeout = filtered</td></tr>
+      <tr><td>8</td><td>Is a firewall dropping it?</td><td><code>nft list ruleset</code> counters, both ends</td><td>A drop counter rising</td></tr>
+      <tr><td>9</td><td>What's really on the wire?</td><td><code>tcpdump -ni &lt;if&gt; host &lt;ip&gt;</code></td><td>Requests out, nothing back</td></tr>
+    </tbody>
+  </table></div>
+  <p>Two habits make this faster. Test by <strong>IP before name</strong> (<code>ping 1.1.1.1</code> working while <code>ping example.com</code> fails means DNS, not the network). And capture on <strong>both sides</strong>: if a request arrives at the server but the reply never reaches the client, look at the server's return route and the firewalls in between (Challenge A).</p>
+
+  <h2 id="pro">12. Pro corner</h2>
+  <ul>
+    <li><strong>Reverse path filtering:</strong> <code>net.ipv4.conf.*.rp_filter</code> drops packets arriving on an interface the kernel wouldn't use to <em>reply</em> to that source. It blocks spoofing but also breaks asymmetric multi-homed setups; value 2 ("loose") is a common compromise.</li>
+    <li><strong>MTU and PMTUD:</strong> if a path has a smaller MTU (VPNs, PPPoE), large packets need ICMP "fragmentation needed" messages to come back. Firewalls that drop all ICMP break this, causing connections that do the handshake and then hang on big transfers. Test with <code>ping -M do -s 1472 host</code>; <code>tracepath</code> reports the path MTU.</li>
+    <li><strong>conntrack table full:</strong> busy NAT gateways log <code>nf_conntrack: table full, dropping packet</code>. Check <code>sysctl net.netfilter.nf_conntrack_count</code> against <code>nf_conntrack_max</code>, and <code>conntrack -S</code>.</li>
+    <li><strong>Docker and the firewall:</strong> Docker publishes ports with DNAT in prerouting and filters in forward, so a ufw "deny" on input doesn't stop traffic to a published container port. Bind sensitive containers to <code>127.0.0.1:port:port</code>.</li>
+    <li><strong>ECMP:</strong> <code>ip route add default nexthop via A nexthop via B</code> spreads flows across several gateways by hash.</li>
+    <li><strong>nft sets and maps</strong> make large rule sets fast: <code>ip saddr @blocklist drop</code> with a set of thousands of addresses is one hash lookup, not thousands of rules. <code>nft monitor trace</code> with <code>meta nftrace set 1</code> shows which rule each packet hit.</li>
+    <li><strong>Fast paths:</strong> nftables <em>flowtables</em> let established flows skip most of the stack; XDP and tc-BPF programs (Day 27) can drop or redirect packets in the driver, before netfilter. Cilium uses eBPF instead of iptables for Kubernetes networking.</li>
+  </ul>
+
+  <h2 id="recap">13. Recap and quiz</h2>
+  <ul>
+    <li>Each connection needs: name → address (NSS, user space), route, firewall verdict, next-hop MAC (ARP).</li>
+    <li>A prefix like <code>/24</code> says which addresses are on-link; adding an address adds a <code>proto kernel scope link</code> route.</li>
+    <li>Routing is longest-prefix match, then metric. <code>ip route get</code> shows the real decision. No route → "Network is unreachable", locally.</li>
+    <li>A router forwards only with <code>ip_forward=1</code>, decrementing TTL; TTL 0 → "Time to live exceeded" (how traceroute works).</li>
+    <li><code>ip rule</code> picks among tables; the <code>local</code> table holds your own addresses.</li>
+    <li>ARP maps on-link IPs to MACs; the IP destination stays the final host, the MAC destination is the next hop. FAILED → "Destination Host Unreachable" from yourself.</li>
+    <li><code>getaddrinfo</code> follows <code>nsswitch.conf</code>: <code>/etc/hosts</code>, then DNS via <code>resolv.conf</code> (often systemd-resolved at 127.0.0.53). <code>getent</code> = what apps see; <code>dig</code> bypasses <code>/etc/hosts</code>.</li>
+    <li>Netfilter hooks: prerouting, input, forward, output, postrouting. Conntrack gives states; allow <code>established,related</code> first. NAT applies to a connection's first packet only.</li>
+    <li>nftables: table (family) → chain (hook, priority, policy) → rules (match + verdict). <code>drop</code> = timeout, <code>reject</code> = refused.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. <code>ping 1.1.1.1</code> works but <code>ping example.com</code> says "Temporary failure in name resolution". Where do you look?</summary><p>Routing and the link are fine; name resolution is broken. Check <code>/etc/resolv.conf</code> and <code>resolvectl status</code> (which DNS servers?), try <code>dig @1.1.1.1 example.com</code> (does a public resolver work?), and <code>systemctl status systemd-resolved</code>.</p></details>
+  <details><summary>2. Your routing table has <code>10.0.0.0/8 via 192.168.1.254</code> and <code>default via 192.168.1.1</code>. Which gateway does a packet to 10.20.30.40 use, and to 11.0.0.1?</summary><p>10.20.30.40 matches both; <code>/8</code> is longer than <code>/0</code>, so it goes via 192.168.1.254. 11.0.0.1 matches only the default, so via 192.168.1.1. Confirm with <code>ip route get</code>.</p></details>
+  <details><summary>3. <code>ping 192.168.1.77</code> prints "From 192.168.1.42 icmp_seq=1 Destination Host Unreachable", and 192.168.1.42 is your own address. What happened?</summary><p>192.168.1.77 is on your own subnet, so your kernel ARPed for it directly and got no answer (the neighbour entry becomes FAILED). Your own kernel generated the error. The host is off, the address is wrong, or it's on a different VLAN or Wi-Fi isolation is on.</p></details>
+  <details><summary>4. You added <code>10.1.2.3 db.internal</code> to <code>/etc/hosts</code>. <code>curl http://db.internal</code> uses it, but <code>dig db.internal</code> says NXDOMAIN. Is something broken?</summary><p>No. <code>dig</code> asks a DNS server directly and doesn't read <code>/etc/hosts</code>; curl uses <code>getaddrinfo</code>, which follows NSS (<code>files</code> first). Use <code>getent hosts db.internal</code> to see what applications get.</p></details>
+  <details><summary>5. A Linux box has two interfaces and correct routes, yet traffic from one LAN to the other goes nowhere. <code>tcpdump</code> shows packets arriving on the first interface but never leaving the second. Two likely causes?</summary><p><code>net.ipv4.ip_forward</code> is 0 (the kernel drops packets not addressed to it), or a firewall's <code>forward</code> chain drops them (check <code>nft list ruleset</code> counters, and Docker/firewalld rules that set the forward policy to drop).</p></details>
+  <details><summary>6. Your new firewall has <code>policy drop</code> on input and allows <code>tcp dport 22</code>. SSH works, but <code>apt update</code> now hangs. Why?</summary><p>The replies to your own outgoing connections (HTTP from mirrors, DNS answers) come in on input and match no rule, so the drop policy eats them. Add <code>ct state established,related accept</code> as the first rule.</p></details>
+  <details><summary>7. You set up a port forward with DNAT and a masquerade rule, but the nat chain's counter shows only 1 packet after a long download. Bug?</summary><p>No. NAT rules see only the first packet of each connection; conntrack applies the translation to all later packets. One connection = one count.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: build a three-network internet in your laptop</h2>
+    <p>You'll use <strong>network namespaces</strong>: each one has its own interfaces, routes, ARP table and firewall, completely separate from your real network. A <strong>veth</strong> pair is a virtual cable: what goes in one end comes out the other. You'll build the topology from section 4: <code>red</code> and <code>blue</code> on two subnets, and a <code>router</code> between them. Nothing touches your real interfaces, routes or firewall, and your host's ufw or firewalld rules don't apply inside the namespaces.</p>
+    <p><strong>Install</strong> (most are usually present): Ubuntu/Debian <code>sudo apt install iproute2 iputils-ping nftables tcpdump conntrack curl strace python3</code>; Fedora <code>sudo dnf install iproute iputils nftables tcpdump conntrack-tools curl strace python3</code>. Exercises 4 to 11 need <code>sudo</code>, because creating namespaces is a root operation. The only file created outside your home directory is <code>/etc/netns/red/hosts</code> (exercise 8), removed at clean-up.</p>
+    <p>Outputs marked "verified" were captured by running these exact commands (Ubuntu 24.04, kernel 6.x). MAC addresses, timestamps and IDs differ on every run. Exercises 1 to 3 look at your real machine and show typical output.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+    <div class="ex"><h3>1. Your machine's routes <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>ip route
+<span class="p">$ </span>ip route get 1.1.1.1
+<span class="p">$ </span>ip route get 127.0.0.1
+<span class="p">$ </span>ip rule
+<span class="p">$ </span>ip route show table local | head -4</pre>
+<pre class="out">default via 192.168.1.1 dev wlp2s0 proto dhcp src 192.168.1.42 metric 600
+192.168.1.0/24 dev wlp2s0 proto kernel scope link src 192.168.1.42 metric 600
+1.1.1.1 via 192.168.1.1 dev wlp2s0 src 192.168.1.42 uid 1000
+    cache
+local 127.0.0.1 dev lo src 127.0.0.1 uid 1000
+    cache &lt;local&gt;
+0:	from all lookup local
+32766:	from all lookup main
+32767:	from all lookup default
+local 127.0.0.0/8 dev lo proto kernel scope host src 127.0.0.1
+local 127.0.0.1 dev lo proto kernel scope host src 127.0.0.1
+broadcast 127.255.255.255 dev lo proto kernel scope link src 127.0.0.1
+local 192.168.1.42 dev wlp2s0 proto kernel scope host src 192.168.1.42</pre>
+      <p><strong>Look for:</strong> your default gateway, the on-link route the kernel added for your subnet, and that 127.0.0.1 is answered from the <code>local</code> table. If you have a VPN, Docker (<code>docker0</code>, 172.17.0.0/16) or libvirt (<code>virbr0</code>), you'll see their routes too. Pick an address on each route and confirm with <code>ip route get</code> that longest-prefix match picks what you expect.</p>
+    </div>
+
+    <div class="ex"><h3>2. Your neighbours <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>ip neigh
+<span class="p">$ </span>GW=$(ip route show default | awk '{print $3; exit}'); echo "gateway: $GW"
+<span class="p">$ </span>ping -c1 -q "$GW" &gt;/dev/null; ip neigh show "$GW"</pre>
+<pre class="out">192.168.1.1 dev wlp2s0 lladdr 9c:53:22:01:02:03 REACHABLE
+fe80::9e53:22ff:fe01:203 dev wlp2s0 lladdr 9c:53:22:01:02:03 router STALE
+gateway: 192.168.1.1
+192.168.1.1 dev wlp2s0 lladdr 9c:53:22:01:02:03 REACHABLE</pre>
+      <p><strong>Look for:</strong> the gateway's MAC address. Notice that you have no entries for internet hosts you've visited: only on-link machines ever appear here. The IPv6 entry with <code>router</code> comes from Neighbor Discovery.</p>
+    </div>
+
+    <div class="ex"><h3>3. Your resolver setup <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>ls -l /etc/resolv.conf
+<span class="p">$ </span>grep -v '^#' /etc/resolv.conf
+<span class="p">$ </span>grep ^hosts /etc/nsswitch.conf
+<span class="p">$ </span>resolvectl dns
+<span class="p">$ </span>getent ahostsv4 example.com | head -2
+<span class="p">$ </span>time getent hosts example.com &gt;/dev/null; time getent hosts example.com &gt;/dev/null</pre>
+<pre class="out">lrwxrwxrwx 1 root root 39 … /etc/resolv.conf -&gt; ../run/systemd/resolve/stub-resolv.conf
+nameserver 127.0.0.53
+options edns0 trust-ad
+hosts:          files mdns4_minimal [NOTFOUND=return] dns
+Global:
+Link 2 (wlp2s0): 192.168.1.1
+&lt;address&gt;   STREAM example.com
+&lt;address&gt;   DGRAM
+real	0m0.041s
+real	0m0.006s</pre>
+      <p><strong>Look for:</strong> where resolv.conf really points, the real upstream server per interface (only <code>resolvectl</code> shows it), and that the second lookup is much faster, because systemd-resolved cached it. If <code>resolvectl</code> isn't found, your system doesn't use systemd-resolved, and resolv.conf lists real servers directly. On Fedora the <code>hosts:</code> line will mention <code>resolve</code> instead of <code>mdns4_minimal</code>.</p>
+    </div>
+
+    <div class="ex"><h3>4. Build the lab network <label><input type="checkbox" id="ex4"> done</label></h3>
+      <p>First, three tiny helper functions so <code>red CMD</code> runs CMD inside the red namespace. They last only in this terminal; if you open a new one, paste them again.</p>
+<pre><span class="p">$ </span>red()    { sudo ip netns exec red    "$@"; }
+<span class="p">$ </span>blue()   { sudo ip netns exec blue   "$@"; }
+<span class="p">$ </span>router() { sudo ip netns exec router "$@"; }</pre>
+      <p>Now create the namespaces, the two virtual cables, and plug them in:</p>
+<pre><span class="p">$ </span>for n in red blue router; do sudo ip netns add $n; done
+<span class="p">$ </span>sudo ip link add red0 type veth peer name r-red
+<span class="p">$ </span>sudo ip link add blue0 type veth peer name r-blue
+<span class="p">$ </span>sudo ip link set red0 netns red;   sudo ip link set r-red netns router
+<span class="p">$ </span>sudo ip link set blue0 netns blue; sudo ip link set r-blue netns router
+<span class="p">$ </span>red    ip addr add 10.0.1.2/24 dev red0
+<span class="p">$ </span>blue   ip addr add 10.0.2.2/24 dev blue0
+<span class="p">$ </span>router ip addr add 10.0.1.1/24 dev r-red
+<span class="p">$ </span>router ip addr add 10.0.2.1/24 dev r-blue
+<span class="p">$ </span>for n in red blue router; do sudo ip -n $n link set lo up; done
+<span class="p">$ </span>red ip link set red0 up; blue ip link set blue0 up
+<span class="p">$ </span>router ip link set r-red up; router ip link set r-blue up
+<span class="p">$ </span>ip netns list
+<span class="p">$ </span>red ip -br addr; red ip route</pre>
+<pre class="out">red (id: 0)
+router (id: 1)
+blue (id: 2)
+lo               UNKNOWN        127.0.0.1/8
+red0@if9         UP             10.0.1.2/24
+10.0.1.0/24 dev red0 proto kernel scope link src 10.0.1.2</pre>
+      <p><strong>Look for:</strong> (verified; the order and ids may differ, and with IPv6 enabled you'll also see <code>::1/128</code> and an <code>fe80::</code> address) red sees only its own two interfaces, none of your real ones. The on-link route appeared by itself the moment you added the address. Run plain <code>ip -br link</code> on the host: <code>red0</code> and friends are gone from your host, because they moved into the namespaces.</p>
+    </div>
+
+    <div class="ex"><h3>5. "Network is unreachable" <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>red ping -c1 -W1 10.0.1.1
+<span class="p">$ </span>red ping -c1 -W1 10.0.2.2
+<span class="p">$ </span>red ip route get 10.0.2.2</pre>
+<pre class="out">64 bytes from 10.0.1.1: icmp_seq=1 ttl=64 time=0.075 ms
+ping: connect: Network is unreachable
+RTNETLINK answers: Network is unreachable</pre>
+      <p>(Verified.) The router on red's own subnet answers; blue's subnet has no route, so red's kernel refuses before sending anything. Fix it by giving both ends a default route through the router:</p>
+<pre><span class="p">$ </span>red  ip route add default via 10.0.1.1
+<span class="p">$ </span>blue ip route add default via 10.0.2.1
+<span class="p">$ </span>red ip route get 10.0.2.2</pre>
+<pre class="out">10.0.2.2 via 10.0.1.1 dev red0 src 10.0.1.2 uid 0
+    cache</pre>
+    </div>
+
+    <div class="ex"><h3>6. A router that doesn't route <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>router sysctl net.ipv4.ip_forward
+<span class="p">$ </span>router nstat -n
+<span class="p">$ </span>red ping -c2 -W1 10.0.2.2 | tail -2
+<span class="p">$ </span>router nstat | grep -E 'InReceives|AddrErrors'</pre>
+<pre class="out">net.ipv4.ip_forward = 0
+2 packets transmitted, 0 received, 100% packet loss, time 1018ms
+IpInReceives                    2                  0.0
+IpInAddrErrors                  2                  0.0</pre>
+      <p>(Verified.) Each namespace has its own sysctls, and forwarding starts off. The router received the packets, saw they weren't addressed to it, and counted them as address errors. Turn it into a router:</p>
+<pre><span class="p">$ </span>router sysctl -w net.ipv4.ip_forward=1
+<span class="p">$ </span>red ping -c2 -W1 10.0.2.2
+<span class="p">$ </span>red ping -c1 -t1 10.0.2.2</pre>
+<pre class="out">64 bytes from 10.0.2.2: icmp_seq=1 ttl=63 time=0.064 ms
+64 bytes from 10.0.2.2: icmp_seq=2 ttl=63 time=0.052 ms
+From 10.0.1.1 icmp_seq=1 Time to live exceeded</pre>
+      <p><strong>Look for:</strong> (verified) <code>ttl=63</code>: blue's reply started at 64 and lost one on the way through the router. With <code>-t1</code> the TTL hits zero at the router, which reports back, exactly what traceroute uses. This <code>sysctl</code> changes only the router namespace; your host's setting is untouched (check with plain <code>sysctl net.ipv4.ip_forward</code>).</p>
+    </div>
+
+    <div class="ex"><h3>7. Watch ARP on the wire <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>red ip neigh
+<span class="p">$ </span>red ip neigh flush all
+<span class="p">$ </span>red timeout 3 tcpdump -n -e -i red0 -c 4 2&gt;/dev/null &amp; sleep 0.5
+<span class="p">$ </span>red ping -c1 -W1 10.0.2.2 &gt;/dev/null; wait</pre>
+<pre class="out">10.0.1.1 dev red0 lladdr 32:8e:86:83:ae:f3 REACHABLE
+… 8a:0e:ae:78:11:6c &gt; ff:ff:ff:ff:ff:ff, ethertype ARP (0x0806), length 42: Request who-has 10.0.1.1 tell 10.0.1.2, length 28
+… 32:8e:86:83:ae:f3 &gt; 8a:0e:ae:78:11:6c, ethertype ARP (0x0806), length 42: Reply 10.0.1.1 is-at 32:8e:86:83:ae:f3, length 28
+… 8a:0e:ae:78:11:6c &gt; 32:8e:86:83:ae:f3, ethertype IPv4 (0x0800), length 98: 10.0.1.2 &gt; 10.0.2.2: ICMP echo request, …
+… 32:8e:86:83:ae:f3 &gt; 8a:0e:ae:78:11:6c, ethertype IPv4 (0x0800), length 98: 10.0.2.2 &gt; 10.0.1.2: ICMP echo reply, …</pre>
+      <p><strong>Look for:</strong> (verified) <code>-e</code> prints MAC addresses. The broadcast question, the unicast answer, then the ping: IP destination 10.0.2.2, but MAC destination the router's. Red never asks for blue's MAC. Now ARP for someone who isn't there:</p>
+<pre><span class="p">$ </span>red ping -c4 10.0.1.99 2&gt;&amp;1 | grep -m2 From
+<span class="p">$ </span>red ip neigh show 10.0.1.99</pre>
+<pre class="out">From 10.0.1.2 icmp_seq=1 Destination Host Unreachable
+From 10.0.1.2 icmp_seq=2 Destination Host Unreachable
+10.0.1.99 dev red0 FAILED</pre>
+      <p>(Verified.) The error comes from red's <em>own</em> address: ARP failed, so the kernel gave up locally. Run <code>red ip neigh show 10.0.1.99</code> again within the first second of a new ping and you can catch the <code>INCOMPLETE</code> state.</p>
+    </div>
+
+    <div class="ex"><h3>8. Names: /etc/hosts per namespace, and what the resolver reads <label><input type="checkbox" id="ex8"> done</label></h3>
+      <p><code>ip netns exec</code> has a handy feature: files in <code>/etc/netns/NAME/</code> are bind-mounted over <code>/etc</code> for commands run in that namespace. Give red its own hosts file, and start a web server in blue:</p>
+<pre><span class="p">$ </span>sudo mkdir -p /etc/netns/red
+<span class="p">$ </span>echo '10.0.2.2  blue.lab blue' | sudo tee /etc/netns/red/hosts
+<span class="p">$ </span>blue python3 -m http.server 8080 --bind 10.0.2.2 &gt;/dev/null 2&gt;&amp;1 &amp;
+<span class="p">$ </span>red getent hosts blue.lab
+<span class="p">$ </span>getent hosts blue.lab; echo "host rc=$?"
+<span class="p">$ </span>red curl -s -o /dev/null -w '%{http_code}\n' http://blue.lab:8080/
+<span class="p">$ </span>red strace -e trace=openat getent ahosts blue.lab 2&gt;&amp;1 | grep -E 'nsswitch|resolv|hosts'</pre>
+<pre class="out">10.0.2.2  blue.lab blue
+10.0.2.2        blue.lab blue
+host rc=2
+200
+openat(AT_FDCWD, "/etc/nsswitch.conf", O_RDONLY|O_CLOEXEC) = 3
+openat(AT_FDCWD, "/etc/resolv.conf", O_RDONLY|O_CLOEXEC) = 3
+openat(AT_FDCWD, "/etc/hosts", O_RDONLY|O_CLOEXEC) = 3</pre>
+      <p><strong>Look for:</strong> (verified) red resolves <code>blue.lab</code>, your host doesn't (exit code 2 = not found), and <code>strace</code> shows the NSS chain from section 7: read nsswitch.conf, then resolv.conf, then <code>/etc/hosts</code> (red's private copy). On your machine you may also see NSS module libraries being opened. Bonus: <code>red getent hosts example.com</code> fails (exit code 2). Why? (Red has no route to the internet, and if your resolv.conf says 127.0.0.53, red's own loopback has no resolver listening on it.)</p>
+    </div>
+
+    <div class="ex"><h3>9. A firewall on the router <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>Block pings from red to blue, but nothing else, in the router's forward hook:</p>
+<pre><span class="p">$ </span>router nft -f - &lt;&lt;'EOF'
+table inet lab {
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ip saddr 10.0.1.0/24 ip daddr 10.0.2.0/24 icmp type echo-request counter drop
+  }
+}
+EOF
+<span class="p">$ </span>red ping -c2 -W1 10.0.2.2 | tail -2
+<span class="p">$ </span>blue ping -c2 -W1 10.0.1.2 | tail -2
+<span class="p">$ </span>red curl -s -o /dev/null -w '%{http_code}\n' http://10.0.2.2:8080/
+<span class="p">$ </span>router nft -a list ruleset</pre>
+<pre class="out">2 packets transmitted, 0 received, 100% packet loss, time 1013ms
+
+2 packets transmitted, 2 received, 0% packet loss, time 1012ms
+rtt min/avg/max/mdev = 0.057/0.062/0.068/0.005 ms
+200
+table inet lab { # handle 1
+	chain forward { # handle 1
+		type filter hook forward priority filter; policy accept;
+		ip saddr 10.0.1.0/24 ip daddr 10.0.2.0/24 icmp type echo-request counter packets 2 bytes 168 drop # handle 2
+	}
+}</pre>
+      <p><strong>Look for:</strong> (verified) red→blue pings are dropped (2 packets counted), blue→red works, and HTTP still works. Run <code>sudo nft list ruleset</code> on the host: none of this appears there. Change <code>drop</code> to <code>reject</code> (delete rule handle 2, add the new one) and ping again: you now get an immediate error instead of silence. For example, <code>router nft add rule inet lab forward ip saddr 10.0.1.0/24 icmp type echo-request reject</code> gives (verified) <code>From 10.0.1.1 icmp_seq=1 Destination Port Unreachable</code>.</p>
+<pre><span class="p">$ </span>router nft delete table inet lab</pre>
+    </div>
+
+    <div class="ex"><h3>10. NAT: hide red behind the router <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>router nft -f - &lt;&lt;'EOF'
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "r-blue" counter masquerade
+  }
+}
+EOF
+<span class="p">$ </span>red curl -s -o /dev/null http://10.0.2.2:8080/
+<span class="p">$ </span>blue ss -tan state time-wait
+<span class="p">$ </span>router conntrack -L 2&gt;/dev/null | grep 8080
+<span class="p">$ </span>router nft list ruleset | grep counter</pre>
+<pre class="out">Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+0      0           10.0.2.2:8080     10.0.2.1:47442
+tcp      6 112 TIME_WAIT src=10.0.1.2 dst=10.0.2.2 sport=47442 dport=8080 src=10.0.2.2 dst=10.0.2.1 sport=8080 dport=47442 [ASSURED] mark=0 use=1
+		oifname "r-blue" counter packets 1 bytes 60 masquerade</pre>
+      <p><strong>Look for:</strong> (verified) blue thinks the connection came from <strong>10.0.2.1</strong>, the router, not red. Conntrack shows both views: the original direction (red → blue) and the expected reply (blue → 10.0.2.1), which is how the router knows to rewrite replies back to red. The counter shows <strong>1 packet</strong> for a whole HTTP exchange: only the first packet goes through NAT rules. This is exactly what your home router does for every device. (Blue may also list earlier connections from 10.0.1.2.)</p>
+<pre><span class="p">$ </span>router nft delete table ip nat</pre>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the one-way street</h4>
+<pre><span class="p">$ </span>blue ip route del default
+<span class="p">$ </span>red ping -c2 -W1 10.0.2.2 | tail -2</pre>
+      <p>Red's pings now fail. Red's routes are unchanged and the router still forwards. Prove where the packets get lost using <code>tcpdump</code> on the router's <code>r-blue</code> interface and <code>nstat</code> in blue, explain why, and fix it. Then answer: why can blue still ping the router at 10.0.2.1?</p>
+      <details><summary>Hint</summary><p>Run <code>router timeout 3 tcpdump -n -i r-blue icmp &amp;</code> during the ping. Do requests reach blue? Do replies leave? Then <code>blue ip route get 10.0.1.2</code>.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">IP 10.0.1.2 &gt; 10.0.2.2: ICMP echo request, id 461, seq 1, length 64
+IP 10.0.1.2 &gt; 10.0.2.2: ICMP echo request, id 461, seq 2, length 64
+IcmpInEchos                     2                  0.0
+RTNETLINK answers: Network is unreachable</pre>
+        <p>(Verified.) Requests reach blue (blue's <code>nstat</code> counts <code>IcmpInEchos 2</code>) but no replies ever appear on the wire: blue has no route back to 10.0.1.0/24, so it can't send the reply. Routing is decided independently in each direction, and every hop needs a path both ways. Blue can still reach 10.0.2.1 because that's on its own subnet (the kernel-added on-link route). Fix: <code>blue ip route add default via 10.0.2.1</code>. In real life this is the classic "the server got my request but I never got an answer": a missing return route, asymmetric routing with <code>rp_filter</code>, or a firewall on the return path.</p>
+      </details>
+
+      <h4>Challenge B: the firewall that lets nothing back</h4>
+      <p>A colleague wrote a "secure" router policy: drop everything forwarded, except red's connections to blue's web server.</p>
+<pre><span class="p">$ </span>router nft -f - &lt;&lt;'EOF'
+table inet lab {
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    iifname "r-red" oifname "r-blue" tcp dport 8080 counter accept
+  }
+}
+EOF
+<span class="p">$ </span>red curl -sS -m3 -o /dev/null http://10.0.2.2:8080/</pre>
+      <p>The rule's counter goes up, yet curl times out. Find out what's happening on blue's side with <code>ss</code>, and fix the ruleset with one added rule (no changes to the existing rule).</p>
+      <details><summary>Hint</summary><p>Run <code>blue ss -tan</code> right after the curl. Which TCP state is the server's side stuck in (Day 15, section 4)? Which packet of the handshake is going in the other direction, and which rule would accept it?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">curl: (28) Connection timed out after 3002 milliseconds
+State     Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+SYN-RECV  0      0           10.0.2.2:8080     10.0.1.2:34620</pre>
+        <p>(Verified.) Blue got the SYN and answered with SYN-ACK, so it sits in <code>SYN-RECV</code>. But the SYN-ACK travels from <code>r-blue</code> to <code>r-red</code>, which the only rule doesn't match, so the drop policy kills it, and curl retries until it gives up. Fix it with the stateful rule from section 9:</p>
+<pre><span class="p">$ </span>router nft add rule inet lab forward ct state established,related counter accept
+<span class="p">$ </span>red curl -s -o /dev/null -w '%{http_code}\n' http://10.0.2.2:8080/
+200</pre>
+        <p>(Verified.) Conntrack recognises the SYN-ACK as part of a connection it already saw, so the new rule accepts it and all later packets in both directions. In a real ruleset, put this rule <em>first</em> (use <code>insert</code> instead of <code>add</code>), so most packets match it immediately. Then <code>router nft delete table inet lab</code>.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>sudo pkill -f 'http.server 8080'
+<span class="p">$ </span>for n in red blue router; do sudo ip netns del $n; done
+<span class="p">$ </span>sudo rm -rf /etc/netns/red
+<span class="p">$ </span>ip netns list</pre>
+    <p>Deleting a namespace destroys its interfaces (both ends of each veth), routes, neighbour entries, firewall rules and conntrack table. <code>ip netns list</code> should print nothing. Your real network was never touched.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Add a port forward: in the router, DNAT TCP port 9000 arriving on <code>r-red</code> to 10.0.2.2:8080, then <code>red curl http://10.0.1.1:9000/</code>.</li>
+      <li>Add a fourth namespace <code>green</code> on 10.0.3.0/24 behind a second router chained after blue's, and make red reach it. How many routes does each namespace need? What TTL arrives?</li>
+      <li>Give red internet access through your host: a veth from the host into the router, masquerade on your real uplink, and <code>ip_forward</code> on the host. (This changes your host's firewall and sysctl, so note what you change and undo it.) This is, in essence, what Docker does for every container.</li>
+      <li>Run <code>dig +trace example.com</code> on your host and identify the root, <code>.com</code> and authoritative steps.</li>
+      <li>Read <code>man 8 ip-route</code>, <code>man 5 nsswitch.conf</code>, <code>man 5 resolv.conf</code> and <code>man 8 nft</code>.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 17:</strong> networking part 3: what really happens during an SSH login and a TLS handshake, certificates and keys, and a full troubleshooting session with <code>tcpdump</code> and friends.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day16-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

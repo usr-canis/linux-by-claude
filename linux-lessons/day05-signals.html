@@ -1,0 +1,736 @@
+<title>Linux Day 5: Signals</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 5 of 30</div>
+  <h1>Signals, jobs and terminals: what Ctrl+C really does</h1>
+  <p class="lede">You press <kbd>Ctrl</kbd>+<kbd>C</kbd> and a program stops. You close a terminal window and everything in it dies, except the thing you started with <code>nohup</code>. You run <code>kill</code> and a server shuts down cleanly, while <code>kill -9</code> leaves a mess. All of this is one mechanism, <strong>signals</strong>, plus a bit of terminal bookkeeping called <strong>sessions</strong> and <strong>process groups</strong>. Today you learn both well enough to predict every one of those behaviours.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 1 (pty), Day 4 (processes, states)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#what">What a signal is</a></li>
+      <li><a href="#list">The signals you'll actually meet</a></li>
+      <li><a href="#delivery">How a signal is delivered</a></li>
+      <li><a href="#kill">Sending signals: kill and friends</a></li>
+      <li><a href="#term">TERM first, KILL last</a></li>
+      <li><a href="#tty">The terminal turns keys into signals</a></li>
+      <li><a href="#sessions">Sessions and process groups</a></li>
+      <li><a href="#jobs">Job control: fg, bg, Ctrl+Z</a></li>
+      <li><a href="#hup">Hangup: surviving a closed terminal</a></li>
+      <li><a href="#trap">Signals in your own scripts: trap</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="what">1. What a signal is</h2>
+  <p>A signal is a tiny, asynchronous notification sent to a process. "Tiny" because it carries almost no data: essentially just a number, like 15 or 9. "Asynchronous" because it can arrive at any moment, in the middle of whatever the process is doing, much like a phone ringing.</p>
+  <p>Signals come from three places:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="Three sources send signals to a process: the kernel (SIGSEGV on bad memory access, SIGPIPE on writing to a closed pipe, SIGCHLD when a child exits), the terminal driver (SIGINT on Ctrl+C, SIGTSTP on Ctrl+Z, SIGHUP on hangup, SIGWINCH on resize), and other processes via kill (SIGTERM, SIGKILL, SIGUSR1).">
+        <defs>
+          <marker id="s1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="15" y="15" width="250" height="60" rx="6" class="box-w"/>
+        <text x="140" y="40" text-anchor="middle" class="th">the kernel itself</text>
+        <text x="140" y="60" text-anchor="middle" class="ts">SIGSEGV · SIGPIPE · SIGCHLD · SIGFPE</text>
+        <rect x="15" y="88" width="250" height="60" rx="6" class="box"/>
+        <text x="140" y="113" text-anchor="middle" class="th">the terminal (tty layer)</text>
+        <text x="140" y="133" text-anchor="middle" class="ts">SIGINT · SIGTSTP · SIGHUP · SIGWINCH</text>
+        <rect x="15" y="161" width="250" height="60" rx="6" class="box"/>
+        <text x="140" y="186" text-anchor="middle" class="th">another process: kill()</text>
+        <text x="140" y="206" text-anchor="middle" class="ts">SIGTERM · SIGKILL · SIGUSR1 · SIGHUP</text>
+        <rect x="490" y="80" width="250" height="76" rx="8" class="box-a"/>
+        <text x="615" y="110" text-anchor="middle" class="th">target process</text>
+        <text x="615" y="132" text-anchor="middle" class="ts">default action, ignore, or run handler</text>
+        <line x1="265" y1="45" x2="488" y2="100" class="la" marker-end="url(#s1)"/>
+        <line x1="265" y1="118" x2="488" y2="118" class="la" marker-end="url(#s1)"/>
+        <line x1="265" y1="191" x2="488" y2="138" class="la" marker-end="url(#s1)"/>
+        <text x="380" y="62" class="ts">"you did something bad"</text>
+        <text x="350" y="112" class="ts">"the user pressed a key"</text>
+        <text x="345" y="186" class="ts">"please stop / reload"</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>For each signal, a process can do one of three things: let the <strong>default action</strong> happen, <strong>ignore</strong> it, or <strong>catch</strong> it by running its own handler function. Two signals can't be caught or ignored: <code>SIGKILL</code> and <code>SIGSTOP</code>. They're the kernel's emergency brakes.</p>
+
+  <h2 id="list">2. The signals you'll actually meet</h2>
+  <p>There are 31 classic signals plus 33 "real-time" ones. These are the ones that matter day to day. Numbers are for x86 and ARM; a few differ on rare architectures, so scripts should use names.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Name</th><th>Default</th><th>Typical cause / meaning</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>SIGHUP</code></td><td>terminate</td><td>The terminal hung up. Daemons often treat it as "reload your config".</td></tr>
+      <tr><td>2</td><td><code>SIGINT</code></td><td>terminate</td><td><kbd>Ctrl</kbd>+<kbd>C</kbd>: "interrupt", the user wants this to stop.</td></tr>
+      <tr><td>3</td><td><code>SIGQUIT</code></td><td>core dump</td><td><kbd>Ctrl</kbd>+<kbd>\</kbd>: quit and leave a core dump for debugging.</td></tr>
+      <tr><td>6</td><td><code>SIGABRT</code></td><td>core dump</td><td>The program called <code>abort()</code>, often from a failed <code>assert</code>.</td></tr>
+      <tr><td>9</td><td><code>SIGKILL</code></td><td>terminate</td><td>Unconditional kill. Can't be caught, blocked or ignored.</td></tr>
+      <tr><td>10 / 12</td><td><code>SIGUSR1</code> / <code>SIGUSR2</code></td><td>terminate</td><td>No fixed meaning; programs define their own (dd prints progress on USR1).</td></tr>
+      <tr><td>11</td><td><code>SIGSEGV</code></td><td>core dump</td><td>Invalid memory access ("segmentation fault", memory guide).</td></tr>
+      <tr><td>13</td><td><code>SIGPIPE</code></td><td>terminate</td><td>Wrote to a pipe nobody reads (Day 1: <code>yes | head</code>).</td></tr>
+      <tr><td>14</td><td><code>SIGALRM</code></td><td>terminate</td><td>A timer set with <code>alarm()</code> went off.</td></tr>
+      <tr><td>15</td><td><code>SIGTERM</code></td><td>terminate</td><td>The polite "please exit". <code>kill</code>'s default.</td></tr>
+      <tr><td>17</td><td><code>SIGCHLD</code></td><td>ignore</td><td>A child exited or stopped (Day 4: zombies and reaping).</td></tr>
+      <tr><td>18</td><td><code>SIGCONT</code></td><td>continue</td><td>Resume if stopped.</td></tr>
+      <tr><td>19</td><td><code>SIGSTOP</code></td><td>stop</td><td>Unconditional pause. Can't be caught.</td></tr>
+      <tr><td>20</td><td><code>SIGTSTP</code></td><td>stop</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>: "terminal stop", a catchable pause request.</td></tr>
+      <tr><td>21 / 22</td><td><code>SIGTTIN</code> / <code>SIGTTOU</code></td><td>stop</td><td>A background job tried to read from (or configure) the terminal.</td></tr>
+      <tr><td>28</td><td><code>SIGWINCH</code></td><td>ignore</td><td>The terminal window was resized; <code>vim</code> and <code>top</code> redraw.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Day 1's exit-code rule ties in here: a process killed by signal N has exit status <strong>128 + N</strong> in the shell. 130 = SIGINT, 137 = SIGKILL, 141 = SIGPIPE, 143 = SIGTERM.</p>
+
+  <h2 id="delivery">3. How a signal is delivered</h2>
+  <p>Sending a signal doesn't run anything immediately. The kernel just sets a bit. Here is the whole path:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 270" role="img" aria-label="kill sets a bit in the target's pending set. If the signal is in the blocked mask, it waits there. When the target next returns from kernel to user mode, the kernel checks pending and not blocked signals, then consults the disposition table: default action (terminate, core, stop, ignore), ignore, or call a user handler, after which sigreturn resumes the interrupted code.">
+        <defs>
+          <marker id="s2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="s2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="15" y="20" width="130" height="50" rx="6" class="box"/>
+        <text x="80" y="42" text-anchor="middle" class="t">kill(pid, 15)</text>
+        <text x="80" y="60" text-anchor="middle" class="ts">sender</text>
+        <rect x="190" y="15" width="170" height="60" rx="6" class="box-w"/>
+        <text x="275" y="38" text-anchor="middle" class="t">pending: …1… (15)</text>
+        <text x="275" y="58" text-anchor="middle" class="ts">one bit per signal</text>
+        <line x1="145" y1="45" x2="188" y2="45" class="ln" marker-end="url(#s2)"/>
+        <rect x="405" y="15" width="170" height="60" rx="6" class="box"/>
+        <text x="490" y="38" text-anchor="middle" class="t">blocked mask?</text>
+        <text x="490" y="58" text-anchor="middle" class="ts">if blocked: stay pending</text>
+        <line x1="360" y1="45" x2="403" y2="45" class="ln" marker-end="url(#s2)"/>
+        <rect x="405" y="105" width="170" height="60" rx="6" class="box-a"/>
+        <text x="490" y="128" text-anchor="middle" class="t">return to user mode</text>
+        <text x="490" y="148" text-anchor="middle" class="ts">syscall end, interrupt, wakeup</text>
+        <line x1="490" y1="75" x2="490" y2="103" class="la" marker-end="url(#s2a)"/>
+        <text x="500" y="94" class="ts">not blocked</text>
+        <rect x="620" y="105" width="125" height="60" rx="6" class="box"/>
+        <text x="682" y="128" text-anchor="middle" class="t">disposition</text>
+        <text x="682" y="148" text-anchor="middle" class="ts">table per signal</text>
+        <line x1="575" y1="135" x2="618" y2="135" class="la" marker-end="url(#s2a)"/>
+        <rect x="190" y="200" width="160" height="56" rx="6" class="box-w"/><text x="270" y="222" text-anchor="middle" class="t">default</text><text x="270" y="241" text-anchor="middle" class="ts">term / core / stop / ign</text>
+        <rect x="380" y="200" width="140" height="56" rx="6" class="box"/><text x="450" y="222" text-anchor="middle" class="t">ignore</text><text x="450" y="241" text-anchor="middle" class="ts">bit cleared, nothing</text>
+        <rect x="550" y="200" width="195" height="56" rx="6" class="box-a"/><text x="647" y="222" text-anchor="middle" class="t">handler()</text><text x="647" y="241" text-anchor="middle" class="ts">then sigreturn → resume</text>
+        <line x1="682" y1="165" x2="270" y2="198" class="ln" marker-end="url(#s2)"/>
+        <line x1="682" y1="165" x2="450" y2="198" class="ln" marker-end="url(#s2)"/>
+        <line x1="682" y1="165" x2="647" y2="198" class="ln" marker-end="url(#s2)"/>
+        <text x="15" y="120" class="ts">A sleeping (S) target is</text>
+        <text x="15" y="137" class="ts">woken up so this can happen.</text>
+        <text x="15" y="154" class="ts">A D-state target isn't:</text>
+        <text x="15" y="171" class="ts">the signal waits (Day 4).</text>
+      </svg>
+    </div>
+  </figure>
+
+  <ul>
+    <li><strong>Pending is a set of bits, not a queue.</strong> If SIGUSR1 is sent five times while blocked, it's delivered once. (Real-time signals 34–64 do queue; section 11.)</li>
+    <li><strong>Blocking is not ignoring.</strong> A blocked signal waits until it's unblocked, then gets delivered. Programs block signals briefly around code that must not be interrupted.</li>
+    <li><strong>Delivery happens on the way back to user mode.</strong> A process stuck in a long system call, like <code>read()</code> on a terminal, gets woken; the call returns early with the error <code>EINTR</code> (or is restarted automatically if the handler was installed with <code>SA_RESTART</code>). That's why robust C code loops on <code>EINTR</code>.</li>
+    <li><strong>Handlers are inherited by fork, reset by exec</strong> (Day 4's table), because the handler code no longer exists after exec. <em>Ignored</em> signals stay ignored across exec. That's exactly how <code>nohup</code> works (section 9).</li>
+  </ul>
+  <p>You can read all of this for any process in <code>/proc/&lt;pid&gt;/status</code>: <code>SigPnd</code>/<code>ShdPnd</code> (pending), <code>SigBlk</code> (blocked), <code>SigIgn</code> (ignored), <code>SigCgt</code> (caught, i.e. has a handler). Each is a 64-bit hex mask where bit N−1 means signal N. Lab exercise 3 decodes your shell's masks.</p>
+
+  <h2 id="kill">4. Sending signals: kill and friends</h2>
+<pre>kill 1234            <span class="c"># SIGTERM (15) to PID 1234</span>
+kill -TERM 1234      <span class="c"># same, by name (also: -s TERM, -15, -SIGTERM)</span>
+kill -HUP $(pidof nginx)   <span class="c"># ask nginx to reload its config</span>
+kill -0 1234         <span class="c"># send nothing; just check the process exists and you may signal it</span>
+kill -- -5678        <span class="c"># NEGATIVE pid: every process in process group 5678</span>
+kill %2              <span class="c"># bash job number 2 (section 8)</span>
+kill -l              <span class="c"># list all signal names; kill -l 143 → TERM</span>
+pkill -TERM -u sam -x python3   <span class="c"># by name, filtered by user, exact match</span>
+killall nginx        <span class="c"># by exact program name (psmisc)</span></pre>
+  <p>Permission rule: you may signal a process if your real or effective UID matches its real or saved UID (Day 3), or you have <code>CAP_KILL</code> (root). That's why you can kill your own processes but get "Operation not permitted" on someone else's.</p>
+  <div class="note warm">
+    <p><span class="tag">Danger</span> <code>kill -9 -1</code> sends SIGKILL to <em>every process you're allowed to signal</em>. As a normal user, that kills your whole desktop session. As root, it takes down nearly the entire system. Never use <code>-1</code> unless you mean it.</p>
+  </div>
+  <p><code>kill</code> is a bash builtin (Day 1). One reason is that it understands job specs like <code>%2</code>; another is that it still works when you've hit the process limit and can't fork a new <code>/usr/bin/kill</code>.</p>
+
+  <h2 id="term">5. TERM first, KILL last</h2>
+  <p>SIGTERM is a <em>request</em>. A well-written program catches it, finishes or abandons its current work, flushes buffers, deletes temp files, closes network connections cleanly, releases locks, and exits. SIGKILL is not a request: the kernel destroys the process wherever it is. No cleanup code runs. Lock files stay, half-written files stay half-written, a database may need recovery on next start.</p>
+  <p>So the professional sequence is always: <strong>TERM, wait, then KILL only if needed</strong>. Every service manager does exactly this:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Tool</th><th>Sends</th><th>Waits</th><th>Then</th></tr></thead>
+    <tbody>
+      <tr><td><code>systemctl stop</code></td><td>SIGTERM (unit's <code>KillSignal=</code>) to the main process, and to the rest of the service's cgroup by default</td><td><code>TimeoutStopSec=</code>, 90 s default</td><td>SIGKILL to everything left</td></tr>
+      <tr><td><code>docker stop</code></td><td>SIGTERM (or the image's <code>STOPSIGNAL</code>)</td><td>10 s (<code>-t</code>)</td><td>SIGKILL</td></tr>
+      <tr><td>Kubernetes pod deletion</td><td>SIGTERM</td><td><code>terminationGracePeriodSeconds</code>, 30 s</td><td>SIGKILL</td></tr>
+      <tr><td>System shutdown</td><td>SIGTERM to everything</td><td>a short timeout</td><td>SIGKILL</td></tr>
+      <tr><td><code>timeout 5 cmd</code></td><td>SIGTERM after 5 s</td><td><code>-k 10</code> for a grace period</td><td>SIGKILL if <code>-k</code> given; exit status 124 on timeout</td></tr>
+    </tbody>
+  </table></div>
+  <p>If your shutdown hangs for exactly 90 seconds with "A stop job is running…", that's a service that ignored SIGTERM, and systemd is waiting out <code>TimeoutStopSec</code> before using SIGKILL.</p>
+  <p>And a reminder from Day 4: even SIGKILL can't kill a process in D state until its I/O returns, and it can't kill a zombie at all.</p>
+
+  <h2 id="tty">6. The terminal turns keys into signals</h2>
+  <p>When you press <kbd>Ctrl</kbd>+<kbd>C</kbd>, no program reads a "Ctrl+C" character. The terminal emulator sends byte <code>0x03</code> down the pty (Day 1), and the kernel's <strong>line discipline</strong> recognises it as the <code>intr</code> character, discards it, and sends SIGINT to the terminal's <strong>foreground process group</strong> (next section). The same machinery handles several keys:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Key</th><th>stty name</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td><code>intr</code></td><td>SIGINT to the foreground group</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>\</kbd></td><td><code>quit</code></td><td>SIGQUIT (terminate + core dump)</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td><code>susp</code></td><td>SIGTSTP (stop)</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><code>eof</code></td><td><strong>Not a signal.</strong> Makes a pending <code>read()</code> return; at the start of a line, a read of 0 bytes, which programs treat as end of input.</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>Q</kbd></td><td><code>stop</code> / <code>start</code></td><td>Pause and resume <em>output</em> (flow control). The classic "my terminal froze!" — press <kbd>Ctrl</kbd>+<kbd>Q</kbd>.</td></tr>
+      <tr><td>window resize</td><td>–</td><td>SIGWINCH to the foreground group</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>stty -a</code> shows these settings, and you can change them (lab exercise 6). Programs like <code>vim</code>, <code>less</code> and <code>bash</code>'s own line editor switch the terminal into "raw" mode, where the line discipline stops interpreting most keys and passes them through as bytes. That's how <kbd>Ctrl</kbd>+<kbd>C</kbd> in vim does something vim-specific instead of killing it. If a crashed program leaves your terminal in raw mode (no echo, weird line breaks), type <code>reset</code> or <code>stty sane</code> blind and press Enter.</p>
+
+  <h2 id="sessions">7. Sessions and process groups</h2>
+  <p>"Send SIGINT to the foreground" needs a definition of <em>foreground</em>. Unix groups processes in two levels:</p>
+  <ul>
+    <li>A <strong>process group</strong> (identified by a PGID) is usually one shell <em>job</em>: a single command or a whole pipeline. <code>ls | sort | less</code> is three processes in one group, so <kbd>Ctrl</kbd>+<kbd>C</kbd> reaches all three.</li>
+    <li>A <strong>session</strong> (SID) is everything started from one login or one terminal window. Its first process, normally your shell, is the <strong>session leader</strong>. A session has at most one <strong>controlling terminal</strong>.</li>
+    <li>The terminal remembers which process group is in the <strong>foreground</strong> (the TPGID). Keyboard signals go to that group only. The shell changes it with <code>tcsetpgrp()</code> each time it runs or resumes a foreground job.</li>
+  </ul>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 260" role="img" aria-label="Session 48213 with controlling terminal /dev/pts/1. Inside: process group 48213 containing bash (session leader); process group 52301 containing ls, sort and less, marked foreground (TPGID); process group 52310 containing a background make job. Ctrl+C from the terminal goes only to the foreground group.">
+        <defs>
+          <marker id="s3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="15" y="15" width="560" height="230" rx="10" class="box"/>
+        <text x="35" y="40" class="th">session 48213</text>
+        <text x="200" y="40" class="ts">controlling terminal: /dev/pts/1</text>
+        <rect x="35" y="60" width="140" height="80" rx="6" class="box"/>
+        <text x="105" y="80" text-anchor="middle" class="ts">pgrp 48213</text>
+        <rect x="55" y="92" width="100" height="32" rx="4" class="box-a"/><text x="105" y="113" text-anchor="middle" class="t">bash</text>
+        <rect x="195" y="60" width="360" height="80" rx="6" class="box-w"/>
+        <text x="375" y="80" text-anchor="middle" class="ts">pgrp 52301 · FOREGROUND (TPGID)</text>
+        <rect x="215" y="92" width="90" height="32" rx="4" class="box"/><text x="260" y="113" text-anchor="middle" class="t">ls</text>
+        <rect x="330" y="92" width="90" height="32" rx="4" class="box"/><text x="375" y="113" text-anchor="middle" class="t">sort</text>
+        <rect x="445" y="92" width="90" height="32" rx="4" class="box"/><text x="490" y="113" text-anchor="middle" class="t">less</text>
+        <rect x="195" y="155" width="360" height="72" rx="6" class="box"/>
+        <text x="375" y="175" text-anchor="middle" class="ts">pgrp 52310 · background job [1]</text>
+        <rect x="320" y="185" width="110" height="32" rx="4" class="box"/><text x="375" y="206" text-anchor="middle" class="t">make -j8</text>
+        <rect x="610" y="85" width="135" height="70" rx="6" class="box-a"/>
+        <text x="677" y="112" text-anchor="middle" class="th">tty layer</text>
+        <text x="677" y="132" text-anchor="middle" class="ts">^C → SIGINT</text>
+        <line x1="610" y1="110" x2="557" y2="105" class="la" marker-end="url(#s3)"/>
+        <text x="595" y="180" class="ts">make never sees ^C;</text>
+        <text x="595" y="196" class="ts">bash isn't hit either</text>
+      </svg>
+    </div>
+    <figcaption>See your own: <code>ps -o pid,pgid,sid,tpgid,stat,comm</code>. The <code>+</code> in STAT marks members of the foreground group.</figcaption>
+  </figure>
+
+  <p>This structure answers several everyday puzzles at once. <kbd>Ctrl</kbd>+<kbd>C</kbd> kills a whole pipeline but not your shell (the shell is in a different group). A background <code>make</code> isn't interrupted when you <kbd>Ctrl</kbd>+<kbd>C</kbd> something else (different group). And <code>kill -- -PGID</code> stops a pipeline as a unit.</p>
+
+  <h2 id="jobs">8. Job control: fg, bg, Ctrl+Z</h2>
+  <p>An interactive shell uses process groups to give you <strong>job control</strong>: one terminal, many jobs, switching between them.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="Job states: foreground running. Ctrl+Z sends SIGTSTP and the job becomes stopped. bg sends SIGCONT and the job runs in background. fg makes it foreground again, sending SIGCONT if needed. A background job that reads the terminal receives SIGTTIN and stops. Starting a command with & puts it straight into background.">
+        <defs>
+          <marker id="s4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="20" y="70" width="190" height="64" rx="32" class="box-a"/>
+        <text x="115" y="97" text-anchor="middle" class="th">foreground</text>
+        <text x="115" y="117" text-anchor="middle" class="ts">owns the keyboard</text>
+        <rect x="290" y="10" width="190" height="64" rx="32" class="box-w"/>
+        <text x="385" y="37" text-anchor="middle" class="th">stopped (T)</text>
+        <text x="385" y="57" text-anchor="middle" class="ts">frozen, keeps memory</text>
+        <rect x="560" y="70" width="185" height="64" rx="32" class="box"/>
+        <text x="652" y="97" text-anchor="middle" class="th">background</text>
+        <text x="652" y="117" text-anchor="middle" class="ts">runs, no keyboard</text>
+        <path d="M170,72 C220,40 250,38 288,40" class="ln" marker-end="url(#s4)"/>
+        <text x="175" y="35" class="ts">Ctrl+Z (SIGTSTP)</text>
+        <path d="M480,40 C530,40 580,50 620,72" class="ln" marker-end="url(#s4)"/>
+        <text x="535" y="35" class="ts">bg (SIGCONT)</text>
+        <path d="M560,112 C450,160 300,160 212,112" class="ln" marker-end="url(#s4)"/>
+        <text x="345" y="165" class="ts">fg (+SIGCONT if stopped)</text>
+        <path d="M600,72 C560,60 520,60 482,58" class="ln dash" marker-end="url(#s4)"/>
+        <text x="500" y="98" class="ts">reads tty → SIGTTIN</text>
+        <path d="M290,52 C250,70 230,80 212,90" class="ln dash"/>
+        <text x="560" y="195" class="ts">cmd &amp; starts here</text>
+        <line x1="652" y1="185" x2="652" y2="136" class="ln" marker-end="url(#s4)"/>
+      </svg>
+    </div>
+  </figure>
+
+<pre>long_task            <span class="c"># runs in the foreground</span>
+^Z                   <span class="c"># [1]+  Stopped   long_task</span>
+bg                   <span class="c"># [1]+ long_task &amp;     now running in the background</span>
+jobs -l              <span class="c"># list jobs with PIDs; + is "current", - is "previous"</span>
+fg %1                <span class="c"># bring job 1 back to the foreground</span>
+kill %1; wait %1     <span class="c"># signal a job by number; wait for it</span>
+disown %1            <span class="c"># forget the job: bash won't send it SIGHUP (section 9)</span></pre>
+  <p>Background jobs may <em>write</em> to the terminal freely (unless you run <code>stty tostop</code>), which is why output from background jobs gets mixed into your prompt. But a background job that tries to <em>read</em> from the terminal gets <code>SIGTTIN</code> and stops, because two processes can't share one keyboard. Bash then shows <code>[1]+ Stopped (tty input)</code>.</p>
+  <p>Job control is an interactive feature. In scripts it's off by default, so background commands stay in the script's process group and SIGINT and SIGQUIT are set to ignored for them. That's why <code>some_cmd &amp;</code> inside a script doesn't die when you press <kbd>Ctrl</kbd>+<kbd>C</kbd> on the script.</p>
+
+  <h2 id="hup">9. Hangup: surviving a closed terminal</h2>
+  <p>"Hangup" comes from modems: when the phone line dropped, the session was over. Today, when you close a terminal window or your SSH connection drops, the pty's master side closes, and the kernel sends <strong>SIGHUP</strong> to the session leader (your shell) and to the foreground process group. Then interactive bash, on receiving SIGHUP, <strong>re-sends SIGHUP to all its jobs</strong> (and SIGCONT to stopped ones so they can die), then exits. Default action for SIGHUP: terminate. So everything you started from that terminal dies.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="Terminal closes; kernel sends SIGHUP to bash; bash forwards SIGHUP to its jobs. A plain background job dies. A nohup job ignores SIGHUP and survives. A disowned job never receives it. A setsid process is in another session and never receives it. A job in tmux runs under the tmux server, not this terminal.">
+        <defs>
+          <marker id="s5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aw"/></marker>
+        </defs>
+        <rect x="15" y="85" width="140" height="56" rx="6" class="box"/>
+        <text x="85" y="108" text-anchor="middle" class="t">window closed</text>
+        <text x="85" y="126" text-anchor="middle" class="ts">pty master gone</text>
+        <rect x="200" y="85" width="120" height="56" rx="6" class="box-w"/>
+        <text x="260" y="108" text-anchor="middle" class="t">bash</text>
+        <text x="260" y="126" text-anchor="middle" class="ts">gets SIGHUP</text>
+        <line x1="155" y1="113" x2="198" y2="113" class="lw" marker-end="url(#s5)"/>
+        <rect x="380" y="15" width="365" height="36" rx="5" class="box-w"/><text x="395" y="38" class="t">sleep 600 &amp;</text><text x="730" y="38" text-anchor="end" class="ts">dies ✗</text>
+        <rect x="380" y="60" width="365" height="36" rx="5" class="box-a"/><text x="395" y="83" class="t">nohup sleep 600 &amp;</text><text x="730" y="83" text-anchor="end" class="ts">ignores HUP ✓</text>
+        <rect x="380" y="105" width="365" height="36" rx="5" class="box-a"/><text x="395" y="128" class="t">sleep 600 &amp; disown</text><text x="730" y="128" text-anchor="end" class="ts">never sent HUP ✓</text>
+        <rect x="380" y="150" width="365" height="36" rx="5" class="box-a"/><text x="395" y="173" class="t">setsid sleep 600</text><text x="730" y="173" text-anchor="end" class="ts">other session ✓</text>
+        <rect x="380" y="195" width="365" height="30" rx="5" class="box-a"/><text x="395" y="215" class="t">tmux / systemd-run --user</text><text x="730" y="215" text-anchor="end" class="ts">not in this session ✓</text>
+        <line x1="320" y1="100" x2="378" y2="33" class="lw" marker-end="url(#s5)"/>
+        <line x1="320" y1="108" x2="378" y2="78" class="lw" marker-end="url(#s5)"/>
+      </svg>
+    </div>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead><tr><th>Method</th><th>How it works</th><th>Good for</th></tr></thead>
+    <tbody>
+      <tr><td><code>nohup cmd &amp;</code></td><td>Sets SIGHUP to ignored, then execs <code>cmd</code> (ignored dispositions survive exec). Redirects output to <code>nohup.out</code> if stdout is a terminal.</td><td>quick one-offs</td></tr>
+      <tr><td><code>cmd &amp; disown</code></td><td>Removes the job from bash's table, so bash never forwards SIGHUP. Forgot to use nohup? <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <code>bg</code>, <code>disown</code>.</td><td>rescuing a job you already started</td></tr>
+      <tr><td><code>setsid cmd</code></td><td>Runs <code>cmd</code> in a new session with no controlling terminal at all.</td><td>daemon-like launches</td></tr>
+      <tr><td><code>tmux</code> / <code>screen</code></td><td>Your shell runs inside a pty owned by the tmux server, which isn't attached to your SSH session. Detach, log out, reattach later.</td><td>interactive work over SSH; the best answer</td></tr>
+      <tr><td><code>systemd-run --user cmd</code></td><td>systemd starts it as a transient service, outside your terminal entirely, with logs in the journal.</td><td>long jobs you want to manage properly</td></tr>
+    </tbody>
+  </table></div>
+  <p>One more layer: when you <em>log out</em> completely, <code>systemd-logind</code> can kill everything left in your session if <code>KillUserProcesses=yes</code> in <code>/etc/systemd/logind.conf</code>. Ubuntu and Fedora ship it as <code>no</code>, but some systems enable it; then only <code>systemd-run</code> with lingering (<code>loginctl enable-linger</code>) or a real system service survives.</p>
+
+  <h2 id="trap">10. Signals in your own scripts: trap</h2>
+  <p>Bash lets scripts catch signals with <code>trap</code>. The most common use is cleanup:</p>
+<pre>#!/usr/bin/env bash
+set -euo pipefail
+tmp=$(mktemp)                          <span class="c"># a temp file we must not leave behind</span>
+cleanup() { rm -f "$tmp"; echo "cleaned up" &gt;&amp;2; }
+trap cleanup EXIT                      <span class="c"># runs on any exit, including after INT/TERM below</span>
+trap 'exit 130' INT                    <span class="c"># Ctrl+C: exit (which triggers EXIT)</span>
+trap 'exit 143' TERM                   <span class="c"># kill: same</span>
+
+# ... real work using "$tmp" ...</pre>
+  <ul>
+    <li><code>trap 'commands' SIGNALS</code> installs a handler; <code>EXIT</code> is a bash pseudo-signal for "the script is ending"; <code>ERR</code> fires when a command fails.</li>
+    <li><code>trap '' INT</code> (empty string) <em>ignores</em> the signal, and children inherit the ignore. <code>trap - INT</code> restores the default.</li>
+    <li><code>trap -p</code> prints current traps.</li>
+    <li><strong>Timing trap:</strong> bash runs a trap only between commands. If the script is waiting on a foreground <code>sleep 3600</code>, a SIGTERM to bash is handled only after the sleep finishes. To stay responsive, run long things in the background and <code>wait</code>: <code>sleep 3600 &amp; wait $!</code>. <code>wait</code> is interrupted by trapped signals immediately.</li>
+    <li>When you press <kbd>Ctrl</kbd>+<kbd>C</kbd> while a script runs a foreground command, <em>both</em> get SIGINT (same process group). Bash waits for the child, then, if the child died from SIGINT, bash kills itself with SIGINT too, so the caller sees "interrupted" (exit 130), not some other status.</li>
+    <li>Nothing can catch SIGKILL. If cleanup really matters (lock files, temp dirs), make the next run detect and clean up leftovers too.</li>
+  </ul>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>sigaction vs signal.</strong> In C, always use <code>sigaction()</code>; the old <code>signal()</code> has different semantics on different systems. Inside a handler you may only call <em>async-signal-safe</em> functions (<code>write</code> yes, <code>printf</code> and <code>malloc</code> no). The common pattern is to just set a flag, or write a byte to a pipe ("self-pipe trick").</li>
+    <li><strong>signalfd and pidfd.</strong> <code>signalfd()</code> turns signals into a readable file descriptor you can put in your event loop (<code>epoll</code>), avoiding handlers entirely. systemd uses it. <code>pidfd_send_signal()</code> (Day 4) signals a specific process without PID-reuse races.</li>
+    <li><strong>Real-time signals</strong> (<code>SIGRTMIN</code>…<code>SIGRTMAX</code>, numbers 34–64 on glibc) queue instead of merging and can carry an integer value with <code>sigqueue()</code>. glibc reserves the first two for threading internals.</li>
+    <li><strong>Threads and signals.</strong> A signal sent to a process is delivered to any one thread that doesn't block it. A signal caused by a thread's own fault (SIGSEGV, SIGFPE) goes to that thread. Dispositions are per-process, masks are per-thread.</li>
+    <li><strong>PID 1 is special.</strong> The kernel never delivers a signal to PID 1 (of a PID namespace) unless PID 1 has installed a handler for it, and SIGKILL from inside the namespace can't kill it. So a container whose app is PID 1 and has no SIGTERM handler <em>ignores</em> <code>docker stop</code>, and waits the full 10 s for SIGKILL from outside. Another reason for <code>tini</code> (Day 4).</li>
+    <li><strong>Core dumps.</strong> Signals with "core" as default action write a memory snapshot if allowed: <code>ulimit -c</code> must be non-zero, and <code>/proc/sys/kernel/core_pattern</code> decides where it goes. On Fedora, it's piped to <code>systemd-coredump</code> (inspect with <code>coredumpctl list</code>); on Ubuntu, usually <code>apport</code>.</li>
+    <li><strong>Process-group kill in scripts.</strong> To stop everything a script started, put it in its own process group (<code>setsid</code>, or <code>set -m</code> in bash) and send the signal to <code>-PGID</code>. Better still, run it as a systemd unit and let the cgroup track every descendant.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>A signal is a numbered, asynchronous notification from the kernel, the terminal, or another process. Default action, ignore, or handler. KILL and STOP can't be caught.</li>
+    <li>Sending sets a pending bit; delivery happens when the target returns to user mode and the signal isn't blocked. Handlers reset on exec; ignores survive exec.</li>
+    <li>Always TERM, wait, then KILL. Every service manager does this.</li>
+    <li>The tty line discipline turns <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>Z</kbd>/<kbd>\</kbd> into signals for the foreground process group. <kbd>Ctrl</kbd>+<kbd>D</kbd> is EOF, not a signal.</li>
+    <li>Session ⊃ process groups ⊃ processes. One foreground group per terminal. Jobs are process groups.</li>
+    <li>Closing a terminal sends SIGHUP; bash forwards it to jobs. Escape with nohup, disown, setsid, tmux or systemd-run.</li>
+    <li>In scripts, <code>trap cleanup EXIT</code> plus INT/TERM traps; use <code>cmd &amp; wait</code> to react promptly.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. A program exits with status 143 in your CI log. What happened?</summary><p>143 − 128 = 15: it was terminated by SIGTERM, typically by a timeout or by the CI system cancelling the job.</p></details>
+  <details><summary>2. Why does <kbd>Ctrl</kbd>+<kbd>C</kbd> stop <code>find / | grep x | less</code> entirely, but not the <code>make</code> you started earlier with <code>&amp;</code>?</summary><p>The tty sends SIGINT only to the foreground process group. The pipeline is one group (all three processes); the background <code>make</code> is in a different group.</p></details>
+  <details><summary>3. How does <code>nohup</code> keep a program alive when <code>nohup</code> itself is gone after exec?</summary><p>It sets SIGHUP to "ignore" and then execs the command. Handlers are reset by exec, but the ignored disposition is kept, so the new program ignores SIGHUP from the start.</p></details>
+  <details><summary>4. Your script traps TERM, but <code>kill</code> seems to be ignored for up to an hour. What's going on and how do you fix it?</summary><p>The script is running a foreground command (say <code>sleep 3600</code>), and bash only runs traps between commands. Run it as <code>sleep 3600 &amp; wait $!</code>; <code>wait</code> returns as soon as a trapped signal arrives.</p></details>
+  <details><summary>5. Your terminal stops showing output when you type. Nothing is crashed. What key probably did it, and what fixes it?</summary><p><kbd>Ctrl</kbd>+<kbd>S</kbd> (XOFF flow control paused output). Press <kbd>Ctrl</kbd>+<kbd>Q</kbd>. If instead your typing isn't echoed after a program crashed, run <code>stty sane</code> or <code>reset</code>.</p></details>
+  <details><summary>6. You started a 3-hour job in an SSH session without nohup or tmux. How do you save it without restarting it?</summary><p><kbd>Ctrl</kbd>+<kbd>Z</kbd>, then <code>bg</code>, then <code>disown -h %1</code> (or plain <code>disown</code>). Bash won't forward SIGHUP to it when you disconnect. Also redirect future output somewhere: it can't be changed now, and writes to a dead terminal may fail.</p></details>
+  <details><summary>7. <code>docker stop</code> always takes exactly 10 seconds for your container. Why?</summary><p>Your app is PID 1 in the container and has no SIGTERM handler, so the kernel doesn't deliver SIGTERM to it at all. After 10 s Docker sends SIGKILL from outside. Add a handler or use <code>--init</code>/<code>tini</code>.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: send, catch, survive</h2>
+    <p>No root needed. You'll want <strong>two terminals</strong> for some exercises, and exercise 8 asks you to deliberately kill one terminal's shell, so don't do this lab in a terminal holding unsaved work. Exercise 10 uses <code>strace</code> (install as on Day 1). Sample outputs are from Ubuntu 24.04; Fedora is the same unless noted.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day05 &amp;&amp; cd ~/linux-lab/day05</pre>
+
+    <div class="ex"><h3>1. The signal table <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>kill -l | head -4
+<span class="p">$ </span>kill -l 9 15 17; kill -l 137
+<span class="p">$ </span>kill -l TERM</pre>
+<pre class="out"> 1) SIGHUP	 2) SIGINT	 3) SIGQUIT	 4) SIGILL	 5) SIGTRAP
+ 6) SIGABRT	 7) SIGBUS	 8) SIGFPE	 9) SIGKILL	10) SIGUSR1
+11) SIGSEGV	12) SIGUSR2	13) SIGPIPE	14) SIGALRM	15) SIGTERM
+16) SIGSTKFLT	17) SIGCHLD	18) SIGCONT	19) SIGSTOP	20) SIGTSTP
+KILL
+TERM
+CHLD
+KILL
+15</pre>
+      <p><strong>Look for:</strong> <code>kill -l 137</code> converts an exit status back to a signal name. Handy for decoding CI logs.</p>
+    </div>
+
+    <div class="ex"><h3>2. Default actions and exit codes <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>for s in HUP INT TERM KILL; do sleep 100 &amp; sleep 0.2; kill -$s $!; wait $!; echo "$s → $?"; done</pre>
+<pre class="out">[1]+  Hangup                  sleep 100
+HUP → 129
+[1]+  Interrupt               sleep 100
+INT → 130
+[1]+  Terminated              sleep 100
+TERM → 143
+[1]+  Killed                  sleep 100
+KILL → 137</pre>
+      <p>The <code>[1]+ …</code> lines are bash reporting job status changes. <strong>Look for:</strong> 128 + signal number every time, and the human-readable reason bash prints from the signal.</p>
+      <p><strong>Try:</strong> <code>sleep 100 &amp; kill -STOP $!; jobs -l; kill -CONT $!; jobs -l; kill $!</code>. Watch the state change from Stopped to Running.</p>
+    </div>
+
+    <div class="ex"><h3>3. Read your shell's signal masks <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>grep -E '^Sig(Blk|Ign|Cgt)' /proc/$$/status
+<span class="p">$ </span>decode() { local m=$((16#$1)) i; for i in $(seq 1 64); do (( (m &gt;&gt; (i-1)) &amp; 1 )) &amp;&amp; printf '%s ' "$(kill -l $i)"; done; echo; }
+<span class="p">$ </span>decode $(awk '/^SigIgn/{print $2}' /proc/$$/status)
+<span class="p">$ </span>decode $(awk '/^SigCgt/{print $2}' /proc/$$/status)
+<span class="p">$ </span>sleep 100 &amp; sleep 0.2; decode $(awk '/^SigIgn/{print $2}' /proc/$!/status); kill $!</pre>
+<pre class="out">SigBlk:	0000000000000000
+SigIgn:	0000000000384004
+SigCgt:	000000004b813efb
+QUIT TERM TSTP TTIN TTOU
+HUP INT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM CHLD XCPU XFSZ VTALRM WINCH SYS
+</pre>
+      <p>Your hex values may differ slightly between bash versions. <strong>Look for:</strong> interactive bash <em>ignores</em> QUIT, TERM, TSTP, TTIN and TTOU (so <kbd>Ctrl</kbd>+<kbd>Z</kbd> doesn't stop your shell and <code>kill $$</code> doesn't close it) and <em>catches</em> INT (so <kbd>Ctrl</kbd>+<kbd>C</kbd> just abandons the current line). The last line, for <code>sleep</code>, is empty: bash reset those dispositions to default before exec, so your background jobs can still be stopped and quit normally.</p>
+      <details><summary>So how do you close your shell with a signal?</summary><p><code>kill -HUP $$</code> (caught, and bash's handler exits cleanly) or <code>kill -KILL $$</code>. Don't run either now, unless you want to open a new terminal.</p></details>
+    </div>
+
+    <div class="ex"><h3>4. A script that cleans up after itself <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; worker.sh &lt;&lt;'EOF'
+#!/usr/bin/env bash
+tmp=$(mktemp /tmp/worker.XXXXXX)
+echo "pid $$, temp file $tmp"
+cleanup() { rm -f "$tmp"; echo "cleanup: removed $tmp"; }
+trap cleanup EXIT
+trap 'echo "got INT";  exit 130' INT
+trap 'echo "got TERM"; exit 143' TERM
+while true; do date &gt;&gt; "$tmp"; sleep 1 &amp; wait $!; done
+EOF
+<span class="p">$ </span>chmod +x worker.sh
+<span class="p">$ </span>./worker.sh</pre>
+      <p>Let it run for 3 seconds, then press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+<pre class="out">pid 52401, temp file /tmp/worker.k3Jd9Q
+^Cgot INT
+cleanup: removed /tmp/worker.k3Jd9Q</pre>
+      <p>Now from the outside, with TERM and then with KILL:</p>
+<pre><span class="p">$ </span>./worker.sh &amp; sleep 2; kill -TERM $!; wait $!; echo "exit=$?"
+<span class="p">$ </span>./worker.sh &amp; sleep 2; kill -KILL $!; wait $!; echo "exit=$?"; ls /tmp/worker.*</pre>
+<pre class="out">pid 52410, temp file /tmp/worker.Ab12Cd
+got TERM
+cleanup: removed /tmp/worker.Ab12Cd
+exit=143
+pid 52420, temp file /tmp/worker.Xy98Zw
+[1]+  Killed                  ./worker.sh
+exit=137
+/tmp/worker.Xy98Zw</pre>
+      <p><strong>Look for:</strong> TERM ran the cleanup; KILL left the temp file behind. That's the whole case for "TERM first". Remove the leftover with <code>rm /tmp/worker.*</code>.</p>
+      <p><strong>Try:</strong> change the loop to <code>sleep 10</code> without <code>&amp; wait $!</code>, rerun the TERM test, and time how long the reaction takes.</p>
+    </div>
+
+    <div class="ex"><h3>5. See the process groups <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>sleep 300 | sleep 301 &amp;
+<span class="p">$ </span>sleep 2 | ps -o pid,pgid,sid,tpgid,stat,comm</pre>
+<pre class="out">    PID    PGID     SID   TPGID STAT COMMAND
+  48213   48213   48213   52431 Ss   bash
+  52428   52428   48213   52431 S    sleep
+  52429   52428   48213   52431 S    sleep
+  52431   52431   48213   52431 S+   sleep
+  52432   52431   48213   52431 R+   ps</pre>
+      <p><strong>Look for:</strong> three process groups in one session (SID = bash's PID). The background pipeline shares PGID 52428; the foreground pipeline shares 52431, which is also the terminal's TPGID, so its members have <code>+</code>. Now kill the background pipeline as a unit:</p>
+<pre><span class="p">$ </span>kill -- -$(jobs -p %1); jobs</pre>
+<pre class="out">[1]+  Terminated              sleep 300 | sleep 301</pre>
+    </div>
+
+    <div class="ex"><h3>6. Re-program the keyboard's signals <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>stty -a | grep -oE '(intr|quit|susp|eof|stop|start) = [^;]+'
+<span class="p">$ </span>stty intr ^X
+<span class="p">$ </span>sleep 30</pre>
+<pre class="out">intr = ^C
+quit = ^\
+eof = ^D
+start = ^Q
+stop = ^S
+susp = ^Z</pre>
+      <p>While <code>sleep 30</code> runs, press <kbd>Ctrl</kbd>+<kbd>C</kbd>: nothing happens (you'll see <code>^C</code> echoed). Now press <kbd>Ctrl</kbd>+<kbd>X</kbd>: it's interrupted. Restore it:</p>
+<pre><span class="p">$ </span>stty intr ^C</pre>
+      <p>(Type the caret and the letter as two characters, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> then the key to insert it literally. If anything gets weird, <code>stty sane</code> resets everything.) Then try EOF: run <code>cat</code>, type <code>hello</code> Enter, then <kbd>Ctrl</kbd>+<kbd>D</kbd>. <code>cat</code> exits normally with status 0. No signal involved.</p>
+    </div>
+
+    <div class="ex"><h3>7. Juggle jobs <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>sleep 500</pre>
+      <p>Press <kbd>Ctrl</kbd>+<kbd>Z</kbd>, then:</p>
+<pre><span class="p">$ </span>jobs -l; ps -o pid,stat,cmd -p $(jobs -p %1)
+<span class="p">$ </span>bg; jobs
+<span class="p">$ </span>cat &amp;
+<span class="p">$ </span>jobs</pre>
+<pre class="out">[1]+  Stopped                 sleep 500
+[1]+ 52440 Stopped                 sleep 500
+    PID STAT CMD
+  52440 T    sleep 500
+[1]+ sleep 500 &amp;
+[1]+  Running                 sleep 500 &amp;
+[2] 52445
+[1]-  Running                 sleep 500 &amp;
+[2]+  Stopped (tty input)     cat</pre>
+      <p><strong>Look for:</strong> the background <code>cat</code> stopped itself the moment it tried to read the keyboard (SIGTTIN). Bring it forward with <code>fg %2</code>, type a line, press <kbd>Ctrl</kbd>+<kbd>D</kbd>. Then <code>fg %1</code> and <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+    </div>
+
+    <div class="ex"><h3>8. Who survives a hangup? <label><input type="checkbox" id="ex8"> done</label></h3>
+      <p>In <strong>terminal 1</strong> (the one you'll sacrifice), start four sleepers with different protections:</p>
+<pre><span class="p">$ </span>cd ~/linux-lab/day05
+<span class="p">$ </span>sleep 1001 &amp;
+<span class="p">$ </span>nohup sleep 1002 &amp;
+<span class="p">$ </span>sleep 1003 &amp; disown
+<span class="p">$ </span>setsid sleep 1004 &amp;
+<span class="p">$ </span>ps -o pid,pgid,sid,tty,cmd -C sleep</pre>
+<pre class="out">nohup: ignoring input and appending output to 'nohup.out'
+    PID    PGID     SID TT       CMD
+  52450   52450   48213 pts/1    sleep 1001
+  52451   52451   48213 pts/1    sleep 1002
+  52452   52452   48213 pts/1    sleep 1003
+  52454   52454   52454 ?        sleep 1004</pre>
+      <p>Note the setsid one: its own session, and no terminal (<code>?</code>). Now close terminal 1's window (or type <code>kill -HUP $$</code> in it). In <strong>terminal 2</strong>:</p>
+<pre><span class="p">$ </span>ps -o pid,ppid,sid,tty,cmd -C sleep</pre>
+<pre class="out">    PID    PPID     SID TT       CMD
+  52451    1820   48213 ?        sleep 1002
+  52452    1820   48213 ?        sleep 1003
+  52454    1820   52454 ?        sleep 1004</pre>
+      <p><strong>Look for:</strong> 1001 died; the other three survived, were orphaned and adopted (Day 4), and lost their terminal (<code>?</code>). Clean up: <code>pkill -u "$USER" -f '^sleep 100[1-4]$'</code>.</p>
+    </div>
+
+    <div class="ex"><h3>9. timeout and the grace period <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>timeout 2 sleep 10; echo "exit=$?"
+<span class="p">$ </span>timeout 2 bash -c 'trap "" TERM; sleep 10'; echo "exit=$?"
+<span class="p">$ </span>time timeout -k 3 2 bash -c 'trap "" TERM; sleep 10'; echo "exit=$?"</pre>
+<pre class="out">exit=124
+exit=124
+real	0m5.006s
+…
+exit=137</pre>
+      <p>The second command takes the full 10 s: the inner bash ignores TERM, and so does the <code>sleep</code> it starts, because ignored dispositions survive exec. <code>timeout</code> still reports 124. The third adds a 3-second grace period, then SIGKILL: 2 + 3 = 5 seconds, status 137. This is exactly how <code>systemctl stop</code> and <code>docker stop</code> behave.</p>
+    </div>
+
+    <div class="ex"><h3>10. Who sent that signal? <label><input type="checkbox" id="ex10"> done</label></h3>
+      <p>In <strong>terminal 1</strong>:</p>
+<pre><span class="p">$ </span>strace -e trace=none -e signal=all sleep 300</pre>
+      <p>In <strong>terminal 2</strong>, send a few signals, ending with TERM:</p>
+<pre><span class="p">$ </span>p=$(pgrep -nx sleep); kill -WINCH $p; sleep 1; kill -TERM $p; echo "sent from $$"</pre>
+<pre class="out">--- SIGWINCH {si_signo=SIGWINCH, si_code=SI_USER, si_pid=48530, si_uid=1000} ---
+--- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=48530, si_uid=1000} ---
++++ killed by SIGTERM +++</pre>
+      <p>WINCH's default is "ignore", so <code>sleep</code> carried on; TERM's default is "terminate". <strong>Look for:</strong> <code>si_pid</code> is the sender's PID (terminal 2's shell) and <code>si_uid</code> its user. This is how you find out "who keeps killing my process".</p>
+      <p>Also resize terminal 1 while it's running: you'll see SIGWINCH with <code>si_code=SI_KERNEL</code>, sent by the tty layer, not by a process.</p>
+    </div>
+
+    <div class="ex"><h3>Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the stubborn script</h4>
+<pre><span class="p">$ </span>cat &gt; stubborn.sh &lt;&lt;'EOF'
+#!/usr/bin/env bash
+trap 'echo " ha, INT ignored"'  INT
+trap 'echo " ha, TERM ignored"' TERM
+trap '' HUP QUIT
+echo "pid $$ - try to stop me"
+while true; do sleep 1; done
+EOF
+<span class="p">$ </span>chmod +x stubborn.sh; ./stubborn.sh</pre>
+      <p>Your tasks: (1) stop it from the <em>same terminal</em> without <code>kill -9</code>, then end it cleanly; (2) from another terminal, find two different signals that would end it immediately; (3) explain why <kbd>Ctrl</kbd>+<kbd>C</kbd> doesn't work even though the inner <code>sleep 1</code> does get the SIGINT.</p>
+      <details><summary>Hint</summary><p>Look at which job-control signal the script forgot to trap. And remember which two signals can never be caught.</p></details>
+      <details><summary>Solution</summary>
+        <p>(1) <kbd>Ctrl</kbd>+<kbd>Z</kbd> works: TSTP isn't trapped, so the script stops (and <code>jobs</code> shows it). Then <code>kill -9 %1</code>, or more politely <code>kill -USR1 %1</code>: USR1 isn't trapped and its default is terminate. Note what plain <code>kill %1</code> (TERM) does to the stopped job: bash also sends SIGCONT, so the script wakes up, prints "ha, TERM ignored", and keeps running in the background.</p>
+        <p>(2) <code>kill -KILL &lt;pid&gt;</code> and any untrapped terminating signal, such as <code>kill -USR1</code>, <code>kill -USR2</code> or <code>kill -ALRM</code>. Trapping three signals doesn't make a process immortal.</p>
+        <p>(3) <kbd>Ctrl</kbd>+<kbd>C</kbd> goes to the whole foreground process group: bash <em>and</em> its <code>sleep 1</code>. The sleep dies, but bash's trap handles INT and the loop just starts a new sleep. Normally bash would kill itself after its child died of SIGINT; a trap on INT overrides that.</p>
+      </details>
+
+      <h4>Challenge B: the job that dies at logout</h4>
+      <p>You SSH into a server and run a long job like <code>./backup.sh</code> (simulate it with <code>sleep 3600</code>). Every time your Wi-Fi drops, it dies. Make it survive using <strong>three different methods</strong>, verifying each by killing the shell with <code>kill -HUP $$</code> from inside a throwaway shell (<code>bash</code>, then the command, then <code>kill -HUP $$</code>), and checking with <code>pgrep -a sleep</code> afterwards. For the third method, use systemd, and find where its output goes.</p>
+      <details><summary>Solution</summary>
+<pre>nohup sleep 3600 &gt; backup.log 2&gt;&amp;1 &amp;          <span class="c"># 1. ignore HUP</span>
+sleep 3601 &amp; disown                            <span class="c"># 2. bash forgets it, never forwards HUP</span>
+systemd-run --user --unit=lab-backup sleep 3602  <span class="c"># 3. a transient service, outside your session</span>
+systemctl --user status lab-backup             <span class="c">#    see it, its cgroup, its logs</span>
+journalctl --user -u lab-backup                <span class="c">#    output goes to the journal</span>
+systemctl --user stop lab-backup               <span class="c">#    TERM → wait → KILL, done properly</span></pre>
+        <p><code>tmux</code> (start <code>tmux</code>, run the job, press <kbd>Ctrl</kbd>+<kbd>B</kbd> then <kbd>D</kbd> to detach, <code>tmux attach</code> to return) is the best choice for interactive work. <code>systemd-run</code> is best for unattended jobs, since you also get logging, resource limits and a clean stop.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>jobs -p | xargs -r kill 2&gt;/dev/null
+<span class="p">$ </span>pkill -u "$USER" -f '^sleep (100[1-4]|30[01]|36[0-9]{2}|500)$'
+<span class="p">$ </span>systemctl --user stop lab-backup 2&gt;/dev/null
+<span class="p">$ </span>rm -f /tmp/worker.*; stty sane
+<span class="p">$ </span>cd ~ &amp;&amp; rm -r ~/linux-lab/day05</pre>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Run <code>dd if=/dev/zero of=/dev/null bs=1M count=50000 &amp;</code> then <code>kill -USR1 %1</code> a few times. <code>dd</code> uses USR1 as "print progress".</li>
+      <li>Read <code>man 7 signal</code>, the section "Interruption of system calls and library functions by signal handlers".</li>
+      <li>Learn five tmux keys: new session, detach, attach, split pane, switch pane. You'll use tmux in every SSH session from now on.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 6:</strong> system calls: the exact boundary between your program and the kernel, how a syscall physically happens, and how to watch every one with <code>strace</code>.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day05-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

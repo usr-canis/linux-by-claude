@@ -1,0 +1,634 @@
+<title>Linux Day 12: The I/O Path</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 12 of 30</div>
+  <h1>The I/O path: page cache, writeback and fsync</h1>
+  <p class="lede">Over the last two days you went down the stack: block devices, then filesystems. Today you'll join them into one path, and meet the component that sits in the middle of almost every read and write: the <strong>page cache</strong>. It's why a second <code>cat</code> of a big file is instant, why <code>write()</code> returns before anything reaches the disk, why "my file was empty after the power cut" happens, and why databases fight so hard over a single call named <code>fsync()</code>. The memory guide covered the page cache as a <em>memory</em> consumer; today is about it as an <em>I/O</em> engine. In the lab you'll measure cold vs warm reads, watch dirty pages drain, pay the real price of durability, and catch a non-atomic save in the act.</p>
+  <div class="meta"><span>~60 min read + 40 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 6 (syscalls), Day 10 (block layer), Day 11 (filesystems, journaling), memory guide</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#path">The whole path</a></li>
+      <li><a href="#cache">The page cache as an I/O engine</a></li>
+      <li><a href="#read">Reading: hits, misses, readahead</a></li>
+      <li><a href="#write">Writing: dirty pages and writeback</a></li>
+      <li><a href="#durable">Durability: fsync and friends</a></li>
+      <li><a href="#atomic">Saving a file correctly</a></li>
+      <li><a href="#errors">When writeback fails</a></li>
+      <li><a href="#direct">Direct I/O</a></li>
+      <li><a href="#mmap">mmap and async I/O</a></li>
+      <li><a href="#observe">Observing the I/O path</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="path">1. The whole path</h2>
+  <p>Here is a <code>read()</code> and a <code>write()</code> end to end, with the two "shortcuts" that make Linux I/O fast and the one bypass that databases use:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 400" role="img" aria-label="A process issues read and write system calls. The VFS passes them to the filesystem, which consults the page cache. A read that hits the cache is copied straight back to the process without disk I/O. A read that misses triggers a block read, plus readahead of following pages, into the cache. A write copies data into a cache page, marks it dirty and returns immediately. Later, kernel flusher threads write dirty pages to the block layer and the device; fsync forces this immediately and waits, then asks the device to flush its own volatile cache. Direct I/O (O_DIRECT) bypasses the page cache and goes from the process's buffer straight to the block layer.">
+        <defs>
+          <marker id="p1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="p1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+          <marker id="p1c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aw"/></marker>
+        </defs>
+        <rect x="200" y="12" width="360" height="40" rx="6" class="box"/><text x="380" y="37" text-anchor="middle" class="t">process: read() · write() · fsync()</text>
+        <rect x="200" y="74" width="360" height="34" rx="5" class="box"/><text x="380" y="96" text-anchor="middle" class="ts">VFS → filesystem (ext4, xfs, btrfs)</text>
+        <line x1="380" y1="54" x2="380" y2="70" class="ln" marker-end="url(#p1a)"/>
+        <rect x="200" y="132" width="360" height="90" rx="8" class="box-a"/>
+        <text x="380" y="156" text-anchor="middle" class="th">page cache</text>
+        <text x="380" y="178" text-anchor="middle" class="ts">clean pages: copies of disk</text>
+        <text x="380" y="198" text-anchor="middle" class="ts">dirty pages: newer than disk</text>
+        <line x1="380" y1="110" x2="380" y2="128" class="ln" marker-end="url(#p1a)"/>
+        <path d="M200,160 C120,160 120,32 196,32" class="la" fill="none" marker-end="url(#p1b)"/>
+        <text x="20" y="90" class="ts">read hit:</text><text x="20" y="106" class="ts">copy, no disk</text>
+        <path d="M560,150 C640,150 640,32 564,32" class="la" fill="none" marker-end="url(#p1b)"/>
+        <text x="650" y="90" class="ts">write: copy,</text><text x="650" y="106" class="ts">mark dirty,</text><text x="650" y="122" class="ts">return</text>
+        <rect x="200" y="256" width="360" height="40" rx="6" class="box"/><text x="380" y="281" text-anchor="middle" class="ts">block layer → driver (Day 10)</text>
+        <line x1="300" y1="252" x2="300" y2="226" class="ln" marker-end="url(#p1a)"/><text x="292" y="244" text-anchor="end" class="ts">miss + readahead</text>
+        <line x1="460" y1="226" x2="460" y2="252" class="ln" marker-end="url(#p1a)"/><text x="468" y="244" class="ts">writeback (later) / fsync (now)</text>
+        <rect x="200" y="322" width="360" height="56" rx="6" class="box-w"/><text x="380" y="344" text-anchor="middle" class="th">device</text><text x="380" y="364" text-anchor="middle" class="ts">its own volatile cache → stable media</text>
+        <line x1="380" y1="298" x2="380" y2="318" class="ln" marker-end="url(#p1a)"/>
+        <path d="M196,40 C60,60 60,270 196,276" class="lw dash" fill="none" marker-end="url(#p1c)"/>
+        <text x="20" y="200" class="ts">O_DIRECT:</text><text x="20" y="216" class="ts">skips the cache</text>
+      </svg>
+    </div>
+    <figcaption>Two shortcuts (read hits and write-behind) make ordinary I/O fast. Each has a price: memory, and a window where your "written" data exists only in RAM.</figcaption>
+  </figure>
+  <p>Keep three moments apart, because most I/O confusion comes from mixing them up:</p>
+  <ol>
+    <li><strong><code>write()</code> returned:</strong> the kernel has a copy, in RAM. Other processes reading the file already see the new data.</li>
+    <li><strong>Writeback happened:</strong> the data was sent to the device. It may still sit in the drive's volatile cache.</li>
+    <li><strong><code>fsync()</code> returned successfully:</strong> data and the metadata needed to find it are on stable media, and will survive a power cut.</li>
+  </ol>
+
+  <h2 id="cache">2. The page cache as an I/O engine</h2>
+  <p>Quick reminder from the memory guide: the page cache holds file contents in 4 KiB pages of otherwise unused RAM, which is why <code>free</code> shows most memory under <code>buff/cache</code>. Those pages are reclaimable, so "used by cache" is effectively "available". Today's angle is what that means for I/O:</p>
+  <ul>
+    <li><strong>One copy per file, shared by everyone.</strong> Each inode has a mapping (an "address space") from file offsets to cached pages. Every process that reads or <code>mmap</code>s the file uses the same pages, which is why a file written by one process is immediately visible to another, before it reaches the disk.</li>
+    <li><strong>Every buffered read and write goes through it.</strong> <code>read()</code> copies <em>from</em> cache pages to your buffer; <code>write()</code> copies <em>into</em> them. The disk is involved only to fill missing pages or flush dirty ones.</li>
+    <li><strong>It's per file, not per disk block.</strong> Filesystem metadata (inodes, directories, bitmaps) is cached too, through the block device's own mapping; that's the "Buffers" line in <code>/proc/meminfo</code>.</li>
+    <li><strong>Clean pages can be dropped instantly</strong> under memory pressure, since the disk has a copy. <strong>Dirty pages must be written first</strong>, which is why heavy writing can make a system feel sluggish when memory is tight.</li>
+  </ul>
+
+  <h2 id="read">3. Reading: hits, misses, readahead</h2>
+  <p>On <code>read(fd, buf, 64 KiB)</code> at offset X, the filesystem looks up the pages covering X…X+64K in the file's mapping. If they're all there (a <strong>hit</strong>), it copies them out: a memory copy, microseconds. If not (a <strong>miss</strong>), it allocates pages, asks the block layer to fill them, and puts your process to sleep (state <code>D</code>, Day 4) until the I/O completes: from ~0.1 ms on NVMe to ~10 ms on a spinning disk. That's a factor of 100 to 100,000.</p>
+  <h3>Readahead</h3>
+  <p>Most files are read sequentially, so when the kernel sees a miss it also fetches the <em>next</em> pages, asynchronously, before you ask. If you keep reading sequentially, the window grows (up to <code>read_ahead_kb</code> in <code>/sys/block/X/queue</code>, commonly 128 KiB, larger for some devices and for RAID/LVM). When your reads hit those pages, the kernel triggers the next batch, so a sequential reader stays ahead of the disk. Random reads don't trigger it, so they don't waste I/O.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 170" role="img" aria-label="A file as a row of pages. The process reads page 0, a miss. The kernel reads page 0 synchronously and pages 1 to 31 ahead asynchronously. A marker page inside the readahead window, when reached, triggers the next, larger async batch, so later reads all hit the cache.">
+        <defs>
+          <marker id="p2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="20" y="50" width="40" height="40" rx="3" class="box-w"/><text x="40" y="75" text-anchor="middle" class="ts">0</text>
+        <rect x="60" y="50" width="220" height="40" rx="3" class="box-a"/><text x="170" y="75" text-anchor="middle" class="ts">1 … 31: readahead (async)</text>
+        <rect x="280" y="50" width="420" height="40" rx="3" class="box dash"/><text x="490" y="75" text-anchor="middle" class="ts">next window, larger, fetched when the marker is hit</text>
+        <line x1="140" y1="44" x2="140" y2="96" class="la"/><text x="140" y="38" text-anchor="middle" class="ts">marker</text>
+        <path d="M140,100 C160,140 300,140 330,96" class="la" fill="none" marker-end="url(#p2a)"/>
+        <text x="40" y="118" text-anchor="middle" class="ts">miss</text>
+        <text x="380" y="160" text-anchor="middle" class="ts">A sequential reader keeps hitting pages the kernel fetched in the background.</text>
+      </svg>
+    </div>
+  </figure>
+  <p>Programs can give hints with <code>posix_fadvise()</code>: <code>SEQUENTIAL</code> (read further ahead), <code>RANDOM</code> (don't), <code>WILLNEED</code> (prefetch now), <code>DONTNEED</code> (drop this file's clean pages: backup tools use it so a nightly backup doesn't evict everything useful). GNU <code>dd</code> exposes <code>DONTNEED</code> as <code>iflag=nocache</code>, which you'll use in the lab to make a single file "cold" again without root.</p>
+
+  <h2 id="write">4. Writing: dirty pages and writeback</h2>
+  <p>A buffered <code>write()</code> copies your bytes into cache pages, marks them <strong>dirty</strong>, and returns. With delayed allocation (Day 11), the filesystem hasn't even picked disk blocks yet. Writing it out later has big advantages: many small writes coalesce into big sequential ones, data that is rewritten or deleted quickly (temporary files) may never hit the disk at all, and your program doesn't wait for the device.</p>
+  <p>Kernel <strong>flusher threads</strong> (they show up as <code>kworker/u…:…-flush-252:0</code>, one per device) write dirty pages back. Four sysctls decide when:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Setting</th><th>Common default</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>vm.dirty_writeback_centisecs</code></td><td>500 (5 s)</td><td>How often flushers wake up</td></tr>
+      <tr><td><code>vm.dirty_expire_centisecs</code></td><td>3000 (30 s)</td><td>Dirty data older than this gets written on the next wake-up</td></tr>
+      <tr><td><code>vm.dirty_background_ratio</code></td><td>10 (%)</td><td>Above this much dirty memory, flushers start writing in the background</td></tr>
+      <tr><td><code>vm.dirty_ratio</code></td><td>20 (%)</td><td>Above this, processes that write are <strong>throttled</strong>: made to wait</td></tr>
+    </tbody>
+  </table></div>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 200" role="img" aria-label="A bar representing dirty memory as a percentage of available memory. From 0 to 10 percent, a writer runs at full speed and flushers only write data older than 30 seconds. From 10 to 20 percent, background writeback runs continuously. Above 20 percent, the writing process itself is throttled so it cannot dirty memory faster than the disk can absorb it.">
+        <rect x="20" y="60" width="200" height="44" rx="4" class="box"/><text x="120" y="80" text-anchor="middle" class="ts">0–10%: buffer freely</text><text x="120" y="96" text-anchor="middle" class="ts">flush only old (&gt;30 s)</text>
+        <rect x="220" y="60" width="200" height="44" rx="4" class="box-a"/><text x="320" y="80" text-anchor="middle" class="ts">10–20%: background</text><text x="320" y="96" text-anchor="middle" class="ts">writeback running</text>
+        <rect x="420" y="60" width="320" height="44" rx="4" class="box-w"/><text x="580" y="80" text-anchor="middle" class="ts">&gt; 20%: writers throttled</text><text x="580" y="96" text-anchor="middle" class="ts">write() blocks until the disk catches up</text>
+        <text x="220" y="48" text-anchor="middle" class="ts">dirty_background_ratio</text>
+        <text x="420" y="48" text-anchor="middle" class="ts">dirty_ratio</text>
+        <text x="380" y="140" text-anchor="middle" class="ts">Percentages are of "dirtyable" memory (roughly free + page cache), not total RAM.</text>
+        <text x="380" y="162" text-anchor="middle" class="ts">On big-RAM machines, the byte variants (dirty_bytes, dirty_background_bytes) give finer control.</text>
+      </svg>
+    </div>
+  </figure>
+  <p>This explains two classic surprises. First, copying a big file to a slow USB stick: the progress bar races to 100% (it measured RAM), then the copy "hangs" at the end, or "safely remove" takes minutes, while gigabytes of dirty pages drain to the stick. Second, a long write that starts fast and then slows to exactly the disk's speed: that's throttling at <code>dirty_ratio</code>, working as designed. In both cases, <code>grep -E 'Dirty|Writeback' /proc/meminfo</code> shows what's pending.</p>
+  <p>Defaults vary slightly between kernels and distros; read yours with <code>sysctl vm.dirty_ratio vm.dirty_background_ratio vm.dirty_expire_centisecs vm.dirty_writeback_centisecs</code>.</p>
+
+  <h2 id="durable">5. Durability: fsync and friends</h2>
+  <p>If losing the last 30 seconds of writes on a crash is unacceptable (a database commit, a payment, an editor saving your work), the application must ask for durability explicitly:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Call</th><th>Guarantees, when it returns successfully</th></tr></thead>
+    <tbody>
+      <tr><td><code>fsync(fd)</code></td><td>This file's data <em>and</em> metadata (size, timestamps, block map) are on stable storage</td></tr>
+      <tr><td><code>fdatasync(fd)</code></td><td>Data plus only the metadata needed to read it back (e.g. size), skipping timestamps: often one write fewer</td></tr>
+      <tr><td><code>open(…, O_SYNC)</code> / <code>O_DSYNC</code></td><td>Every <code>write()</code> behaves as if followed by <code>fsync</code> / <code>fdatasync</code></td></tr>
+      <tr><td><code>syncfs(fd)</code></td><td>Everything dirty on that one filesystem</td></tr>
+      <tr><td><code>sync()</code> / the <code>sync</code> command</td><td>Everything dirty on every filesystem</td></tr>
+      <tr><td><code>close(fd)</code></td><td><strong>Nothing</strong> about durability (NFS is a partial exception)</td></tr>
+    </tbody>
+  </table></div>
+  <p>What fsync does internally on ext4: start writeback of the file's dirty pages and wait for them; commit the journal transaction containing the file's metadata (Day 11); and send the device a <strong>cache flush</strong> (or write with the <strong>FUA</strong>, "force unit access", flag) so the data leaves the drive's volatile write cache. That last step is why fsync on a consumer SSD can take milliseconds, and why enterprise drives with power-loss protection (capacitors) can safely make it nearly free.</p>
+  <div class="note warm">
+    <p><span class="tag">fsync is expensive on purpose</span> A loop that calls fsync after every small write (or uses <code>O_SYNC</code>) can be 100–1000× slower than buffered writes. Databases batch many transactions into one fsync ("group commit"). If an app is slow and <code>strace -c</code> shows thousands of fsync calls, you've found why.</p>
+  </div>
+
+  <h2 id="atomic">6. Saving a file correctly</h2>
+  <p>The naïve way to save, <code>open(path, O_WRONLY|O_TRUNC)</code> then <code>write()</code>, has two problems. While it's writing, other readers see a truncated, half-written file. And if the machine crashes, you can end up with an empty or partial file and no copy of the old version. The robust pattern, used by editors, package managers and config tools:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 170" role="img" aria-label="Five steps left to right. One: write the new content to a temporary file in the same directory. Two: fsync the temporary file so its data is durable. Three: rename the temporary file over the real name, which atomically switches the directory entry. Four: fsync the directory so the rename itself is durable. Readers at any moment see either the complete old file or the complete new file.">
+        <defs>
+          <marker id="p3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="40" width="160" height="64" rx="6" class="box"/><text x="90" y="64" text-anchor="middle" class="th">1. write</text><text x="90" y="86" text-anchor="middle" class="ts">cfg.tmp (same dir)</text>
+        <rect x="200" y="40" width="160" height="64" rx="6" class="box-a"/><text x="280" y="64" text-anchor="middle" class="th">2. fsync</text><text x="280" y="86" text-anchor="middle" class="ts">cfg.tmp</text>
+        <rect x="390" y="40" width="160" height="64" rx="6" class="box-a"/><text x="470" y="64" text-anchor="middle" class="th">3. rename</text><text x="470" y="86" text-anchor="middle" class="ts">cfg.tmp → cfg</text>
+        <rect x="580" y="40" width="170" height="64" rx="6" class="box-a"/><text x="665" y="64" text-anchor="middle" class="th">4. fsync</text><text x="665" y="86" text-anchor="middle" class="ts">the directory</text>
+        <line x1="172" y1="72" x2="196" y2="72" class="ln" marker-end="url(#p3a)"/><line x1="362" y1="72" x2="386" y2="72" class="ln" marker-end="url(#p3a)"/><line x1="552" y1="72" x2="576" y2="72" class="ln" marker-end="url(#p3a)"/>
+        <text x="380" y="140" text-anchor="middle" class="ts">rename() replaces the directory entry atomically: readers see the whole old file or the whole new one, never a mix.</text>
+      </svg>
+    </div>
+  </figure>
+  <p>Skip step 2 and a crash after step 3 can leave <code>cfg</code> pointing to a file whose data never reached the disk. Skip step 4 and the rename may be lost, so you're back to the old file after a crash, which is acceptable for some uses. The temp file must be in the <strong>same filesystem</strong>, since rename can't cross filesystems (Day 11, quiz 1). The lab's Challenge A shows the difference live.</p>
+
+  <h2 id="errors">7. When writeback fails</h2>
+  <p>Because writes are deferred, a disk error during writeback happens long after your <code>write()</code> returned success. Linux records the error on the file's mapping and reports it at the <strong>next <code>fsync()</code></strong> (or <code>close()</code> in some cases) on that file. Since kernel 4.13 every file descriptor that was open at the time will see the error once.</p>
+  <p>A famous 2018 discovery ("fsyncgate", found by PostgreSQL developers): after a failed writeback, the kernel may mark the pages clean (the data now exists only in a cache page that might be evicted) and a <em>second</em> fsync can then return success even though the data never reached the disk. The lesson that databases took: <strong>treat an fsync failure as fatal</strong>, crash, and recover from the database's own write-ahead log, rather than retrying the fsync and assuming the data is safe. For ordinary programs: check the return value of <code>fsync()</code> and <code>close()</code>, and report errors instead of silently "saving".</p>
+  <p>A related trap: <code>ENOSPC</code> and quota errors. ext4 and XFS reserve space during <code>write()</code> despite delayed allocation, so "disk full" is normally reported right away. On thin-provisioned storage (LVM thin pools, some SANs, cloud volumes) the device itself can run out, and that error only appears at writeback, so you see it at fsync or in <code>dmesg</code>.</p>
+
+  <h2 id="direct">8. Direct I/O</h2>
+  <p>Open a file with <code>O_DIRECT</code> and reads and writes skip the page cache: data moves by DMA between <em>your</em> buffer and the device. Why would anyone want that?</p>
+  <ul>
+    <li>Databases (PostgreSQL optionally, MySQL/InnoDB, Oracle) keep their own buffer pool. Caching the same data again in the page cache doubles memory use for nothing.</li>
+    <li>Predictable latency: no surprise writeback storms, no eviction of other useful cache.</li>
+    <li>Benchmarks that want to measure the device, not RAM (<code>fio --direct=1</code>).</li>
+  </ul>
+  <p>The price is strict <strong>alignment</strong>: the file offset, the transfer length, and the <em>memory address</em> of your buffer must all be multiples of the device's logical block size (usually 512 or 4096 bytes; recent kernels report the exact requirement via <code>statx(STATX_DIOALIGN)</code>). Break any rule and you get <code>EINVAL</code>. You'll trip over the buffer-address rule in Challenge B: it's the one people forget, because languages don't promise aligned buffers.</p>
+  <p>Direct I/O is <strong>not durability</strong>. It bypasses the page cache, but not the drive's write cache, and not the metadata that tells the filesystem where the data lives. Databases still call <code>fdatasync()</code> or open with <code>O_DIRECT | O_DSYNC</code>. Also: tmpfs only supports O_DIRECT on recent kernels (6.6+), and btrfs with checksums handles it with caveats, so run direct-I/O experiments on ext4 or XFS in your home directory.</p>
+
+  <h2 id="mmap">9. mmap and async I/O</h2>
+  <h3>mmap: the page cache, mapped into your address space</h3>
+  <p><code>mmap()</code> on a file maps its cache pages straight into your process (the memory guide covered page faults). Reads become memory loads; the first touch of each page faults and, on a miss, reads it in, with readahead. With <code>MAP_SHARED</code>, stores to the mapping dirty the cache pages directly, and normal writeback applies. <code>msync(MS_SYNC)</code> is mmap's fsync. No copy into a separate buffer is needed, which is why tools like <code>ripgrep</code> use mmap for big files. The catch: I/O errors arrive as a <code>SIGBUS</code> signal (Day 5) instead of a return code, and a file truncated under you does the same.</p>
+  <h3>Asynchronous I/O</h3>
+  <p>A <code>read()</code> that misses blocks your thread. To keep many I/Os in flight from one thread there are:</p>
+  <ul>
+    <li><strong>POSIX AIO</strong> (<code>aio_read</code>): in glibc, implemented with a pool of threads. Simple, not truly async.</li>
+    <li><strong>Linux AIO</strong> (<code>io_submit</code>, libaio): truly asynchronous, but in practice only with O_DIRECT.</li>
+    <li><strong>io_uring</strong> (kernel 5.1, 2019): two ring buffers shared with the kernel, one for submissions and one for completions, so batches of I/O need few or even zero syscalls. It works for buffered and direct I/O, sockets, and more. Modern databases, QEMU and high-performance servers use it. (Some distros and container runtimes restrict it for security reasons; Day 23.)</li>
+  </ul>
+
+  <h2 id="observe">10. Observing the I/O path</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Question</th><th>Tool</th></tr></thead>
+    <tbody>
+      <tr><td>How much is cached, dirty, being written?</td><td><code>free -h</code>; <code>grep -E 'Cached|Dirty|Writeback' /proc/meminfo</code></td></tr>
+      <tr><td>Which parts of <em>this file</em> are cached?</td><td><code>fincore file</code> (util-linux)</td></tr>
+      <tr><td>Did this process read from disk or from cache?</td><td><code>/proc/PID/io</code>: <code>rchar</code> (bytes asked for) vs <code>read_bytes</code> (bytes actually fetched from storage)</td></tr>
+      <tr><td>Disk traffic over time</td><td><code>vmstat 1</code> (<code>bi</code>/<code>bo</code> columns), <code>iostat -x 1</code> (Day 10)</td></tr>
+      <tr><td>Who is doing I/O?</td><td><code>sudo iotop -o</code>, <code>pidstat -d 1</code></td></tr>
+      <tr><td>Who is calling fsync?</td><td><code>strace -f -e trace=fsync,fdatasync,sync_file_range -p PID</code></td></tr>
+      <tr><td>Cache hit ratio system-wide</td><td><code>cachestat</code> from bcc tools (Day 27, eBPF)</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>/proc/PID/io</code> deserves a closer look, because it answers "was that fast because of the cache?" directly. A program that reads a 512 MiB cached file shows <code>rchar</code> ≈ 512 MiB and <code>read_bytes</code> ≈ 0.</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <h3>drop_caches: a test tool, not a fix</h3>
+  <p><code>sync; echo 1 | sudo tee /proc/sys/vm/drop_caches</code> drops all clean page cache (<code>2</code> drops dentries and inodes, <code>3</code> both). It's safe, since dirty data isn't discarded, but everything afterwards is slow until the cache warms up again. Use it for cold-cache benchmarks. Running it from cron to "free memory" is a cargo-cult anti-pattern: free RAM is wasted RAM.</p>
+  <h3>sync_file_range and RWF flags</h3>
+  <p><code>sync_file_range()</code> starts writeback of a byte range without waiting for it or flushing metadata. Databases and <code>rsync</code>-style tools use it to trickle data out and avoid a huge fsync at the end. It's not a durability guarantee on its own. <code>pwritev2()</code> takes per-call flags: <code>RWF_DSYNC</code> (this write is durable), <code>RWF_NOWAIT</code> (fail instead of blocking), <code>RWF_APPEND</code>.</p>
+  <h3>Writeback and cgroups</h3>
+  <p>With cgroup v2 (Day 21), dirty pages are charged to the cgroup that dirtied them and writeback is throttled per cgroup, so one container's bulk write can't stall everyone. <code>io.max</code> and <code>io.latency</code> can then limit a group's actual device bandwidth.</p>
+  <h3>Large-RAM tuning</h3>
+  <p>On a 512 GB server, 20% is 100 GB of dirty data: minutes of writeback before throttling even starts, and a shutdown or <code>sync</code> that takes forever. Admins set <code>vm.dirty_background_bytes</code> and <code>vm.dirty_bytes</code> (e.g. 256 MB and 1 GB) in <code>/etc/sysctl.d/</code> instead. Setting a <code>_bytes</code> value zeroes the corresponding <code>_ratio</code>, and vice versa.</p>
+  <h3>Why "sync" is slow and "unmount" takes time</h3>
+  <p><code>umount</code> must write back every dirty page of that filesystem first. "Safely remove" in a desktop does exactly this. Pulling a USB stick before it finishes is how half-copied files happen, even though the copy dialog said "done".</p>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>Buffered I/O goes through the page cache: one shared copy per file, read hits are memory copies, writes are deferred.</li>
+    <li>Readahead fetches ahead for sequential reads; <code>posix_fadvise</code> tunes it; <code>fincore</code> shows what's cached.</li>
+    <li>Dirty pages are written by flusher threads after ~30 s or above <code>dirty_background_ratio</code>; writers are throttled above <code>dirty_ratio</code>.</li>
+    <li><code>write()</code> returning ≠ on disk. <code>fsync</code>/<code>fdatasync</code> make data durable, including the device's cache flush. <code>close</code> does not.</li>
+    <li>Safe save: write temp, fsync it, rename over, fsync the directory.</li>
+    <li>Writeback errors surface at the next fsync; treat fsync failure as data loss, not something to retry.</li>
+    <li>O_DIRECT skips the cache, needs aligned offset, length and buffer, and still needs fdatasync for durability.</li>
+    <li>mmap shares cache pages directly; io_uring does efficient async I/O.</li>
+    <li><code>/proc/PID/io</code> <code>rchar</code> vs <code>read_bytes</code> tells cache from disk.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. You copy a 4 GB file to a USB stick: the copy "finishes" in 3 seconds, but ejecting takes two minutes. What happened?</summary><p>The copy filled the page cache with ~4 GB of dirty pages, so <code>write()</code> calls returned at RAM speed. Ejecting unmounts the stick, which must write back all dirty pages at the stick's real speed first. If dirty data had exceeded <code>dirty_ratio</code>, the copy itself would have slowed down instead.</p></details>
+  <details><summary>2. Process A writes to <code>log.txt</code> and immediately process B reads it. The data hasn't reached the disk yet. Does B see it?</summary><p>Yes. Both go through the same page cache pages for that inode, so B reads A's dirty pages. Durability and visibility are separate things.</p></details>
+  <details><summary>3. A program writes its state file with <code>open(O_TRUNC)</code> + <code>write()</code> + <code>close()</code>. After a power cut the file is 0 bytes. Explain, and fix.</summary><p>The truncate (a metadata change) was committed by the journal, but the new data was still in the page cache, so the file ended up empty. Fix: write to a temp file in the same directory, <code>fsync</code> it, <code>rename</code> it over the original, then <code>fsync</code> the directory.</p></details>
+  <details><summary>4. <code>fsync()</code> returns <code>EIO</code>. The developer retries, and the second call succeeds. Is the data safe?</summary><p>No. After a writeback error the kernel may have marked the pages clean or dropped them; the second fsync only reports that nothing more is pending. Treat the first error as data loss: report it, and recover from a log or redo the work.</p></details>
+  <details><summary>5. Why does <code>O_DIRECT</code> alone not guarantee your write survives a power cut?</summary><p>It bypasses the page cache, but the data can still sit in the drive's volatile write cache, and the filesystem metadata recording where the data is (allocations, file size) may not be committed. Use <code>O_DSYNC</code> or <code>fdatasync()</code> as well.</p></details>
+  <details><summary>6. A process's <code>/proc/PID/io</code> shows <code>rchar: 2147483648</code> and <code>read_bytes: 4096</code>. What does that tell you?</summary><p>It read 2 GiB through <code>read()</code>-style calls, but almost all of it came from the page cache: only one 4 KiB page was fetched from storage. (rchar also counts reads from pipes and sockets, so it isn't only file data.)</p></details>
+  <details><summary>7. Someone adds <code>echo 3 &gt; /proc/sys/vm/drop_caches</code> to an hourly cron job "to free memory". What's the effect?</summary><p>Every hour all clean cache and dentry/inode caches are thrown away. Free memory looks higher for a moment, but subsequent reads all go to disk, so the system gets slower and does more I/O. The cache would have been given up automatically under real memory pressure anyway.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: watch the page cache work</h2>
+    <p>Everything happens in <code>~/linux-lab/day12</code>, using ordinary files you create. Do it in your <strong>home directory</strong>, not <code>/tmp</code>: on Fedora <code>/tmp</code> is tmpfs (RAM), where there's no disk underneath, so caching and fsync behave differently. Only exercise 9 uses <code>sudo</code>, and it's optional. You need ~1 GB free, <code>python3</code> (present on Ubuntu and Fedora) and <code>fincore</code>: on Ubuntu 22.04+/Debian 12+ it's in <code>util-linux-extra</code> (<code>sudo apt install util-linux-extra</code>), on Fedora it's in <code>util-linux</code> (already installed).</p>
+    <p>Outputs marked as verified were captured by actually running the commands on ext4. Timings depend entirely on your hardware, so compare <em>ratios</em>, not numbers. If your home is on btrfs (Fedora), everything works; compression can make the zero-filled writes in exercise 5 look unusually fast.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day12 &amp;&amp; cd ~/linux-lab/day12</pre>
+
+    <div class="ex"><h3>1. Where the cache stands <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>free -h
+<span class="p">$ </span>grep -E '^(Buffers|Cached|Dirty|Writeback|Active\(file\)|Inactive\(file\)):' /proc/meminfo
+<span class="p">$ </span>sysctl vm.dirty_ratio vm.dirty_background_ratio vm.dirty_expire_centisecs vm.dirty_writeback_centisecs</pre>
+<pre class="out">               total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.1Gi       3.2Gi       512Mi       8.6Gi        11Gi
+Swap:          4.0Gi          0B       4.0Gi
+Buffers:          402152 kB
+Cached:          8211580 kB
+Dirty:              1240 kB
+Writeback:             0 kB
+Active(file):    3120440 kB
+Inactive(file):  4602112 kB
+vm.dirty_ratio = 20
+vm.dirty_background_ratio = 10
+vm.dirty_expire_centisecs = 3000
+vm.dirty_writeback_centisecs = 500</pre>
+      <p><strong>Look for:</strong> <code>buff/cache</code> is large and <code>available</code> far exceeds <code>free</code>: the cache gives memory back on demand. <code>Dirty</code> is normally tiny on an idle machine: data waiting to be written. Note your dirty settings; they're the thresholds from section 4.</p>
+    </div>
+
+    <div class="ex"><h3>2. Cold read vs warm read <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>head -c 512M /dev/urandom &gt; big; sync
+<span class="p">$ </span>fincore big
+<span class="p">$ </span>dd if=big iflag=nocache count=0 status=none; fincore big
+<span class="p">$ </span>time cat big &gt; /dev/null
+<span class="p">$ </span>fincore big
+<span class="p">$ </span>time cat big &gt; /dev/null</pre>
+<pre class="out">  RES PAGES  SIZE FILE
+ 512M 131072 512M big
+RES PAGES  SIZE FILE
+ 0B     0  512M big
+real	0m0.412s       <span class="c">← cold: from the SSD</span>
+  RES PAGES  SIZE FILE
+ 512M 131072 512M big
+real	0m0.061s       <span class="c">← warm: from RAM</span></pre>
+      <p>(The <code>fincore</code> lines and page counts were verified; timings are an example from an NVMe laptop.) <strong>Look for:</strong> right after writing, the whole file is already cached: writes populate the cache too. <code>iflag=nocache count=0</code> asks the kernel to drop just this file's clean pages (fadvise DONTNEED), no root needed. The warm read is several times faster on NVMe, and 50× or more on a spinning disk or a slow VM disk. If the "cold" run is suspiciously fast, the drop didn't take (the pages were still dirty); run <code>sync</code> and drop again.</p>
+    </div>
+
+    <div class="ex"><h3>3. Cache or disk? Ask the process <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; readio.py &lt;&lt;'EOF'
+import sys
+with open(sys.argv[1], 'rb') as f:
+    while f.read(1 &lt;&lt; 20):
+        pass
+io = dict(l.split(': ') for l in open('/proc/self/io').read().split('\n') if l)
+print(f"rchar={int(io['rchar'])&gt;&gt;20} MiB  read_bytes={int(io['read_bytes'])&gt;&gt;20} MiB")
+EOF
+<span class="p">$ </span>python3 readio.py big
+<span class="p">$ </span>dd if=big iflag=nocache count=0 status=none; python3 readio.py big</pre>
+<pre class="out">rchar=512 MiB  read_bytes=0 MiB
+rchar=512 MiB  read_bytes=512 MiB</pre>
+      <p><strong>Look for:</strong> the same program, asking for the same 512 MiB both times. Warm: <code>read_bytes</code> 0, everything came from the cache. Cold: 512 MiB fetched from storage. <code>rchar</code> counts what the program asked for; <code>read_bytes</code> counts what hit the block layer. You can read <code>/proc/PID/io</code> of any of your own running processes the same way. (A few extra MiB of read_bytes on the warm run is normal: Python reading its own files. The pattern was verified with a 64 MiB file: 4 MiB warm, 64 MiB cold.)</p>
+    </div>
+
+    <div class="ex"><h3>4. Catch readahead in the act <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>cat /sys/block/*/queue/read_ahead_kb | sort | uniq -c
+<span class="p">$ </span>dd if=big iflag=nocache count=0 status=none
+<span class="p">$ </span>head -c 1M big &gt; /dev/null; fincore big
+<span class="p">$ </span>dd if=big of=/dev/null bs=4k count=1 skip=100000 status=none; fincore big</pre>
+<pre class="out">     12 128
+  RES PAGES  SIZE FILE
+ 1.1M   288  512M big
+  RES PAGES  SIZE FILE
+ 1.1M   289  512M big</pre>
+      <p>(Verified with <code>read_ahead_kb</code> = 128.) <strong>Look for:</strong> you read exactly 1 MiB (256 pages), yet 288 pages are cached: the extra 32 pages (128 KiB) were read ahead. Then a single random 4 KiB read far into the file added exactly 1 page, with no readahead, because one isolated read isn't sequential. With a larger <code>read_ahead_kb</code> (common on LVM/RAID) you'll see more extra pages.</p>
+    </div>
+
+    <div class="ex"><h3>5. Watch dirty pages drain <label><input type="checkbox" id="ex5"> done</label></h3>
+      <p>Open a second terminal and run <code>vmstat 1</code> there, watching the <code>bo</code> (blocks out) column. In the first:</p>
+<pre><span class="p">$ </span>m() { grep -E '^(Dirty|Writeback):' /proc/meminfo | tr -s ' ' | paste -sd' '; }
+<span class="p">$ </span>m; dd if=/dev/urandom of=w.bin bs=1M count=300 status=none; m
+<span class="p">$ </span>for i in 1 2 3 4 5 6 7; do sleep 5; m; done</pre>
+<pre class="out">Dirty: 1180 kB Writeback: 0 kB
+Dirty: 307512 kB Writeback: 0 kB
+Dirty: 307540 kB Writeback: 0 kB
+Dirty: 307560 kB Writeback: 0 kB
+Dirty: 307580 kB Writeback: 0 kB
+Dirty: 307600 kB Writeback: 0 kB
+Dirty: 307620 kB Writeback: 0 kB
+Dirty: 98304 kB Writeback: 65536 kB
+Dirty: 1300 kB Writeback: 0 kB</pre>
+      <p><strong>Look for:</strong> <code>dd</code> finished immediately, leaving ~300 MB dirty. Unless 300 MB exceeds your <code>dirty_background_ratio</code> threshold, nothing happens for ~30 seconds (<code>dirty_expire_centisecs</code>). Then the flusher writes it out, and <code>vmstat</code>'s <code>bo</code> column spikes at that moment, not when <code>dd</code> ran. On a machine with little free RAM, background writeback starts immediately instead; that's the 10% rule. Run it again and type <code>sync</code> right after <code>dd</code>: Dirty drops to near zero at once.</p>
+    </div>
+
+    <div class="ex"><h3>6. The price of durability <label><input type="checkbox" id="ex6"> done</label></h3>
+      <p>Write the same 8 MB as 2,000 × 4 KiB writes, three ways:</p>
+<pre><span class="p">$ </span>dd if=/dev/zero of=d1 bs=4k count=2000                 <span class="c"># buffered</span>
+<span class="p">$ </span>dd if=/dev/zero of=d2 bs=4k count=2000 conv=fsync      <span class="c"># one fsync at the end</span>
+<span class="p">$ </span>dd if=/dev/zero of=d3 bs=4k count=2000 oflag=dsync     <span class="c"># every write durable</span>
+<span class="p">$ </span>rm d1 d2 d3</pre>
+<pre class="out">8192000 bytes (8.2 MB, 7.8 MiB) copied, 0.0079 s, 1.0 GB/s
+8192000 bytes (8.2 MB, 7.8 MiB) copied, 0.0315 s, 260 MB/s
+8192000 bytes (8.2 MB, 7.8 MiB) copied, 3.12 s, 2.6 MB/s</pre>
+      <p><strong>Look for:</strong> one fsync at the end costs a little; 2,000 of them (<code>oflag=dsync</code>) cost two or three orders of magnitude. Each one waits for the device to confirm and flush its cache. This is why databases group commits. The gap is smaller on drives with power-loss protection and enormous on a spinning disk (tens of seconds). In a VM, the hypervisor may ignore flushes and make all three look similar, which is itself a durability risk worth knowing about.</p>
+    </div>
+
+    <div class="ex"><h3>7. Direct I/O bypasses the cache <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>dd if=/dev/zero of=direct.bin bs=1M count=64 oflag=direct status=none; fincore direct.bin
+<span class="p">$ </span>dd if=/dev/zero of=buffered.bin bs=1M count=64 status=none; fincore buffered.bin
+<span class="p">$ </span>dd if=/dev/zero of=odd.bin bs=1000 count=1 oflag=direct</pre>
+<pre class="out">RES PAGES SIZE FILE
+ 0B     0  64M direct.bin
+ RES PAGES SIZE FILE
+ 64M 16384  64M buffered.bin
+dd: error writing 'odd.bin': Invalid argument
+1+0 records in
+0+0 records out
+0 bytes copied, 0.000568369 s, 0.0 kB/s</pre>
+      <p>(The <code>EINVAL</code> was verified.) <strong>Look for:</strong> the O_DIRECT file left nothing in the cache; the buffered one is fully cached. A 1000-byte direct write is rejected: the length isn't a multiple of the logical block size (Day 10, <code>queue/logical_block_size</code>). If the first command fails with "Invalid argument" too, your home is on a filesystem without O_DIRECT support; skip this exercise and Challenge B. Clean up: <code>rm direct.bin buffered.bin odd.bin</code>.</p>
+    </div>
+
+    <div class="ex"><h3>8. mmap shares the same pages <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>dd if=big iflag=nocache count=0 status=none
+<span class="p">$ </span>python3 -c "
+import mmap
+f = open('big', 'rb'); m = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
+s = sum(m[i] for i in range(0, 64 &lt;&lt; 20, 4096))   # touch one byte per page of the first 64 MiB
+print('touched', 64, 'MiB')"
+<span class="p">$ </span>fincore big; python3 readio.py big</pre>
+<pre class="out">touched 64 MiB
+  RES PAGES  SIZE FILE
+64.1M 16416  512M big
+rchar=512 MiB  read_bytes=448 MiB</pre>
+      <p><strong>Look for:</strong> touching mapped memory pulled pages into the <em>page cache</em> (readahead included, so you may see slightly more than 64M). The following <code>read()</code>-based run then only needed the remaining 448 MiB from disk: mmap and read share one cache. Python's slicing makes this slow-ish (a few seconds); in C it would be instant.</p>
+    </div>
+
+    <div class="ex"><h3>9. (Optional, root) Drop all caches and watch the effect <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>free -h | head -2
+<span class="p">$ </span>sync; echo 1 | sudo tee /proc/sys/vm/drop_caches &gt; /dev/null
+<span class="p">$ </span>free -h | head -2
+<span class="p">$ </span>time ls -R /usr/share &gt; /dev/null; time ls -R /usr/share &gt; /dev/null</pre>
+<pre class="out">               total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.1Gi       2.6Gi       512Mi       9.1Gi        11Gi
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.1Gi        10Gi       512Mi       1.4Gi        11Gi
+real	0m1.942s
+real	0m0.311s</pre>
+      <p>This is safe (only clean pages are dropped) but makes your desktop sluggish for a minute while caches refill. <strong>Look for:</strong> <code>available</code> barely changed, because cache was always available. <code>buff/cache</code> doesn't reach zero: shared memory (tmpfs, <code>shared</code> column) and pages in active use stay. The <code>ls -R</code> difference is mostly the dentry and inode caches, which <code>echo 1</code> doesn't drop; try <code>echo 2</code> and repeat to see the metadata effect.</p>
+    </div>
+
+    <div class="ex"><h3>10. See what a save really does <label><input type="checkbox" id="ex10"> done</label></h3>
+      <p>Install <code>strace</code> if needed (<code>apt</code>/<code>dnf install strace</code>). Two ways to save a file:</p>
+<pre><span class="p">$ </span>cat &gt; save_bad.py &lt;&lt;'EOF'
+import sys, time
+path = sys.argv[1]
+chunk = "x" * 1_000_000
+with open(path, "w") as f:          # truncates the old file immediately
+    for i in range(10):
+        f.write(chunk); f.flush()   # flush = hand to the kernel, not the disk
+        time.sleep(0.2)
+EOF
+<span class="p">$ </span>cat &gt; save_good.py &lt;&lt;'EOF'
+import os, sys, time
+path = sys.argv[1]
+tmp = path + ".tmp"
+chunk = "x" * 1_000_000
+with open(tmp, "w") as f:
+    for i in range(10):
+        f.write(chunk); f.flush()
+        time.sleep(0.2)
+    os.fsync(f.fileno())            # data durable before the rename
+os.replace(tmp, path)               # atomic: old or new, never half
+d = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+os.fsync(d); os.close(d)            # make the rename itself durable
+EOF
+<span class="p">$ </span>echo old &gt; cfg; strace -e trace=openat,fsync,rename,renameat2 python3 save_good.py cfg 2&gt;&amp;1 | grep -E 'cfg\.tmp|fsync|day12",'</pre>
+<pre class="out">openat(AT_FDCWD, "cfg.tmp", O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0666) = 3
+fsync(3)                                = 0
+rename("cfg.tmp", "cfg")                = 0
+openat(AT_FDCWD, "/home/you/linux-lab/day12", O_RDONLY|O_CLOEXEC) = 3
+fsync(3)                                = 0</pre>
+      <p><strong>Look for:</strong> exactly the four steps from section 6, as system calls. Python's <code>os.replace</code> is <code>rename()</code> (newer libc may show <code>renameat2</code> or <code>renameat</code>). Now run <code>strace</code> on <code>save_bad.py</code> the same way: one <code>openat</code> with <code>O_TRUNC</code> on <code>cfg</code> itself, and no fsync at all.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: catch a torn save</h4>
+      <p>Run each saver while a "reader" checks the file's size every 0.25 s, the way another program (or a crash) would see it:</p>
+<pre><span class="p">$ </span>echo old &gt; cfg; python3 save_bad.py cfg &amp; for i in $(seq 8); do sleep 0.25; wc -c &lt; cfg; done; wait
+<span class="p">$ </span>echo old &gt; cfg; python3 save_good.py cfg &amp; for i in $(seq 8); do sleep 0.25; wc -c &lt; cfg; done; wait; wc -c &lt; cfg</pre>
+      <p>Explain each column of numbers. Which intermediate states would a crash or a concurrent reader be able to observe with each saver? And in <code>save_good.py</code>, what goes wrong if <code>tmp</code> is placed in <code>/tmp</code> instead of next to the file?</p>
+      <details><summary>Hint</summary><p>The "old" file is 4 bytes (<code>old\n</code>). Each <code>flush()</code> hands one more megabyte to the kernel. Which file does the bad saver write to, and which does the good saver write to until the very end? For <code>/tmp</code>: re-read section 6, and Day 11's quiz 1.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">2000000
+3000000
+4000000
+5000000
+7000000
+8000000
+9000000
+10000000
+---
+4
+4
+4
+4
+4
+4
+4
+10000000</pre>
+        <p>(Verified; your bad-saver numbers may differ by a megabyte depending on timing.) The bad saver truncated <code>cfg</code> immediately and grew it 1 MB at a time: any reader saw a partial file, and a crash at any point would leave a truncated or partial file (possibly empty, given the missing fsync). The good saver left <code>cfg</code> at its old 4 bytes the whole time, then switched to the complete 10 MB in one atomic rename. There is never a moment where <code>cfg</code> is half-written.</p>
+        <p>With <code>tmp</code> in <code>/tmp</code>: if <code>/tmp</code> is a different filesystem (tmpfs on Fedora, or another partition), <code>os.replace</code> fails with <code>OSError: [Errno 18] Invalid cross-device link</code> (EXDEV). Tools that "fall back" to copying then lose atomicity. That's why the temp file goes in the same directory as the target.</p>
+      </details>
+
+      <h4>Challenge B: the correctly sized write that still fails</h4>
+<pre><span class="p">$ </span>cat &gt; dio.py &lt;&lt;'EOF'
+import os
+fd = os.open("dio.bin", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_DIRECT, 0o644)
+data = b"x" * 4096          # exactly one 4 KiB block
+print(os.write(fd, data))
+os.close(fd)
+EOF
+<span class="p">$ </span>python3 dio.py</pre>
+      <p>It (almost always) fails with <code>OSError: [Errno 22] Invalid argument</code>, although 4096 is a perfectly aligned length and the offset is 0. Why? Fix it without dropping <code>O_DIRECT</code>.</p>
+      <details><summary>Hint</summary><p>Section 8 lists <em>three</em> alignment rules. Which one does Python's <code>bytes</code> object not promise? What kind of memory is always page-aligned? (Look at Python's <code>mmap</code> module with <code>-1</code> as the file descriptor.)</p></details>
+      <details><summary>Solution</summary>
+        <p>The <strong>buffer address</strong> isn't aligned: a <code>bytes</code> object's data lives somewhere inside a heap allocation, after the object header, so it's not on a 4096 (or 512) byte boundary. Anonymous <code>mmap</code> memory is always page-aligned:</p>
+<pre>import os, mmap
+fd = os.open("dio.bin", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_DIRECT, 0o644)
+buf = mmap.mmap(-1, 4096)   # anonymous, page-aligned
+buf.write(b"x" * 4096)
+print(os.write(fd, buf))    # 4096
+os.close(fd)</pre>
+        <p>(Verified: the <code>bytes</code> version returned EINVAL and the <code>mmap</code> version wrote 4096 bytes.) In C you'd use <code>posix_memalign()</code> or <code>aligned_alloc()</code>. This is the bug most people hit first with O_DIRECT, because the error message doesn't say which of the three rules was broken.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day12</pre>
+    <p>Deleting the files also frees their cache pages. Nothing else was changed; if you did exercise 9, the caches refill on their own.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Run <code>strace -c -f</code> on a <code>git commit</code> in a test repository and count fsync calls. Then look up <code>git config core.fsync</code> and <code>core.fsyncMethod</code>.</li>
+      <li>Install <code>fio</code> and compare <code>--rw=randread --bs=4k --direct=1</code> with <code>--direct=0</code> on a file that fits in RAM. Explain the difference using today's diagram.</li>
+      <li>Read <code>Documentation/admin-guide/sysctl/vm.rst</code> on <a href="https://docs.kernel.org/admin-guide/sysctl/vm.html">docs.kernel.org</a> for every dirty_* setting, and the <code>fsync(2)</code> and <code>open(2)</code> man pages' notes on O_DIRECT.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 13:</strong> package management: how dpkg/apt and rpm/dnf install, verify and remove software, where shared libraries live, and how <code>ld.so</code> finds them every time a program starts.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day12-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

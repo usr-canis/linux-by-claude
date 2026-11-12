@@ -1,0 +1,707 @@
+<title>Linux Day 19: IPC</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 19 of 30</div>
+  <h1>Inter-process communication: pipes, sockets, shared memory and D-Bus</h1>
+  <p class="lede">Every process lives in its own private address space; one program can't simply read another's variables. Yet your desktop is dozens of processes cooperating all the time. The shell glues commands together, the browser's tabs talk to its main process, Docker's CLI talks to its daemon, and your volume keys reach the sound server. All of that goes through <strong>inter-process communication (IPC)</strong>: channels the kernel provides between processes. Today you'll learn the main ones, how each works inside the kernel, how to see them on a running system, and how to choose between them. In the lab you'll trace how the shell builds a pipe, fill a pipe until it blocks, build a Unix-socket server that knows who's calling, share memory between two processes (and watch it go wrong without a lock), and talk to real desktop services over D-Bus.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (processes, fds), Day 5 (signals), Day 6 (syscalls), Day 15 (sockets)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#big">The big picture: two ways to share</a></li>
+      <li><a href="#pipes">Pipes: the shell's glue</a></li>
+      <li><a href="#fifo">Named pipes (FIFOs)</a></li>
+      <li><a href="#unix">Unix domain sockets</a></li>
+      <li><a href="#shm">Shared memory</a></li>
+      <li><a href="#sync">Races and synchronisation</a></li>
+      <li><a href="#others">The rest of the toolbox</a></li>
+      <li><a href="#dbus">D-Bus: the desktop's message bus</a></li>
+      <li><a href="#choose">Choosing a mechanism</a></li>
+      <li><a href="#observe">Seeing IPC on a live system</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="big">1. The big picture: two ways to share</h2>
+  <p>Since processes can't touch each other's memory, every IPC mechanism needs the kernel's help. There are only two basic designs:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 330" role="img" aria-label="Two models of IPC. Left, message passing: process A calls write, the kernel copies the bytes into a kernel buffer, and process B calls read, which copies them out into B's memory. Used by pipes, FIFOs, Unix sockets, message queues and D-Bus. Two copies, but the kernel handles ordering, blocking and wake-ups. Right, shared memory: process A and process B each have a virtual address range mapped to the same physical pages of RAM. A writes and B sees it immediately, with no system call and no copy, but the processes must synchronise themselves, for example with a lock.">
+        <defs>
+          <marker id="d19a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="d19b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="190" y="22" text-anchor="middle" class="th">Message passing</text>
+        <rect x="20" y="40" width="130" height="50" rx="6" class="box"/><text x="85" y="62" text-anchor="middle" class="th">process A</text><text x="85" y="80" text-anchor="middle" class="ts">write(fd, buf)</text>
+        <rect x="230" y="40" width="130" height="50" rx="6" class="box"/><text x="295" y="62" text-anchor="middle" class="th">process B</text><text x="295" y="80" text-anchor="middle" class="ts">read(fd, buf)</text>
+        <line x1="10" y1="112" x2="370" y2="112" class="ln dash"/><text x="370" y="128" text-anchor="end" class="ts">kernel</text>
+        <rect x="110" y="150" width="160" height="50" rx="6" class="box-a"/><text x="190" y="172" text-anchor="middle" class="th">kernel buffer</text><text x="190" y="190" text-anchor="middle" class="ts">pipe / socket queue</text>
+        <line x1="85" y1="92" x2="140" y2="146" class="ln" marker-end="url(#d19a)"/><text x="70" y="128" class="ts">copy 1</text>
+        <line x1="240" y1="146" x2="290" y2="94" class="ln" marker-end="url(#d19a)"/><text x="276" y="128" class="ts">copy 2</text>
+        <text x="190" y="232" text-anchor="middle" class="ts">pipes, FIFOs, Unix sockets, message queues, D-Bus</text>
+        <text x="190" y="252" text-anchor="middle" class="ts">+ kernel handles order, blocking, wake-ups, EOF</text>
+        <text x="190" y="272" text-anchor="middle" class="ts">− a syscall and copies per message</text>
+        <text x="570" y="22" text-anchor="middle" class="th">Shared memory</text>
+        <rect x="400" y="40" width="130" height="50" rx="6" class="box"/><text x="465" y="62" text-anchor="middle" class="th">process A</text><text x="465" y="80" text-anchor="middle" class="ts">*counter += 1</text>
+        <rect x="610" y="40" width="130" height="50" rx="6" class="box"/><text x="675" y="62" text-anchor="middle" class="th">process B</text><text x="675" y="80" text-anchor="middle" class="ts">x = *counter</text>
+        <line x1="390" y1="112" x2="750" y2="112" class="ln dash"/>
+        <rect x="490" y="150" width="160" height="50" rx="6" class="box-w"/><text x="570" y="172" text-anchor="middle" class="th">same physical pages</text><text x="570" y="190" text-anchor="middle" class="ts">/dev/shm/… (tmpfs)</text>
+        <line x1="465" y1="92" x2="530" y2="146" class="la" marker-end="url(#d19b)"/>
+        <line x1="675" y1="92" x2="610" y2="146" class="la" marker-end="url(#d19b)"/>
+        <text x="570" y="232" text-anchor="middle" class="ts">POSIX shm, mmap(MAP_SHARED), memfd</text>
+        <text x="570" y="252" text-anchor="middle" class="ts">+ no syscall, no copy: fastest</text>
+        <text x="570" y="272" text-anchor="middle" class="ts">− you must synchronise yourself (locks)</text>
+        <text x="380" y="314" text-anchor="middle" class="ts">The dashed line is the user/kernel boundary. Shared memory crosses it only once, at setup.</text>
+      </svg>
+    </div>
+    <figcaption>Almost everything is message passing, because it's simple and safe. Shared memory is reserved for large data at high speed: video frames, audio buffers, databases.</figcaption>
+  </figure>
+  <p>Remember from Day 4 that most IPC channels show up as <strong>file descriptors</strong>. A pipe end, a socket and a shared memory file are all fds, so the same <code>read()</code>, <code>write()</code>, <code>close()</code>, <code>poll()</code> and fd inheritance across <code>fork()</code> work on all of them. That's the Unix design paying off.</p>
+
+  <h2 id="pipes">2. Pipes: the shell's glue</h2>
+  <p>A <strong>pipe</strong> is a one-way byte channel with a kernel buffer in the middle. The <code>pipe()</code> system call returns two fds: a read end and a write end. Pipes have no name, so only related processes can share one: the creator and the children that inherit its fds. That's exactly the shell's situation:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 260" role="img" aria-label="How bash runs echo hi pipe tr a-z A-Z. Step one: bash calls pipe2 and gets fd 3, the read end, and fd 4, the write end. Step two: bash forks twice. Step three: in the first child, dup2 4 to 1 makes standard output the pipe's write end, then it runs echo. In the second child, dup2 3 to 0 makes standard input the pipe's read end, then exec tr. Step four: echo writes hi into the pipe buffer, tr reads it. When echo exits, the last write end closes and tr reads end-of-file and exits.">
+        <defs>
+          <marker id="d19c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="290" y="10" width="180" height="50" rx="6" class="box-w"/><text x="380" y="32" text-anchor="middle" class="th">bash</text><text x="380" y="50" text-anchor="middle" class="ts">pipe2([3, 4]) · fork · fork</text>
+        <line x1="330" y1="62" x2="160" y2="98" class="ln" marker-end="url(#d19c)"/>
+        <line x1="430" y1="62" x2="600" y2="98" class="ln" marker-end="url(#d19c)"/>
+        <rect x="40" y="100" width="240" height="60" rx="6" class="box"/><text x="160" y="122" text-anchor="middle" class="th">child 1: dup2(4, 1)</text><text x="160" y="142" text-anchor="middle" class="ts">stdout = write end → echo hi</text>
+        <rect x="480" y="100" width="240" height="60" rx="6" class="box"/><text x="600" y="122" text-anchor="middle" class="th">child 2: dup2(3, 0)</text><text x="600" y="142" text-anchor="middle" class="ts">stdin = read end → exec tr</text>
+        <rect x="300" y="190" width="160" height="50" rx="6" class="box-a"/><text x="380" y="212" text-anchor="middle" class="th">pipe buffer</text><text x="380" y="230" text-anchor="middle" class="ts">64 KiB by default</text>
+        <line x1="200" y1="162" x2="296" y2="206" class="ln" marker-end="url(#d19c)"/><text x="180" y="196" class="ts">write "hi\n"</text>
+        <line x1="464" y1="206" x2="560" y2="162" class="ln" marker-end="url(#d19c)"/><text x="520" y="196" class="ts">read</text>
+      </svg>
+    </div>
+    <figcaption>Captured with <code>strace</code> in the lab (exercise 2). Each child keeps only the end it needs and closes the other.</figcaption>
+  </figure>
+  <p>The behaviour rules are what make pipelines "just work":</p>
+  <ul>
+    <li><strong>Buffering and back-pressure:</strong> the buffer holds 64 KiB by default (16 pages). If the reader is slow and the buffer fills, the writer's <code>write()</code> <strong>blocks</strong> until there's room. A fast producer automatically runs at the consumer's speed, with no data loss and no unbounded memory. If the buffer is empty, <code>read()</code> blocks until data arrives.</li>
+    <li><strong>End of file:</strong> <code>read()</code> returns 0 (EOF) only when the buffer is empty <em>and every write end is closed</em>. A forgotten open write end, even in the reader itself, makes the reader wait forever: a classic bug in code that forks.</li>
+    <li><strong>SIGPIPE:</strong> writing to a pipe whose read ends are all closed sends the writer <code>SIGPIPE</code> (Day 5), which kills it by default; if it's ignored, <code>write()</code> fails with <code>EPIPE</code>. That's how <code>yes | head -1</code> stops: <code>head</code> exits after one line, and <code>yes</code> dies of SIGPIPE (exit status 141 = 128 + 13).</li>
+    <li><strong>Atomic small writes:</strong> a write of up to <code>PIPE_BUF</code> (4096 bytes on Linux) is never interleaved with other writers' data. Several processes can write short lines to one pipe safely; longer writes may be split.</li>
+  </ul>
+  <p>In bash, <code>$?</code> after a pipeline is the <em>last</em> command's status; <code>${PIPESTATUS[@]}</code> holds all of them, and <code>set -o pipefail</code> makes a pipeline fail if any stage fails. That's essential in scripts, or <code>broken_cmd | sort</code> "succeeds" (Day 28). Related shell features use pipes too: <code>$(cmd)</code> reads the command's output through a pipe, and <code>&lt;(cmd)</code> (process substitution) passes a pipe as a file name like <code>/dev/fd/63</code>.</p>
+
+  <h2 id="fifo">3. Named pipes (FIFOs)</h2>
+  <p>A <strong>FIFO</strong> is a pipe with a name in the filesystem, so <em>unrelated</em> processes can find it:</p>
+<pre><span class="p">$ </span>mkfifo /tmp/chan
+<span class="p">$ </span>ls -l /tmp/chan
+prw-r--r-- 1 alice alice 0 … /tmp/chan</pre>
+  <p>The <code>p</code> type marks it; the size is always 0 because data never touches the disk. It goes through the same kernel pipe buffer. Opening a FIFO <strong>blocks</strong> until the other side opens too: a writer waits for a reader and vice versa. Normal file permissions control who can use it. FIFOs are handy for quick shell plumbing (feeding one long-running program from several scripts), but they're one-way, have no notion of separate clients, and messages from several writers mix together. For anything client/server, use a Unix socket.</p>
+
+  <h2 id="unix">4. Unix domain sockets</h2>
+  <p>A <strong>Unix domain socket</strong> (<code>AF_UNIX</code>) is the socket API from Day 15, but between processes on the same machine. Instead of an IP and port, the address is a <strong>path</strong> in the filesystem. Everything else is familiar: <code>socket</code>, <code>bind</code>, <code>listen</code>, <code>accept</code>, <code>connect</code>, a separate connection per client, and bidirectional communication. It never touches the network stack (no TCP, no checksums, no routing), so it's considerably faster than TCP over loopback.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Type</th><th>Behaves like</th><th>Typical use</th></tr></thead>
+    <tbody>
+      <tr><td><code>SOCK_STREAM</code></td><td>TCP: connection, byte stream, no message boundaries</td><td>Docker API, PostgreSQL, MySQL, X11, Wayland, D-Bus</td></tr>
+      <tr><td><code>SOCK_DGRAM</code></td><td>UDP, but reliable and ordered (it's local)</td><td>journald (<code>/run/systemd/journal/socket</code>), syslog (<code>/dev/log</code>)</td></tr>
+      <tr><td><code>SOCK_SEQPACKET</code></td><td>Connection <em>and</em> message boundaries</td><td>Some system daemons; ideal for request/response protocols</td></tr>
+    </tbody>
+  </table></div>
+  <p>Three features make Unix sockets the default choice for local services:</p>
+  <ul>
+    <li><strong>Access control with file permissions.</strong> To connect, you need write permission on the socket file. <code>/var/run/docker.sock</code> is <code>srw-rw---- root docker</code>: membership in the <code>docker</code> group grants access (and effectively root, since the Docker API can start privileged containers).</li>
+    <li><strong>Knowing who's calling.</strong> The server can ask the kernel for the client's PID, UID and GID with <code>SO_PEERCRED</code>. The kernel fills these in, so a client can't lie about them. polkit, systemd and PostgreSQL's <code>peer</code> authentication rely on this. You'll use it in the lab.</li>
+    <li><strong>Passing file descriptors.</strong> With <code>SCM_RIGHTS</code> control messages, a process can send an <em>open fd</em> to another process, which receives its own fd for the same open file, socket or GPU buffer. That's how Wayland compositors receive client buffers, how systemd hands listening sockets to services, and how privilege-separated programs work: a privileged helper opens a file and passes just that fd to an unprivileged worker.</li>
+  </ul>
+  <p>Two practical gotchas. A socket file is <strong>not removed</strong> when the server exits or crashes, and binding to an existing path fails with "Address already in use", so servers remove the stale path before <code>bind()</code> (Challenge A). And paths are limited to 108 bytes. Linux also has an <strong>abstract namespace</strong>: a name starting with a NUL byte (shown as <code>@name</code> in <code>ss</code>) that lives in the network namespace instead of the filesystem, has no file to clean up, but also has no file permissions.</p>
+  <div class="note warm">
+    <p><span class="tag">Socket activation</span> systemd can create a service's listening Unix (or TCP) socket itself, and start the service only when the first client connects, handing the socket over as fd 3 (<code>sd_listen_fds</code>). Clients never see "connection refused" during a restart, because the socket stays open and connections queue in it. Ubuntu 24.04's <code>ssh.socket</code> (Day 17) and Docker's <code>docker.socket</code> work this way; <code>systemctl list-sockets</code> lists them all.</p>
+  </div>
+
+  <h2 id="shm">5. Shared memory</h2>
+  <p>With shared memory, two processes map <strong>the same physical pages</strong> into their address spaces (the memory guide's page tables, pointing at one frame). After setup, communication is just reading and writing memory: no system calls, no copies. On Linux the usual ways are:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>API</th><th>How</th><th>Where you see it</th></tr></thead>
+    <tbody>
+      <tr><td><strong>POSIX shm</strong></td><td><code>shm_open("/name")</code> + <code>ftruncate</code> + <code>mmap(MAP_SHARED)</code></td><td>A file in <code>/dev/shm</code>, a tmpfs (RAM-backed filesystem)</td></tr>
+      <tr><td><strong>Shared file mapping</strong></td><td><code>mmap(MAP_SHARED)</code> of any file</td><td>Changes reach the page cache (Day 12) and eventually the file</td></tr>
+      <tr><td><strong>memfd</strong></td><td><code>memfd_create()</code>: anonymous RAM file, shared by passing its fd</td><td><code>/memfd:name (deleted)</code> in <code>/proc/PID/maps</code>; Wayland, PipeWire</td></tr>
+      <tr><td><strong>System V shm</strong></td><td><code>shmget</code>/<code>shmat</code> with numeric keys (1980s API)</td><td><code>ipcs -m</code>; older databases, X11 MIT-SHM</td></tr>
+      <tr><td><strong>Inherited</strong></td><td><code>mmap(MAP_SHARED|MAP_ANONYMOUS)</code> before <code>fork()</code></td><td>Worker pools (PostgreSQL's shared buffers)</td></tr>
+    </tbody>
+  </table></div>
+  <p>A shared mapping shows <code>s</code> in its permissions in <code>/proc/PID/maps</code> (<code>rw-s</code>), versus <code>p</code> for private copy-on-write mappings. Memory in <code>/dev/shm</code> counts as <code>Shmem</code> in <code>/proc/meminfo</code>, stays until the file is deleted or the machine reboots (even if every process exits), and is limited by the tmpfs size (half of RAM by default). Leftover files in <code>/dev/shm</code> from crashed programs are a real source of "where did my RAM go?".</p>
+  <p>Shared memory transports bytes, but provides <strong>no notification</strong> ("new data is ready") and <strong>no protection</strong> against two processes changing the same bytes at once. Real designs pair it with a small signalling channel (a pipe, eventfd, futex or socket) and a synchronisation scheme, like a ring buffer with atomic read and write indexes, as PipeWire and Chrome do.</p>
+
+  <h2 id="sync">6. Races and synchronisation</h2>
+  <p>"Add one to a shared counter" is three steps: <strong>read</strong> the value, <strong>add</strong> one, <strong>write</strong> it back. If two processes interleave those steps, an update is lost:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="A lost update. The counter starts at 41. Process A reads 41. Process B reads 41. A writes 42. B writes 42. Two increments happened but the counter only went up by one. With a lock, B must wait until A has read and written, so B reads 42 and writes 43.">
+        <rect x="20" y="20" width="150" height="34" rx="6" class="box"/><text x="95" y="42" text-anchor="middle" class="th">process A</text>
+        <rect x="305" y="20" width="150" height="34" rx="6" class="box-w"/><text x="380" y="42" text-anchor="middle" class="th">counter</text>
+        <rect x="590" y="20" width="150" height="34" rx="6" class="box"/><text x="665" y="42" text-anchor="middle" class="th">process B</text>
+        <text x="95" y="84" text-anchor="middle" class="ts">read → 41</text><text x="380" y="84" text-anchor="middle" class="ts">41</text>
+        <text x="665" y="112" text-anchor="middle" class="ts">read → 41</text><text x="380" y="112" text-anchor="middle" class="ts">41</text>
+        <text x="95" y="140" text-anchor="middle" class="ts">write 42</text><text x="380" y="140" text-anchor="middle" class="ts">42</text>
+        <text x="665" y="168" text-anchor="middle" class="ts">write 42</text><text x="380" y="168" text-anchor="middle" class="ts">42 (should be 43)</text>
+        <line x1="20" y1="186" x2="740" y2="186" class="ln dash"/>
+        <text x="380" y="212" text-anchor="middle" class="ts">With a lock around read+write, B waits, then reads 42 and writes 43.</text>
+      </svg>
+    </div>
+    <figcaption>A race condition. It depends on timing, so it may pass every test and fail in production. In the lab, two processes each adding 200,000 end up with far less than 400,000.</figcaption>
+  </figure>
+  <p>The tools, from simplest to fastest:</p>
+  <ul>
+    <li><strong>File locks:</strong> <code>flock(fd, LOCK_EX)</code> (whole file; the shell's <code>flock</code> command uses it) or <code>fcntl</code> record locks (byte ranges, also over NFS). Easy, and released automatically if the process dies. Each lock and unlock is a system call. Your package manager uses a lock file so two <code>apt</code> runs can't collide (Day 13).</li>
+    <li><strong>Semaphores and mutexes in shared memory:</strong> <code>sem_open</code>, or a <code>pthread_mutex</code> with the <code>PTHREAD_PROCESS_SHARED</code> attribute placed in the shared region. These are built on the kernel's <strong>futex</strong>: the uncontended case is a single atomic instruction in user space, and only a waiter enters the kernel.</li>
+    <li><strong>Atomic instructions:</strong> CPU operations like atomic add or compare-and-swap change a value in one indivisible step. A counter needs nothing else: <code>__atomic_fetch_add(p, 1, …)</code> in C, <code>std::atomic</code> in C++. Lock-free queues are built from these.</li>
+  </ul>
+  <p>The same problems exist between threads of one process, which share all memory by default. And the same thinking applies to files: two scripts appending to one log, or checking "if the file doesn't exist, create it", race in exactly this way.</p>
+
+  <h2 id="others">7. The rest of the toolbox</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Mechanism</th><th>What it is</th><th>When it's used</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Signals</strong> (Day 5)</td><td>A tiny notification: just a number, no data</td><td>"Reload config" (SIGHUP), "stop" (SIGTERM), child exited (SIGCHLD)</td></tr>
+      <tr><td><strong>POSIX message queues</strong></td><td><code>mq_open</code>: kernel queue of discrete messages with priorities; visible in <code>/dev/mqueue</code></td><td>Embedded and real-time systems</td></tr>
+      <tr><td><strong>System V IPC</strong></td><td>Old shm, semaphores and message queues with numeric keys</td><td>Legacy software; <code>ipcs</code> / <code>ipcrm</code> list and remove them</td></tr>
+      <tr><td><strong>eventfd</strong></td><td>An fd holding a 64-bit counter; write to add, read to take</td><td>Cheap wake-up signal between threads, processes, and with the kernel (KVM, io_uring)</td></tr>
+      <tr><td><strong>Files + inotify</strong></td><td>Write a file; others get notified of changes</td><td>Config reloads, drop folders, "watch mode" in dev tools</td></tr>
+      <tr><td><strong>TCP/UDP on loopback</strong></td><td>Day 15's sockets on <code>127.0.0.1</code></td><td>When the service must also be reachable remotely, or from containers and VMs</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="dbus">8. D-Bus: the desktop's message bus</h2>
+  <p>Pipes and sockets connect two programs. A desktop needs many-to-many communication: the network applet must learn when NetworkManager's state changes, any app must be able to show a notification, and <code>hostnamectl</code> must ask a privileged service to change the hostname. <strong>D-Bus</strong> provides this: a <strong>bus daemon</strong> that every program connects to over a Unix socket, which routes messages between them.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="D-Bus. In the middle, the system bus daemon, reached through /run/dbus/system_bus_socket. Services connected to it: systemd as org.freedesktop.systemd1, NetworkManager as org.freedesktop.NetworkManager, systemd-hostnamed as org.freedesktop.hostname1, and logind. Clients such as hostnamectl, nmcli and the GNOME settings app connect too. A method call from hostnamectl travels to the bus, which checks policy and forwards it to hostname1, which may ask polkit whether this user is allowed. Separately, each logged-in user has a session bus at /run/user/1000/bus, for desktop services like notifications, the media player MPRIS interface and the screensaver.">
+        <defs>
+          <marker id="d19d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="d19e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="280" y="100" width="200" height="70" rx="10" class="box-a"/>
+        <text x="380" y="126" text-anchor="middle" class="th">system bus daemon</text>
+        <text x="380" y="146" text-anchor="middle" class="ts">/run/dbus/system_bus_socket</text>
+        <text x="380" y="162" text-anchor="middle" class="ts">routes · checks policy</text>
+        <rect x="560" y="20" width="190" height="40" rx="6" class="box"/><text x="655" y="45" text-anchor="middle" class="ts">org.freedesktop.systemd1</text>
+        <rect x="560" y="80" width="190" height="40" rx="6" class="box"/><text x="655" y="105" text-anchor="middle" class="ts">org.freedesktop.NetworkManager</text>
+        <rect x="560" y="140" width="190" height="40" rx="6" class="box"/><text x="655" y="165" text-anchor="middle" class="ts">org.freedesktop.hostname1</text>
+        <rect x="560" y="200" width="190" height="40" rx="6" class="box"/><text x="655" y="225" text-anchor="middle" class="ts">org.freedesktop.login1</text>
+        <line x1="482" y1="120" x2="556" y2="42" class="ln"/>
+        <line x1="482" y1="128" x2="556" y2="100" class="ln"/>
+        <line x1="482" y1="140" x2="556" y2="160" class="la" marker-end="url(#d19e)"/>
+        <line x1="482" y1="150" x2="556" y2="218" class="ln"/>
+        <rect x="20" y="60" width="180" height="40" rx="6" class="box-w"/><text x="110" y="85" text-anchor="middle" class="ts">hostnamectl</text>
+        <rect x="20" y="120" width="180" height="40" rx="6" class="box-w"/><text x="110" y="145" text-anchor="middle" class="ts">nmcli</text>
+        <rect x="20" y="180" width="180" height="40" rx="6" class="box-w"/><text x="110" y="205" text-anchor="middle" class="ts">GNOME Settings</text>
+        <line x1="202" y1="80" x2="276" y2="124" class="la" marker-end="url(#d19e)"/>
+        <line x1="202" y1="140" x2="276" y2="136" class="ln"/>
+        <line x1="202" y1="200" x2="276" y2="150" class="ln"/>
+        <text x="225" y="96" class="ts">call</text>
+        <text x="20" y="262" class="ts">Plus one session bus per logged-in user (/run/user/1000/bus): notifications, media players (MPRIS),</text>
+        <text x="20" y="280" class="ts">screensaver, file manager, keyring. Privileged actions are checked by polkit before the service acts.</text>
+      </svg>
+    </div>
+    <figcaption>Everything on the bus has an address and a typed interface, so any program can call any service without knowing how it's implemented.</figcaption>
+  </figure>
+  <p>The vocabulary, using the hostname service as an example:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Term</th><th>Example</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Bus</td><td>system / session</td><td>System bus for machine-wide services (one); session bus per user login</td></tr>
+      <tr><td>Bus name</td><td><code>org.freedesktop.hostname1</code>, <code>:1.42</code></td><td>Which program. Well-known names are reverse-DNS; every connection also gets a unique <code>:1.N</code> name</td></tr>
+      <tr><td>Object path</td><td><code>/org/freedesktop/hostname1</code></td><td>Which object inside it (a service can expose many, e.g. one per network device)</td></tr>
+      <tr><td>Interface</td><td><code>org.freedesktop.hostname1</code></td><td>A named group of members, like a class</td></tr>
+      <tr><td>Method</td><td><code>SetHostname(sb)</code></td><td>Call with typed arguments, get a reply or error (<code>s</code> = string, <code>b</code> = boolean, <code>u</code> = uint32, <code>a{sv}</code> = dictionary…)</td></tr>
+      <tr><td>Property</td><td><code>Hostname</code></td><td>A value read and written through the standard <code>org.freedesktop.DBus.Properties</code> interface</td></tr>
+      <tr><td>Signal</td><td><code>PropertiesChanged</code></td><td>A broadcast; anyone interested subscribes with a match rule</td></tr>
+    </tbody>
+  </table></div>
+  <p>Services describe themselves through <strong>introspection</strong> (an XML description you can request), so generic tools can explore any of them: <code>busctl</code> (systemd), <code>gdbus</code> (GLib), <code>dbus-send</code> and <code>dbus-monitor</code> (reference tools), and the graphical D-Spy or d-feet. The bus can also <strong>activate</strong> services: <code>systemd-hostnamed</code> isn't running until someone calls it, and the bus starts it on demand (and it exits again when idle).</p>
+  <p>Security: the system bus has a policy (XML files in <code>/usr/share/dbus-1/system.d/</code>) saying who may own which names and call what, and services call <strong>polkit</strong> for decisions like "may this user change the hostname?". That's where the desktop password prompt comes from. The bus tells services each caller's UID and PID, using the <code>SO_PEERCRED</code> mechanism from section 4.</p>
+  <div class="note warm">
+    <p><span class="tag">Distro differences</span> Fedora uses <strong>dbus-broker</strong>, a faster reimplementation of the bus daemon; Ubuntu 24.04 uses the classic <strong>dbus-daemon</strong>. They speak the same protocol and use the same tools. The <code>busctl</code> tool works on both. On a server without a desktop there's usually still a system bus (systemd uses it), but often no session bus.</p>
+  </div>
+
+  <h2 id="choose">9. Choosing a mechanism</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Need</th><th>Good choice</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Stream data from one command to the next</td><td>Pipe</td><td>Built into the shell; back-pressure and EOF for free</td></tr>
+      <tr><td>A local service with many clients</td><td>Unix socket (stream or seqpacket)</td><td>Per-client connections, permissions, peer credentials, fd passing</td></tr>
+      <tr><td>Same, but also reachable from the network</td><td>TCP (maybe plus a Unix socket for local)</td><td>One protocol, two transports, like PostgreSQL</td></tr>
+      <tr><td>Desktop integration: notifications, settings, device events</td><td>D-Bus</td><td>Discovery, typed API, signals, policy, polkit</td></tr>
+      <tr><td>Large data at high rates (video, audio, DB buffers)</td><td>Shared memory + a signalling fd + atomics/locks</td><td>Zero-copy; synchronisation is your job</td></tr>
+      <tr><td>"Something happened", no data</td><td>Signal, eventfd</td><td>Cheapest possible notification</td></tr>
+      <tr><td>Quick shell plumbing between unrelated scripts</td><td>FIFO</td><td>A name in the filesystem; no code needed</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="observe">10. Seeing IPC on a live system</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Question</th><th>Command</th></tr></thead>
+    <tbody>
+      <tr><td>What is this process connected to?</td><td><code>ls -l /proc/PID/fd</code>: <code>pipe:[2299]</code>, <code>socket:[4711]</code>, files</td></tr>
+      <tr><td>Which two processes share this pipe?</td><td>Find the same <code>pipe:[N]</code> inode in both processes' fd lists</td></tr>
+      <tr><td>Unix sockets and their owners</td><td><code>ss -xp</code> (connected), <code>ss -xlp</code> (listening), <code>lsof -U</code></td></tr>
+      <tr><td>Who's at the other end of a Unix socket?</td><td><code>ss -xp</code> shows the peer's inode in the <code>Peer Address:Port</code> column; search for it</td></tr>
+      <tr><td>Shared memory in use</td><td><code>ls -l /dev/shm</code>, <code>grep -E 'rw-s' /proc/PID/maps</code>, <code>ipcs -m</code>, <code>Shmem</code> in <code>/proc/meminfo</code></td></tr>
+      <tr><td>Who's on D-Bus?</td><td><code>busctl list</code>, <code>busctl --user list</code></td></tr>
+      <tr><td>Watch the traffic</td><td><code>strace -e trace=read,write,sendmsg,recvmsg -p PID</code>, <code>busctl monitor</code>, <code>dbus-monitor</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>Pipe tuning:</strong> <code>fcntl(fd, F_SETPIPE_SZ, n)</code> resizes a pipe's buffer up to <code>/proc/sys/fs/pipe-max-size</code> (1 MiB by default). <code>splice()</code> and <code>vmsplice()</code> move data between pipes, files and sockets without copying through user space.</li>
+    <li><strong>memfd sealing:</strong> <code>F_ADD_SEALS</code> makes a memfd immutable (no writes, no shrinking), so a receiver can trust a buffer the sender can no longer change. Wayland and systemd use this.</li>
+    <li><strong>Varlink:</strong> systemd increasingly uses Varlink, JSON messages over plain Unix sockets without a bus daemon, for services like <code>systemd-userdbd</code> and <code>systemd-resolved</code> (<code>varlinkctl</code> explores them).</li>
+    <li><strong>Binder:</strong> Android's IPC is Binder, a kernel driver with object references and synchronous calls; it's in mainline Linux, and a Rust rewrite has landed.</li>
+    <li><strong>kdbus</strong> tried to move D-Bus into the kernel and was rejected around 2015; dbus-broker was the user-space answer.</li>
+    <li><strong>Unix sockets across containers:</strong> bind-mount a socket file into a container to give it exactly one service (the Docker socket, a database), with no network at all. Remember that access to the Docker socket is root-equivalent.</li>
+    <li><strong>io_uring</strong> can batch reads and writes on pipes and sockets, and pass messages between rings (<code>IORING_OP_MSG_RING</code>), cutting syscall overhead for high-rate IPC.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>Processes are isolated; IPC is either message passing through the kernel (copies, but safe and simple) or shared memory (no copies, but you synchronise).</li>
+    <li>Pipe: one-way, unnamed, 64 KiB buffer, blocking gives back-pressure; EOF when all writers close; SIGPIPE/EPIPE when no reader; writes ≤ 4096 bytes are atomic. <code>PIPESTATUS</code>, <code>pipefail</code>.</li>
+    <li>FIFO: a pipe with a filesystem name; opening blocks until both sides open.</li>
+    <li>Unix sockets: socket API on a path; permissions, <code>SO_PEERCRED</code>, fd passing; stale socket files must be removed before <code>bind()</code>; abstract names start with <code>@</code>.</li>
+    <li>Shared memory: <code>/dev/shm</code> + <code>mmap(MAP_SHARED)</code> (<code>rw-s</code>), memfd, SysV. Needs notification and synchronisation.</li>
+    <li>Read-modify-write races lose updates; fix with locks (<code>flock</code>, futex-based mutexes) or atomics.</li>
+    <li>D-Bus: system and session buses; names, object paths, interfaces, methods, properties, signals; introspection, activation, policy and polkit. <code>busctl</code>, <code>gdbus</code>, <code>dbus-monitor</code>.</li>
+    <li>Observe with <code>/proc/PID/fd</code>, <code>ss -x</code>, <code>lsof -U</code>, <code>/proc/PID/maps</code>, <code>busctl</code>.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. A script does <code>grep error app.log | sort | head -5</code> and <code>echo $?</code> prints 0, even though <code>app.log</code> doesn't exist. Why, and how do you make the pipeline fail?</summary><p><code>$?</code> is the exit status of the last command, <code>head</code>, which succeeded on empty input. <code>${PIPESTATUS[0]}</code> would be 2 (grep's error). Use <code>set -o pipefail</code> so the pipeline's status is the last non-zero one.</p></details>
+  <details><summary>2. Your program forks a child, writes data into a pipe for it, closes its write end, and waits. The child reads until EOF, but hangs forever after the last line. What's the bug?</summary><p>Some other copy of the pipe's write end is still open, most likely the child's own inherited copy, which it never closed after the fork. EOF only comes when <em>every</em> write end is closed. Close unused pipe ends in both processes right after <code>fork()</code> (or use <code>O_CLOEXEC</code> and careful setup).</p></details>
+  <details><summary>3. After a crash, your daemon won't start: "bind: Address already in use" on <code>/run/myapp.sock</code>, though no process is listening. Why, and what's the robust fix?</summary><p>The socket file outlived the crashed process; a Unix socket's path isn't removed automatically. Unlink the path before <code>bind()</code> at startup (after checking no live server answers on it), use an abstract socket, or let systemd socket activation own the socket.</p></details>
+  <details><summary>4. How can a Unix-socket server know, without any password, that the client is UID 1000, and why can't the client fake it?</summary><p>It asks the kernel with <code>getsockopt(SO_PEERCRED)</code>, which returns the PID, UID and GID the client's kernel credentials had when it connected. The client never sends these values; the kernel provides them, so they can't be forged.</p></details>
+  <details><summary>5. <code>free -h</code> shows several GB under "shared", and no process seems to use that much. Where do you look?</summary><p><code>ls -lh /dev/shm</code> (and other tmpfs mounts like <code>/run</code> and <code>/tmp</code>, via <code>df -h -t tmpfs</code>), plus <code>ipcs -m</code> for System V segments. Shared memory stays allocated until its file is deleted or segment removed, even after every process using it has exited.</p></details>
+  <details><summary>6. Two processes use shared memory for a counter and increment it with <code>*c = *c + 1</code>. Name two correct fixes.</summary><p>Wrap the update in a lock both processes use (a <code>flock</code> on the shm file, or a process-shared pthread mutex or POSIX semaphore stored in the shared region), or use an atomic increment instruction (<code>__atomic_fetch_add</code>, <code>std::atomic</code>), which makes read-add-write one indivisible step.</p></details>
+  <details><summary>7. <code>hostnamectl set-hostname newname</code> as a normal user pops up a password dialog. Which components are involved?</summary><p><code>hostnamectl</code> calls <code>SetHostname</code> on <code>org.freedesktop.hostname1</code> over the system D-Bus. The bus starts <code>systemd-hostnamed</code> if needed (activation). The service asks polkit whether this UID may do that; polkit's policy requires admin authentication, so a polkit agent in your desktop shows the dialog.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: plumb, share, race and talk</h2>
+    <p>Everything runs as your normal user: pipes and FIFOs between shell commands, a Unix-socket server in your home directory, an 8-byte shared memory file in <code>/dev/shm</code>, and read-only D-Bus calls plus one desktop notification. No <code>sudo</code> is needed, nothing on the system is changed, and the clean-up removes every file.</p>
+    <p><strong>Install</strong> (usually present): Ubuntu/Debian <code>sudo apt install python3 strace iproute2 libglib2.0-bin</code>; Fedora <code>sudo dnf install python3 strace iproute glib2</code>. <code>busctl</code> comes with systemd. Exercises 8 and 9 need a desktop session for the session bus and notifications.</p>
+    <p>Outputs marked "verified" were captured with these exact commands on Ubuntu 24.04 (Python 3, kernel 6.x, 4 CPUs). D-Bus exercises were checked against a private test bus; their desktop-specific outputs are typical. PIDs, inode numbers, timings and race results differ on every run.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day19 &amp;&amp; cd ~/linux-lab/day19</pre>
+
+    <div class="ex"><h3>1. Find a pipe from both ends <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>sleep 60 | sleep 61 &amp;
+<span class="p">$ </span>ls -l /proc/$(pgrep -f 'sleep 60')/fd | grep pipe
+<span class="p">$ </span>ls -l /proc/$(pgrep -f 'sleep 61')/fd | grep pipe
+<span class="p">$ </span>kill %1</pre>
+<pre class="out">l-wx------ 1 alice alice 64 … 1 -&gt; pipe:[2299]
+lr-x------ 1 alice alice 64 … 0 -&gt; pipe:[2299]</pre>
+      <p><strong>Look for:</strong> (verified) the first <code>sleep</code>'s stdout (fd 1, opened for writing <code>l-wx</code>) and the second's stdin (fd 0, reading <code>lr-x</code>) point at the <strong>same pipe inode</strong>. That shared number is how you prove two processes are connected. The different <code>60</code>/<code>61</code> just make the two processes easy to tell apart.</p>
+    </div>
+
+    <div class="ex"><h3>2. Watch the shell build a pipeline <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>strace -f -e trace=pipe,pipe2,clone,clone3,dup2,execve bash -c 'echo hi | tr a-z A-Z' 2&gt;&amp;1 | grep -vE 'exited|resumed|attached'</pre>
+<pre class="out">execve("/usr/bin/bash", ["bash", "-c", "echo hi | tr a-z A-Z"], …) = 0
+pipe2([3, 4], 0)                        = 0
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, …) = 176
+[pid   175] clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, …) = 177
+[pid   176] dup2(4, 1)                  = 1
+[pid   177] dup2(3, 0)                  = 0
+[pid   177] execve("/usr/bin/tr", ["tr", "a-z", "A-Z"], …) = 0
+HI
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=176, …} ---</pre>
+      <p><strong>Look for:</strong> (verified) the exact sequence from section 2's diagram: <code>pipe2</code> returns fds 3 (read) and 4 (write); two children; the first redirects stdout to 4, the second stdin to 3 and becomes <code>tr</code>. There's no <code>execve</code> for <code>echo</code>, because it's a bash builtin run in the child. The <code>SIGCHLD</code> is the parent being told its child exited (Day 5).</p>
+    </div>
+
+    <div class="ex"><h3>3. Fill a pipe, and break one <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>python3 -c '
+import os, fcntl
+r, w = os.pipe()
+print("pipe size:", fcntl.fcntl(w, 1032))          # 1032 = F_GETPIPE_SZ
+os.set_blocking(w, False)                          # fail instead of blocking when full
+n = 0
+try:
+    while True: n += os.write(w, b"x" * 4096)
+except BlockingIOError:
+    print("bytes written before it was full:", n)'
+<span class="p">$ </span>cat /proc/sys/fs/pipe-max-size
+<span class="p">$ </span>yes | head -1; echo "${PIPESTATUS[@]}"</pre>
+<pre class="out">pipe size: 65536
+bytes written before it was full: 65536
+1048576
+y
+141 0</pre>
+      <p><strong>Look for:</strong> (verified) 64 KiB of buffer; a normal (blocking) write would now have paused until a reader made room, which is back-pressure. <code>yes</code> would print forever, but once <code>head</code> exits, its next write gets SIGPIPE: status 141 = 128 + 13 (signal 13 = SIGPIPE, <code>kill -l 13</code>).</p>
+    </div>
+
+    <div class="ex"><h3>4. A named pipe between two terminals <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>mkfifo chan; ls -l chan
+<span class="p">$ </span>cat chan            # terminal 1: waits here (open blocks until a writer appears)</pre>
+<pre><span class="p">$ </span>cd ~/linux-lab/day19; echo "hello through a FIFO" &gt; chan    # terminal 2</pre>
+<pre class="out">prw-r--r-- 1 alice alice 0 … chan
+hello through a FIFO</pre>
+      <p><strong>Look for:</strong> (verified) type <code>p</code>, size 0. Terminal 1's <code>cat</code> sat in <code>open()</code> until the writer arrived, printed the line, then got EOF when the writer closed, and exited. Try it the other way round (writer first): now the <em>writer</em> waits. Remove it with <code>rm chan</code>.</p>
+    </div>
+
+    <div class="ex"><h3>5. A Unix-socket server that knows who's calling <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; usrv.py &lt;&lt;'EOF'
+import socket, os, struct
+path = os.path.expanduser("~/linux-lab/day19/echo.sock")
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(path)
+s.listen(5)
+print("listening on", path, flush=True)
+while True:
+    c, _ = s.accept()
+    pid, uid, gid = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    data = c.recv(1024)
+    if not data:                 # client left without sending anything
+        c.close(); continue
+    c.sendall(f"pid={pid} uid={uid} said: ".encode() + data)
+    c.close()
+EOF
+<span class="p">$ </span>cat &gt; ucli.py &lt;&lt;'EOF'
+import socket, os, sys
+c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+c.connect(os.path.expanduser("~/linux-lab/day19/echo.sock"))
+c.sendall((sys.argv[1] if len(sys.argv) &gt; 1 else "hello").encode())
+print(c.recv(1024).decode())
+EOF
+<span class="p">$ </span>python3 usrv.py &amp;
+<span class="p">$ </span>python3 ucli.py hi; id -u
+<span class="p">$ </span>ls -l echo.sock
+<span class="p">$ </span>ss -xlp | grep day19</pre>
+<pre class="out">listening on /home/alice/linux-lab/day19/echo.sock
+pid=198 uid=1000 said: hi
+1000
+srwxr-xr-x 1 alice alice 0 … echo.sock
+u_str LISTEN 0      5      /home/alice/linux-lab/day19/echo.sock 2172            * 0    users:(("python3",pid=196,fd=3))</pre>
+      <p><strong>Look for:</strong> (verified; the run used root, so it showed <code>uid=0</code>) the server learned the client's PID and UID from the kernel, without the client sending them. The socket file has type <code>s</code>. <code>u_str</code> = Unix stream socket. Leave the server running for the next exercise.</p>
+    </div>
+
+    <div class="ex"><h3>6. Unix sockets all over your system <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>ss -xl | wc -l
+<span class="p">$ </span>ss -xlp 2&gt;/dev/null | grep -E 'docker|dbus|journal|wayland|X11|pipewire|ssh' | awk '{print $1, $5}'
+<span class="p">$ </span>ls -l /run/dbus/system_bus_socket /run/systemd/journal/socket $XDG_RUNTIME_DIR/bus
+<span class="p">$ </span>systemctl list-sockets --no-pager | head -8</pre>
+<pre class="out">95
+u_str /run/user/1000/wayland-0
+u_str /run/user/1000/pipewire-0
+u_str /run/user/1000/bus
+u_str /tmp/.X11-unix/X0
+u_str /run/dbus/system_bus_socket
+u_dgr /run/systemd/journal/socket
+srw-rw-rw- 1 root  root  0 … /run/dbus/system_bus_socket
+srw-rw-rw- 1 root  root  0 … /run/systemd/journal/socket
+srw-rw-rw- 1 alice alice 0 … /run/user/1000/bus
+LISTEN                          UNIT                    ACTIVATES
+/run/dbus/system_bus_socket     dbus.socket             dbus.service
+/run/systemd/journal/socket     systemd-journald.socket systemd-journald.service
+…</pre>
+      <p><strong>Look for:</strong> (typical; yours will differ) your display (Wayland or X11), sound (PipeWire), both D-Bus buses and the journal are all Unix sockets. <code>u_dgr</code> = datagram: each log line is one message. <code>systemctl list-sockets</code> shows which ones systemd owns and which service each one starts (socket activation).</p>
+    </div>
+
+    <div class="ex"><h3>7. Share memory between processes <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; counter.py &lt;&lt;'EOF'
+import mmap, os, struct, sys
+N = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 200000
+fd = os.open("/dev/shm/day19-counter", os.O_RDWR | os.O_CREAT, 0o600)
+os.ftruncate(fd, 8)
+m = mmap.mmap(fd, 8)                      # MAP_SHARED: every process sees the same bytes
+for _ in range(N):
+    v = struct.unpack_from("q", m, 0)[0]  # read
+    struct.pack_into("q", m, 0, v + 1)    # modify + write
+print(os.getpid(), "done; counter now", struct.unpack_from("q", m, 0)[0])
+EOF
+<span class="p">$ </span>rm -f /dev/shm/day19-counter; python3 counter.py 50000000 &gt;/dev/null &amp; P=$!; sleep 0.5
+<span class="p">$ </span>grep day19 /proc/$P/maps; ls -l /proc/$P/fd | grep day19
+<span class="p">$ </span>kill $P; ls -l /dev/shm/day19-counter</pre>
+<pre class="out">7fcbb7041000-7fcbb7042000 rw-s 00000000 00:1b 18                         /dev/shm/day19-counter
+lrwx------ 1 alice alice 64 … 3 -&gt; /dev/shm/day19-counter
+lrwx------ 1 alice alice 64 … 4 -&gt; /dev/shm/day19-counter
+-rw------- 1 alice alice 8 … /dev/shm/day19-counter</pre>
+      <p><strong>Look for:</strong> (verified) a one-page (4 KiB) mapping with <code>rw-s</code>: <code>s</code> = shared. Python's <code>mmap</code> keeps its own duplicate fd (4). The file survives the process: shared memory lives until deleted. Now run two at once, each adding 200,000:</p>
+<pre><span class="p">$ </span>rm -f /dev/shm/day19-counter
+<span class="p">$ </span>python3 counter.py &amp; python3 counter.py &amp; wait
+<span class="p">$ </span>python3 -c 'import struct; print("final:", struct.unpack("q", open("/dev/shm/day19-counter","rb").read())[0])'</pre>
+<pre class="out">220 done; counter now 99606
+221 done; counter now 327
+final: 99606</pre>
+      <p>(Verified; three more runs gave 5840, 28047 and 20878.) It should be 400,000. That's Challenge B.</p>
+    </div>
+
+    <div class="ex"><h3>8. Explore D-Bus <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>busctl list --no-pager | head -8
+<span class="p">$ </span>busctl --user list --no-pager | grep -v ':1\.' | head -8
+<span class="p">$ </span>busctl tree org.freedesktop.hostname1
+<span class="p">$ </span>busctl introspect org.freedesktop.hostname1 /org/freedesktop/hostname1 | grep -E 'Hostname|SetHostname|IconName|Chassis'
+<span class="p">$ </span>busctl get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.hostname1 Hostname
+<span class="p">$ </span>busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s org.freedesktop.hostname1</pre>
+<pre class="out">NAME                                  PID PROCESS         USER  CONNECTION UNIT                    SESSION DESCRIPTION
+:1.0                                    1 systemd         root  :1.0       init.scope              -       -
+…
+org.freedesktop.NetworkManager        912 NetworkManager  root  :1.8       NetworkManager.service  -       -
+org.freedesktop.hostname1               - -               -     (activatable) -                    -       -
+org.freedesktop.login1                870 systemd-logind  root  :1.4       systemd-logind.service  -       -
+…
+└─ /org/freedesktop/hostname1
+.Chassis                    property  s         "laptop"     emits-change
+.Hostname                   property  s         "mybox"      emits-change
+.IconName                   property  s         "computer-laptop" emits-change
+.SetHostname                method    sb        -            -
+s "mybox"
+u 3115</pre>
+      <p><strong>Look for:</strong> (typical; the last call's format was verified on a test bus) unique <code>:1.N</code> names and well-known names, with the PID and systemd unit behind each. <code>hostname1</code> starts out <code>(activatable)</code>; your first call starts <code>systemd-hostnamed</code>, so the final call can return its PID. In <code>introspect</code>, <code>SetHostname</code> takes <code>sb</code> (a string and a boolean: "ask for a password interactively?"). Signature letters: <code>s</code> string, <code>u</code> uint32, <code>b</code> boolean.</p>
+    </div>
+
+    <div class="ex"><h3>9. Send a desktop notification, and watch it on the bus <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>Terminal 1:</p>
+<pre><span class="p">$ </span>dbus-monitor --session "interface='org.freedesktop.Notifications'"</pre>
+      <p>Terminal 2:</p>
+<pre><span class="p">$ </span>gdbus call --session --dest org.freedesktop.Notifications \
+    --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify \
+    "day19" 0 "" "Hello from D-Bus" "Sent with gdbus, no GUI toolkit involved" "[]" "{}" 5000</pre>
+<pre class="out">(uint32 7,)
+method call time=… sender=:1.211 -&gt; destination=:1.29 serial=… path=/org/freedesktop/Notifications; interface=org.freedesktop.Notifications; member=Notify
+   string "day19"
+   uint32 0
+   string ""
+   string "Hello from D-Bus"
+   string "Sent with gdbus, no GUI toolkit involved"
+   array [
+   ]
+   array [
+   ]
+   int32 5000</pre>
+      <p><strong>Look for:</strong> (typical) a notification pops up on your desktop. The call returns the notification's ID; the monitor shows the exact typed message on the bus (signature <code>susssasa{sv}i</code>). <code>notify-send</code> does exactly this. Press Ctrl+C in terminal 1 when done. On some desktops the monitor needs <code>eavesdrop</code> rules; if it shows nothing, try <code>busctl --user monitor org.freedesktop.Notifications</code>.</p>
+    </div>
+
+    <div class="ex"><h3>10. Measure a pipe <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>dd if=/dev/zero bs=1M count=2000 of=/dev/null 2&gt;&amp;1 | tail -1
+<span class="p">$ </span>dd if=/dev/zero bs=1M count=2000 2&gt;/dev/null | dd of=/dev/null bs=1M 2&gt;&amp;1 | tail -1</pre>
+<pre class="out">2097152000 bytes (2.1 GB, 2.0 GiB) copied, 0.0407022 s, 51.5 GB/s
+2097152000 bytes (2.1 GB, 2.0 GiB) copied, 1.26108 s, 1.7 GB/s</pre>
+      <p><strong>Look for:</strong> (verified; your speeds differ) without a pipe, <code>dd</code> isn't really moving data at all (reading <code>/dev/zero</code> into a buffer and "writing" to <code>/dev/null</code> are nearly free). Through a pipe, every megabyte is copied into the kernel and out again, with the two processes taking turns, which costs about 30 times more. Still around 2 GB/s: plenty for almost everything, which is why shared memory is only worth its complexity for really heavy traffic.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the server that won't restart</h4>
+<pre><span class="p">$ </span>kill -9 %1 2&gt;/dev/null || pkill -9 -f usrv.py     # simulate a crash of the exercise 5 server
+<span class="p">$ </span>ls -l echo.sock
+<span class="p">$ </span>python3 ucli.py x 2&gt;&amp;1 | tail -1
+<span class="p">$ </span>python3 usrv.py 2&gt;&amp;1 | tail -1</pre>
+      <p>Explain both errors, then change <code>usrv.py</code> so that it always starts cleanly after a crash, but <strong>still refuses to start</strong> if another copy is genuinely running (don't just delete the file blindly).</p>
+      <details><summary>Hint</summary><p>Is a socket file removed when its process dies? What would a client's <code>connect()</code> to that path return if a live server <em>is</em> listening, versus a stale file?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">srwxr-xr-x 1 alice alice 0 … echo.sock
+ConnectionRefusedError: [Errno 111] Connection refused
+OSError: [Errno 98] Address already in use</pre>
+        <p>(Verified.) The socket file outlived the killed process. Clients find the path but nobody's listening (refused); the new server can't <code>bind()</code> because the path exists. Probe first, then clean up. Replace the <code>s.bind(path)</code> line with:</p>
+<pre>probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    probe.connect(path)                    # someone answered: a live server
+    raise SystemExit("another server is already running")
+except FileNotFoundError:
+    pass                                   # no file: fine
+except ConnectionRefusedError:
+    os.unlink(path)                        # stale file from a crash: remove it
+finally:
+    probe.close()
+s.bind(path)</pre>
+        <p>(Verified.) Now a restart after <code>kill -9</code> works, and starting a second copy while one runs prints "another server is already running", while the first keeps serving. That last part depends on the <code>if not data</code> line already in the server: the probe connects and leaves without sending anything, and without that check the <em>live</em> server would crash with <code>BrokenPipeError</code> trying to answer it. Testing this lab caught exactly that. (There's still a tiny race if two copies start in the same instant; real daemons add a lock file with <code>flock</code>, or use systemd socket activation, which avoids the problem entirely.)</p>
+      </details>
+
+      <h4>Challenge B: the lossy counter</h4>
+      <p>Exercise 7's two processes should have reached 400,000. Explain exactly how updates got lost, then fix <code>counter.py</code> so the total is always correct, using a lock both processes share. Prove it with three runs, and compare the run time.</p>
+      <details><summary>Hint</summary><p>Section 6's diagram. Which lines form the read-modify-write sequence? Both processes already share an fd to the same file: <code>fcntl.flock(fd, fcntl.LOCK_EX)</code> and <code>fcntl.flock(fd, fcntl.LOCK_UN)</code> are all you need. Wrap the whole sequence, not just one line. Prefix the run with <code>time</code>.</p></details>
+      <details><summary>Solution</summary>
+        <p>Both processes run truly in parallel on different CPUs. Each reads a value, and before it writes back value + 1, the other has written many updates, which the write then overwrites with an old number. Whole stretches of work vanish, which is why the result can be far below even 200,000. The fix, inside the loop:</p>
+<pre>import fcntl          # add at the top
+…
+for _ in range(N):
+    fcntl.flock(fd, fcntl.LOCK_EX)        # only one process inside at a time
+    v = struct.unpack_from("q", m, 0)[0]
+    struct.pack_into("q", m, 0, v + 1)
+    fcntl.flock(fd, fcntl.LOCK_UN)</pre>
+<pre><span class="p">$ </span>rm -f /dev/shm/day19-counter; time (python3 counter.py &amp; python3 counter.py &amp; wait)
+<span class="p">$ </span>python3 -c 'import struct; print("final:", struct.unpack("q", open("/dev/shm/day19-counter","rb").read())[0])'</pre>
+<pre class="out">229 done; counter now 354489
+230 done; counter now 400000
+real	0m1.452s
+final: 400000</pre>
+        <p>(Verified.) Always exactly 400,000, at the cost of two system calls per increment (note the high <code>sys</code> time if you look). In C you'd use an atomic add or a futex-based mutex in the shared page, which costs almost nothing when uncontended. The lesson generalises: shared state needs a rule about who may change it when.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>pkill -f usrv.py; pkill -f 'sleep 6[01]'
+<span class="p">$ </span>rm -f /dev/shm/day19-counter
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day19</pre>
+    <p>That removes the socket file, FIFO, scripts and the shared memory file. The D-Bus calls only read information (and showed one notification), so there's nothing to undo; <code>systemd-hostnamed</code> exits by itself after a short idle period.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Pass a file descriptor: in Python, <code>socket.send_fds()</code> and <code>socket.recv_fds()</code> (3.9+) send an open file over a Unix socket. Open a file the receiver has no permission to open, send the fd, and read it in the receiver. That's privilege separation in 20 lines.</li>
+      <li>Make the server abstract: bind to <code>"\0day19"</code> instead of a path. What does <code>ss -xlp</code> show, and is there anything to clean up after a crash?</li>
+      <li>Watch your own system's D-Bus traffic for a minute with <code>busctl monitor --user</code> while you change the volume or open a file manager. Which services talk the most?</li>
+      <li>Measure a Unix socket vs a pipe vs TCP on loopback, using <code>socat</code> or a short Python script moving 1 GB. Which is fastest, and by how much?</li>
+      <li>Read <code>man 7 pipe</code>, <code>man 7 unix</code>, <code>man 7 shm_overview</code> and the D-Bus tutorial on freedesktop.org.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 20:</strong> namespaces: how Linux gives a process its own view of process IDs, the network, mount points, hostnames and users, the foundation of every container (you met network namespaces on Day 16).</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day19-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

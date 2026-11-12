@@ -1,0 +1,690 @@
+<title>Linux Day 15: Networking 1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 15 of 30</div>
+  <h1>Networking 1: sockets and the kernel's TCP/IP stack</h1>
+  <p class="lede">A browser, an SSH session and a database client all look the same to Linux: a process holding a <strong>socket</strong>, a file descriptor that leads into the kernel's networking stack. Everything you think of as "the network" (handshakes, retransmissions, congestion control, packet queues) happens inside the kernel, out of sight of the program. Today you'll follow a connection from <code>socket()</code> to the wire and back. You'll learn what <code>ss</code> and <code>ip</code> are really showing you, and why <code>TIME-WAIT</code>, <code>CLOSE-WAIT</code>, "connection refused" and "address already in use" happen. In the lab you'll write a tiny server and client, watch the three-way handshake packet by packet, overflow a listen queue, and diagnose a socket leak.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (file descriptors), Day 6 (syscalls), Day 12 (buffers)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#big">The big picture</a></li>
+      <li><a href="#sockets">Sockets: a file descriptor for the network</a></li>
+      <li><a href="#calls">The server and client dance</a></li>
+      <li><a href="#tcp">What TCP does for you</a></li>
+      <li><a href="#backlog">The listen backlog</a></li>
+      <li><a href="#close">Closing: FIN, TIME-WAIT and CLOSE-WAIT</a></li>
+      <li><a href="#udp">UDP: just datagrams</a></li>
+      <li><a href="#ip">Interfaces and addresses with ip</a></li>
+      <li><a href="#kernel">Inside the kernel: a packet's journey</a></li>
+      <li><a href="#ss">Reading ss like a pro</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="big">1. The big picture</h2>
+  <p>Networking is built in layers. Each layer only talks to the one above and the one below, and each adds its own header to the data on the way down (and strips it on the way up).</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 380" role="img" aria-label="Layers from top to bottom, with the user/kernel boundary between the first two. Application such as curl or nginx calls send and recv on a socket file descriptor. Below the boundary, in the kernel: the socket layer with send and receive buffers; the transport layer, TCP or UDP, adding ports, sequence numbers and retransmission; the network layer, IPv4 or IPv6, adding addresses and choosing a route; the neighbour layer, ARP or NDP, finding the next hop's MAC address; the queueing discipline, qdisc, ordering outgoing packets; and the network device driver. Below that the NIC hardware puts frames on the wire. On the right, the headers being stacked: data, then TCP header, then IP header, then Ethernet header.">
+        <defs>
+          <marker id="n1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="20" y="12" width="420" height="40" rx="6" class="box"/><text x="230" y="37" text-anchor="middle" class="t">application: send() / recv() on fd 3</text>
+        <line x1="10" y1="64" x2="750" y2="64" class="ln dash"/><text x="750" y="58" text-anchor="end" class="ts">user / kernel boundary</text>
+        <rect x="20" y="74" width="420" height="36" rx="5" class="box-a"/><text x="230" y="97" text-anchor="middle" class="ts">socket layer: send buffer · receive buffer</text>
+        <rect x="20" y="118" width="420" height="36" rx="5" class="box-a"/><text x="230" y="141" text-anchor="middle" class="ts">transport: TCP (reliable stream) · UDP (datagrams)</text>
+        <rect x="20" y="162" width="420" height="36" rx="5" class="box-a"/><text x="230" y="185" text-anchor="middle" class="ts">network: IPv4 / IPv6 · routing decision (Day 16)</text>
+        <rect x="20" y="206" width="420" height="36" rx="5" class="box-a"/><text x="230" y="229" text-anchor="middle" class="ts">neighbour: ARP / NDP → next-hop MAC (Day 16)</text>
+        <rect x="20" y="250" width="420" height="36" rx="5" class="box-a"/><text x="230" y="273" text-anchor="middle" class="ts">qdisc (queue) → driver</text>
+        <rect x="20" y="304" width="420" height="40" rx="6" class="box-w"/><text x="230" y="329" text-anchor="middle" class="t">NIC → wire / Wi-Fi</text>
+        <line x1="230" y1="288" x2="230" y2="300" class="ln" marker-end="url(#n1a)"/>
+        <text x="600" y="92" text-anchor="middle" class="th">what goes on the wire</text>
+        <rect x="660" y="104" width="80" height="26" rx="3" class="box-w"/><text x="700" y="122" text-anchor="middle" class="ts">data</text>
+        <rect x="580" y="140" width="70" height="26" rx="3" class="box-a"/><text x="615" y="158" text-anchor="middle" class="ts">TCP</text><rect x="660" y="140" width="80" height="26" rx="3" class="box-w"/><text x="700" y="158" text-anchor="middle" class="ts">data</text>
+        <rect x="500" y="176" width="70" height="26" rx="3" class="box-a"/><text x="535" y="194" text-anchor="middle" class="ts">IP</text><rect x="580" y="176" width="70" height="26" rx="3" class="box-a"/><text x="615" y="194" text-anchor="middle" class="ts">TCP</text><rect x="660" y="176" width="80" height="26" rx="3" class="box-w"/><text x="700" y="194" text-anchor="middle" class="ts">data</text>
+        <rect x="460" y="212" width="40" height="26" rx="3" class="box"/><text x="480" y="230" text-anchor="middle" class="ts">Eth</text><rect x="500" y="212" width="70" height="26" rx="3" class="box-a"/><text x="535" y="230" text-anchor="middle" class="ts">IP</text><rect x="580" y="212" width="70" height="26" rx="3" class="box-a"/><text x="615" y="230" text-anchor="middle" class="ts">TCP</text><rect x="660" y="212" width="80" height="26" rx="3" class="box-w"/><text x="700" y="230" text-anchor="middle" class="ts">data</text>
+        <text x="600" y="270" text-anchor="middle" class="ts">each layer prepends its header;</text><text x="600" y="288" text-anchor="middle" class="ts">the receiver peels them off in reverse</text>
+        <text x="230" y="368" text-anchor="middle" class="ts">Everything between the dashed line and the NIC is kernel code.</text>
+      </svg>
+    </div>
+    <figcaption>The application only ever hands bytes to the socket and takes bytes out. Everything else, including retries and ordering, belongs to the kernel.</figcaption>
+  </figure>
+  <p>Today covers the top half (sockets, TCP and UDP, interfaces) and how a packet moves through the kernel. Tomorrow, Day 16, covers routing, ARP, DNS and the firewall.</p>
+
+  <h2 id="sockets">2. Sockets: a file descriptor for the network</h2>
+  <p>A socket is created with <code>socket(domain, type, protocol)</code> and returns an ordinary file descriptor (Day 4), so <code>read()</code>, <code>write()</code>, <code>close()</code>, <code>poll()</code> and fd inheritance all work on it.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Argument</th><th>Common values</th></tr></thead>
+    <tbody>
+      <tr><td>domain (address family)</td><td><code>AF_INET</code> (IPv4), <code>AF_INET6</code> (IPv6), <code>AF_UNIX</code> (local, by file path; Day 19), <code>AF_NETLINK</code> (talk to the kernel; what <code>ip</code> uses)</td></tr>
+      <tr><td>type</td><td><code>SOCK_STREAM</code> (byte stream: TCP), <code>SOCK_DGRAM</code> (messages: UDP), <code>SOCK_RAW</code> (build your own headers, needs privilege: ping, tcpdump)</td></tr>
+      <tr><td>protocol</td><td>Usually 0 ("the default for this type"), or explicitly <code>IPPROTO_TCP</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>A TCP connection is identified by a <strong>5-tuple</strong>: protocol, local IP, local port, remote IP, remote port. Ports are 16-bit numbers (0–65535). Servers use well-known ones (22 SSH, 80/443 HTTP/HTTPS, 53 DNS). Binding to ports below 1024 traditionally needs root or the <code>CAP_NET_BIND_SERVICE</code> capability (Day 23). A client normally doesn't choose its port: the kernel picks an <strong>ephemeral port</strong> from <code>net.ipv4.ip_local_port_range</code> (default 32768–60999). Because the whole 5-tuple identifies a connection, one server port can hold thousands of connections at once, as long as each comes from a different remote address and port.</p>
+
+  <h2 id="calls">3. The server and client dance</h2>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 350" role="img" aria-label="Server on the left calls socket, bind to port 8099, listen, then accept, which blocks. Client on the right calls socket, then connect to the server's address. connect triggers the TCP three-way handshake in the kernel: SYN from client, SYN-ACK from server, ACK from client. Once complete, accept returns a new connected socket on the server, and connect returns on the client. Both then exchange data with send and recv, and finally call close, which sends FIN segments.">
+        <defs>
+          <marker id="n2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="n2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="110" y="22" text-anchor="middle" class="th">server</text><text x="650" y="22" text-anchor="middle" class="th">client</text>
+        <rect x="40" y="34" width="140" height="28" rx="4" class="box"/><text x="110" y="53" text-anchor="middle" class="ts">socket()</text>
+        <rect x="40" y="68" width="140" height="28" rx="4" class="box"/><text x="110" y="87" text-anchor="middle" class="ts">bind(:8099)</text>
+        <rect x="40" y="102" width="140" height="28" rx="4" class="box"/><text x="110" y="121" text-anchor="middle" class="ts">listen(backlog)</text>
+        <rect x="40" y="136" width="140" height="28" rx="4" class="box-a"/><text x="110" y="155" text-anchor="middle" class="ts">accept() … waits</text>
+        <rect x="580" y="102" width="140" height="28" rx="4" class="box"/><text x="650" y="121" text-anchor="middle" class="ts">socket()</text>
+        <rect x="580" y="136" width="140" height="28" rx="4" class="box-a"/><text x="650" y="155" text-anchor="middle" class="ts">connect(:8099)</text>
+        <line x1="576" y1="176" x2="186" y2="190" class="la" marker-end="url(#n2b)"/><text x="380" y="176" text-anchor="middle" class="ts">SYN</text>
+        <line x1="186" y1="204" x2="576" y2="218" class="la" marker-end="url(#n2b)"/><text x="380" y="204" text-anchor="middle" class="ts">SYN-ACK</text>
+        <line x1="576" y1="232" x2="186" y2="246" class="la" marker-end="url(#n2b)"/><text x="380" y="232" text-anchor="middle" class="ts">ACK</text>
+        <text x="380" y="262" text-anchor="middle" class="ts">(three-way handshake: done entirely by the kernels)</text>
+        <rect x="40" y="276" width="140" height="28" rx="4" class="box-w"/><text x="110" y="295" text-anchor="middle" class="ts">accept() → new fd</text>
+        <rect x="580" y="276" width="140" height="28" rx="4" class="box-w"/><text x="650" y="295" text-anchor="middle" class="ts">connect() returns</text>
+        <rect x="40" y="312" width="140" height="28" rx="4" class="box"/><text x="110" y="331" text-anchor="middle" class="ts">recv · send · close</text>
+        <rect x="580" y="312" width="140" height="28" rx="4" class="box"/><text x="650" y="331" text-anchor="middle" class="ts">send · recv · close</text>
+        <line x1="250" y1="326" x2="510" y2="326" class="ln" marker-end="url(#n2a)"/><line x1="510" y1="320" x2="250" y2="320" class="ln" marker-end="url(#n2a)"/><text x="380" y="314" text-anchor="middle" class="ts">data both ways</text>
+      </svg>
+    </div>
+    <figcaption>The listening socket never carries data. Each <code>accept()</code> returns a <em>new</em> socket for one connection, while the listener keeps listening.</figcaption>
+  </figure>
+  <ul>
+    <li><code>bind()</code> attaches a local address and port. <code>0.0.0.0</code> (or <code>::</code> for IPv6) means "every address on this machine"; <code>127.0.0.1</code> means "loopback only": reachable from this machine and nowhere else. That one choice is the difference between a private dev server and one exposed to your whole network.</li>
+    <li><code>listen(fd, backlog)</code> turns the socket into a passive, listening one. The kernel now answers SYNs on its own.</li>
+    <li><code>connect()</code> on the client picks an ephemeral port and runs the handshake. If nothing listens on the target port, the server's kernel replies with an <strong>RST</strong> and <code>connect()</code> fails with <code>ECONNREFUSED</code>, "Connection refused". If nothing replies at all (a firewall drops it, or the host is down), it times out instead.</li>
+    <li><code>send()</code> returns as soon as bytes are copied into the <strong>socket send buffer</strong>, just as <code>write()</code> to a file returns once data is in the page cache (Day 12). It doesn't mean the peer received anything. <code>recv()</code> takes bytes out of the receive buffer, blocking if it's empty.</li>
+  </ul>
+  <p>A busy server handles thousands of sockets without one thread each by asking the kernel which sockets are ready: <code>select</code>, <code>poll</code>, and on Linux <strong><code>epoll</code></strong>, which nginx, Node.js and most modern servers are built on.</p>
+
+  <h2 id="tcp">4. What TCP does for you</h2>
+  <p>IP delivers packets on a best-effort basis: they can be lost, duplicated or reordered. TCP builds a reliable, ordered <strong>byte stream</strong> on top, entirely in the kernel:</p>
+  <ul>
+    <li><strong>Sequence numbers and ACKs:</strong> every byte is numbered. The receiver acknowledges what it has; the sender retransmits what isn't acknowledged in time (the retransmission timeout adapts to the measured round-trip time).</li>
+    <li><strong>Flow control:</strong> the receiver advertises a <em>window</em>, how much free space its receive buffer has, so a fast sender can't overwhelm a slow reader. A reader that stops calling <code>recv()</code> eventually makes the sender's <code>send()</code> block.</li>
+    <li><strong>Congestion control:</strong> the sender also limits itself to what the <em>network</em> can carry, growing a congestion window until loss or delay suggests the path is full. Linux's default algorithm is <strong>CUBIC</strong>; Google's <strong>BBR</strong> is available (<code>sysctl net.ipv4.tcp_congestion_control</code>).</li>
+    <li><strong>Segmentation:</strong> TCP cuts the stream into segments that fit the path's MTU (1500 bytes on Ethernet, so a maximum segment size of 1460 for data with IPv4).</li>
+  </ul>
+  <div class="note warm">
+    <p><span class="tag">A stream has no message boundaries</span> If a client sends "hello" then "world", the server may receive "helloworld" in one <code>recv()</code>, or "hel" then "loworld". TCP only promises the bytes arrive in order. Every protocol on top (HTTP, Redis, your own) must mark message boundaries itself, with lengths or delimiters. Forgetting this causes bugs that only appear under load or on slow networks.</p>
+  </div>
+
+  <h2 id="backlog">5. The listen backlog</h2>
+  <p>The kernel completes handshakes <em>before</em> the application calls <code>accept()</code>. Connections wait in two queues per listening socket:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="Incoming SYN packets enter the SYN queue, holding half-open connections in state SYN-RECV, waiting for the client's final ACK. When the ACK arrives, the connection moves to the accept queue as ESTABLISHED. The application's accept call takes connections from the front of the accept queue. If the accept queue is full, new completed handshakes are dropped and clients retry and eventually time out. The accept queue's maximum is the listen backlog, capped by net.core.somaxconn.">
+        <defs>
+          <marker id="n3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <text x="60" y="62" text-anchor="middle" class="ts">SYN in</text>
+        <line x1="90" y1="58" x2="136" y2="58" class="ln" marker-end="url(#n3a)"/>
+        <rect x="140" y="30" width="200" height="56" rx="6" class="box"/><text x="240" y="54" text-anchor="middle" class="th">SYN queue</text><text x="240" y="74" text-anchor="middle" class="ts">half-open: SYN-RECV</text>
+        <line x1="342" y1="58" x2="396" y2="58" class="ln" marker-end="url(#n3a)"/><text x="369" y="48" text-anchor="middle" class="ts">ACK</text>
+        <rect x="400" y="30" width="200" height="56" rx="6" class="box-a"/><text x="500" y="54" text-anchor="middle" class="th">accept queue</text><text x="500" y="74" text-anchor="middle" class="ts">ESTABLISHED, waiting</text>
+        <line x1="602" y1="58" x2="656" y2="58" class="ln" marker-end="url(#n3a)"/>
+        <rect x="660" y="30" width="90" height="56" rx="6" class="box-w"/><text x="705" y="54" text-anchor="middle" class="ts">accept()</text><text x="705" y="74" text-anchor="middle" class="ts">(the app)</text>
+        <text x="500" y="116" text-anchor="middle" class="ts">max length = min(backlog, net.core.somaxconn)</text>
+        <text x="500" y="136" text-anchor="middle" class="ts">full → handshake dropped, client retries, may time out</text>
+        <text x="380" y="180" text-anchor="middle" class="ts">ss on a LISTEN socket: Recv-Q = connections waiting in the accept queue, Send-Q = the queue's limit.</text>
+      </svg>
+    </div>
+  </figure>
+  <p>If an application stops calling <code>accept()</code> (it's overloaded, deadlocked, or single-threaded and busy), the accept queue fills up, and new clients see slow connects or timeouts even though the port is "open". The counter <code>TcpExtListenOverflows</code> (from <code>nstat</code>) goes up. You'll cause exactly this in exercise 8. The SYN queue has its own defence against SYN floods: <strong>SYN cookies</strong> (<code>net.ipv4.tcp_syncookies=1</code>, on by default), which encode the connection state in the sequence number so no memory is needed until the ACK arrives.</p>
+
+  <h2 id="close">6. Closing: FIN, TIME-WAIT and CLOSE-WAIT</h2>
+  <p>Each side closes its own direction by sending a <strong>FIN</strong>. The side that closes first does an <em>active close</em>; the other a <em>passive close</em>. The states each side passes through are worth knowing by name, because <code>ss</code> shows them:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Left: the side that closes first goes from ESTABLISHED to FIN-WAIT-1 after sending FIN, to FIN-WAIT-2 when its FIN is acknowledged, then to TIME-WAIT when the other side's FIN arrives, staying there 60 seconds before CLOSED. Right: the other side goes from ESTABLISHED to CLOSE-WAIT when it receives the FIN; it stays there until its application calls close; then it sends its own FIN, enters LAST-ACK, and becomes CLOSED when that FIN is acknowledged. A CLOSE-WAIT that never ends means the application never called close: a socket leak.">
+        <defs>
+          <marker id="n4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="n4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="130" y="20" text-anchor="middle" class="th">closes first (active)</text><text x="630" y="20" text-anchor="middle" class="th">closes second (passive)</text>
+        <rect x="60" y="30" width="140" height="28" rx="4" class="box"/><text x="130" y="49" text-anchor="middle" class="ts">ESTABLISHED</text>
+        <rect x="560" y="30" width="140" height="28" rx="4" class="box"/><text x="630" y="49" text-anchor="middle" class="ts">ESTABLISHED</text>
+        <rect x="60" y="80" width="140" height="28" rx="4" class="box"/><text x="130" y="99" text-anchor="middle" class="ts">FIN-WAIT-1</text>
+        <line x1="204" y1="94" x2="556" y2="120" class="la" marker-end="url(#n4b)"/><text x="380" y="98" text-anchor="middle" class="ts">FIN</text>
+        <rect x="560" y="110" width="140" height="28" rx="4" class="box-w"/><text x="630" y="129" text-anchor="middle" class="ts">CLOSE-WAIT</text>
+        <text x="630" y="156" text-anchor="middle" class="ts">waits for the app's close()</text>
+        <line x1="556" y1="134" x2="204" y2="150" class="ln" marker-end="url(#n4a)"/><text x="380" y="134" text-anchor="middle" class="ts">ACK</text>
+        <rect x="60" y="140" width="140" height="28" rx="4" class="box"/><text x="130" y="159" text-anchor="middle" class="ts">FIN-WAIT-2</text>
+        <rect x="560" y="176" width="140" height="28" rx="4" class="box"/><text x="630" y="195" text-anchor="middle" class="ts">LAST-ACK</text>
+        <line x1="556" y1="192" x2="204" y2="210" class="la" marker-end="url(#n4b)"/><text x="380" y="192" text-anchor="middle" class="ts">FIN</text>
+        <rect x="60" y="200" width="140" height="28" rx="4" class="box-a"/><text x="130" y="219" text-anchor="middle" class="ts">TIME-WAIT (60 s)</text>
+        <line x1="204" y1="226" x2="556" y2="246" class="ln" marker-end="url(#n4a)"/><text x="380" y="228" text-anchor="middle" class="ts">ACK</text>
+        <rect x="560" y="236" width="140" height="28" rx="4" class="box"/><text x="630" y="255" text-anchor="middle" class="ts">CLOSED</text>
+        <rect x="60" y="256" width="140" height="28" rx="4" class="box"/><text x="130" y="275" text-anchor="middle" class="ts">CLOSED</text>
+      </svg>
+    </div>
+  </figure>
+  <ul>
+    <li><strong>TIME-WAIT</strong> is normal. The active closer keeps the 5-tuple reserved for a while (60 seconds on Linux), so stray delayed packets from the old connection can't be mistaken for a new one, and so its final ACK can be resent if it was lost. Busy servers that close connections first can have tens of thousands of these, which is harmless. The real limit is on <em>clients</em> making many short connections to the same server, because each TIME-WAIT pins one ephemeral port.</li>
+    <li><strong>CLOSE-WAIT</strong> that lingers is a <strong>bug</strong>. The peer has closed, the kernel has told the application (<code>recv()</code> returned 0), but the application never called <code>close()</code>. Each one leaks a file descriptor and kernel memory until the process hits its fd limit (Day 4's <code>ulimit -n</code>) and fails with "Too many open files". Challenge A is exactly this.</li>
+    <li><strong>RST</strong> (reset) aborts a connection instantly, with no handshake: sent when a packet arrives for a port nobody listens on, when an app closes a socket with unread data, or by firewalls. The other side sees <code>ECONNRESET</code>, "Connection reset by peer".</li>
+  </ul>
+  <h3>"Address already in use"</h3>
+  <p><code>bind()</code> fails with <code>EADDRINUSE</code> when another socket already holds that address and port: either a process is still listening (find it with <code>ss -ltnp</code>), or, more confusingly, connections from a server you just stopped are sitting in TIME-WAIT on that port. Servers set the <code>SO_REUSEADDR</code> socket option before <code>bind()</code> to restart immediately despite TIME-WAIT. On Linux, the old sockets must have had it too. Challenge B shows that subtlety, and it doesn't let two live servers share a port. (That's <code>SO_REUSEPORT</code>, in the pro corner.)</p>
+
+  <h2 id="udp">7. UDP: just datagrams</h2>
+  <p>UDP adds only ports and a checksum to IP. No handshake, no connection state, no retransmission, no ordering, no congestion control. Each <code>sendto()</code> is one datagram, received whole by one <code>recvfrom()</code> (or dropped). It's used when speed or simplicity matters more than guaranteed delivery, or when the application wants to do reliability itself:</p>
+  <ul>
+    <li><strong>DNS</strong> (port 53): one small question, one small answer; just retry on loss.</li>
+    <li><strong>QUIC / HTTP/3</strong>: implements its own reliability and encryption over UDP, in user space.</li>
+    <li>Games, voice and video calls, where late data is useless anyway; also DHCP, NTP, WireGuard VPN.</li>
+  </ul>
+  <p>Because there's no connection, a UDP "server" is just a bound socket, shown by <code>ss -ulnp</code> in state <code>UNCONN</code>. Sending to a port nobody listens on usually fails silently (the remote host answers with an ICMP "port unreachable", which only a <code>connect()</code>ed UDP socket gets to see, as <code>ECONNREFUSED</code> on the next call).</p>
+
+  <h2 id="ip">8. Interfaces and addresses with ip</h2>
+  <p>The <code>ip</code> command (package <code>iproute2</code>) talks to the kernel over a netlink socket and replaces the older <code>ifconfig</code>, <code>route</code> and <code>arp</code> (package <code>net-tools</code>, often not installed anymore). Its objects:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Command</th><th>Shows / changes</th></tr></thead>
+    <tbody>
+      <tr><td><code>ip link</code></td><td>Network interfaces: name, state (UP/DOWN), MTU, MAC address</td></tr>
+      <tr><td><code>ip addr</code> (<code>ip a</code>)</td><td>IP addresses on each interface, with prefix length (<code>/24</code>) and scope</td></tr>
+      <tr><td><code>ip route</code></td><td>The routing table: where packets for each destination go (Day 16)</td></tr>
+      <tr><td><code>ip neigh</code></td><td>The ARP/NDP cache: IP → MAC of neighbours (Day 16)</td></tr>
+      <tr><td><code>ip -s link</code></td><td>Per-interface packet, byte, error and drop counters</td></tr>
+      <tr><td><code>ip -br a</code></td><td>Brief one-line-per-interface view: the one you'll use most</td></tr>
+    </tbody>
+  </table></div>
+  <p>Interfaces you'll commonly see: <code>lo</code> (loopback, always 127.0.0.1/8 and ::1), <code>eth0</code>/<code>enp3s0</code> (wired; "predictable names" encode the bus position), <code>wlan0</code>/<code>wlp2s0</code> (Wi-Fi), <code>docker0</code>/<code>virbr0</code>/<code>veth…</code> (bridges and virtual cables for containers and VMs, Day 20), <code>tun0</code>/<code>wg0</code> (VPNs). An interface has at most one MAC address but can have many IP addresses. IPv6 addresses starting <code>fe80::</code> are <strong>link-local</strong>: every IPv6 interface has one automatically.</p>
+  <p>Changes made with <code>ip</code> (<code>sudo ip addr add …</code>, <code>ip link set … down</code>) are immediate but <strong>not persistent</strong>: they vanish at reboot. Permanent configuration belongs to your network manager: NetworkManager (<code>nmcli</code>, used by default on desktops and Fedora), Netplan → systemd-networkd (Ubuntu Server), or ifupdown (older Debian).</p>
+  <p>A useful one-liner: <code>ip route get 1.1.1.1</code> asks the kernel "if I sent a packet there now, which interface, gateway and source address would you use?", without sending anything.</p>
+
+  <h2 id="kernel">9. Inside the kernel: a packet's journey</h2>
+  <p>Inside the kernel, every packet lives in an <strong>sk_buff</strong> ("socket buffer"): a structure holding the data plus pointers to where each header starts, so layers can add or strip headers without copying data. Here's the receive path, the one that matters most for performance:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="Receive path, left to right and down. 1: the NIC writes the incoming frame by DMA into a ring buffer in RAM. 2: it raises an interrupt; the driver schedules NAPI polling. 3: in a softirq (ksoftirqd under load), the kernel polls the ring, builds sk_buffs, and GRO merges segments of the same flow. 4: IP processing: checks, netfilter hooks, routing decision whether the packet is local. 5: TCP processing: find the socket by 5-tuple, check sequence, send ACK, queue data in the socket's receive buffer. 6: wake the process blocked in recv or epoll_wait; recv copies data to user space. Drops can happen at the ring (rx_missed, ring full), at the backlog, or at a full socket buffer.">
+        <defs>
+          <marker id="n5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="30" width="170" height="64" rx="6" class="box-w"/><text x="95" y="54" text-anchor="middle" class="th">1. NIC</text><text x="95" y="76" text-anchor="middle" class="ts">DMA into RX ring</text>
+        <line x1="182" y1="62" x2="206" y2="62" class="ln" marker-end="url(#n5a)"/>
+        <rect x="210" y="30" width="170" height="64" rx="6" class="box"/><text x="295" y="54" text-anchor="middle" class="th">2. IRQ</text><text x="295" y="76" text-anchor="middle" class="ts">schedule NAPI poll</text>
+        <line x1="382" y1="62" x2="406" y2="62" class="ln" marker-end="url(#n5a)"/>
+        <rect x="410" y="30" width="170" height="64" rx="6" class="box-a"/><text x="495" y="54" text-anchor="middle" class="th">3. softirq</text><text x="495" y="76" text-anchor="middle" class="ts">sk_buffs · GRO</text>
+        <line x1="582" y1="62" x2="606" y2="62" class="ln" marker-end="url(#n5a)"/>
+        <rect x="610" y="30" width="140" height="64" rx="6" class="box-a"/><text x="680" y="54" text-anchor="middle" class="th">4. IP</text><text x="680" y="76" text-anchor="middle" class="ts">netfilter · route</text>
+        <line x1="680" y1="96" x2="680" y2="140" class="ln" marker-end="url(#n5a)"/>
+        <rect x="560" y="144" width="190" height="72" rx="6" class="box-a"/><text x="655" y="168" text-anchor="middle" class="th">5. TCP</text><text x="655" y="188" text-anchor="middle" class="ts">find socket by 5-tuple</text><text x="655" y="206" text-anchor="middle" class="ts">ACK · into receive buffer</text>
+        <line x1="556" y1="180" x2="396" y2="180" class="ln" marker-end="url(#n5a)"/>
+        <rect x="200" y="144" width="192" height="72" rx="6" class="box-w"/><text x="296" y="168" text-anchor="middle" class="th">6. wake reader</text><text x="296" y="188" text-anchor="middle" class="ts">recv() / epoll_wait()</text><text x="296" y="206" text-anchor="middle" class="ts">copy to user space</text>
+        <text x="380" y="250" text-anchor="middle" class="ts">Possible drop points: ring full (ip -s link: "missed"), softirq backlog, receive buffer full (nstat: TcpExtTCPRcvQDrop).</text>
+        <text x="380" y="272" text-anchor="middle" class="ts">The send path runs the other way: send buffer → TCP segments → IP → qdisc → driver → TX ring → NIC.</text>
+      </svg>
+    </div>
+  </figure>
+  <p>Some vocabulary you'll meet in tuning guides and <code>ethtool</code> output:</p>
+  <ul>
+    <li><strong>NAPI:</strong> under load, the driver switches from one interrupt per packet to polling the ring in batches, which avoids an interrupt storm. That work runs as a <strong>softirq</strong> (visible as <code>si</code> in <code>top</code>, and as <code>ksoftirqd/N</code> threads when busy).</li>
+    <li><strong>Offloads:</strong> TSO/GSO (the kernel hands the NIC one huge segment and the NIC or driver splits it), GRO (merge incoming segments back into big ones before TCP sees them), checksum offload. They're why <code>tcpdump</code> on the sending machine can show "packets" far larger than the MTU. <code>ethtool -k eth0</code> lists them.</li>
+    <li><strong>Socket buffers:</strong> sized by <code>net.ipv4.tcp_rmem</code>/<code>tcp_wmem</code> (min, default, max) and grown automatically ("autotuning") toward the bandwidth × round-trip time a connection needs.</li>
+    <li><strong>RSS / multiqueue:</strong> modern NICs have several RX queues, each with its own interrupt and CPU, spreading packets by flow hash (<code>/proc/interrupts</code>).</li>
+  </ul>
+  <p>The kernel counts almost everything: <code>nstat</code> (or <code>netstat -s</code>) for protocol counters such as retransmits, listen overflows and resets; <code>ip -s link</code> for interface drops; <code>/proc/net/tcp</code> for the raw socket table that <code>ss</code> used to parse (now <code>ss</code> asks over netlink, which is much faster with many sockets).</p>
+
+  <h2 id="ss">10. Reading ss like a pro</h2>
+  <p><code>ss</code> ("socket statistics", iproute2) replaces <code>netstat</code>. The flags compose:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Flag</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>-t</code> / <code>-u</code> / <code>-x</code> / <code>-w</code></td><td>TCP / UDP / Unix / raw sockets</td></tr>
+      <tr><td><code>-l</code> / <code>-a</code></td><td>Listening only / all states (default: non-listening)</td></tr>
+      <tr><td><code>-n</code></td><td>Numeric: don't turn ports into service names or addresses into hostnames</td></tr>
+      <tr><td><code>-p</code></td><td>Show the owning process (needs root to see other users' processes)</td></tr>
+      <tr><td><code>-i</code></td><td>TCP internals: rtt, cwnd, retransmits, delivery rate</td></tr>
+      <tr><td><code>-m</code></td><td>Socket memory (skmem)</td></tr>
+      <tr><td><code>-s</code></td><td>Summary counts per state</td></tr>
+      <tr><td><code>-4</code> / <code>-6</code></td><td>IPv4 / IPv6 only</td></tr>
+    </tbody>
+  </table></div>
+  <p>Filters go at the end: <code>state established</code>, <code>state time-wait</code>, <code>'sport = :443'</code>, <code>'dport = :22'</code>, <code>dst 10.0.0.0/8</code>, combined with <code>and</code>/<code>or</code>. Examples: <code>sudo ss -tlnp</code> (what's listening, and which process?), <code>ss -tn state established '( dport = :443 )'</code> (my HTTPS connections), <code>ss -s</code> (overview).</p>
+  <p><strong>Recv-Q and Send-Q</strong> mean different things depending on state. For a <strong>LISTEN</strong> socket: Recv-Q = connections waiting in the accept queue, Send-Q = its maximum. For an <strong>ESTABLISHED</strong> socket: Recv-Q = bytes received but not yet read by the application (growing = slow reader), Send-Q = bytes sent but not yet acknowledged by the peer (growing = slow network or slow peer). Healthy connections show zeros most of the time.</p>
+  <p>Older tools map like this: <code>netstat -tlnp</code> → <code>ss -tlnp</code>; <code>ifconfig</code> → <code>ip a</code>; <code>route -n</code> → <code>ip route</code>; <code>arp -n</code> → <code>ip neigh</code>. <code>lsof -i :8080</code> also finds who owns a port.</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>SO_REUSEPORT</strong> lets several sockets (usually one per worker process or thread) bind the same port; the kernel load-balances incoming connections between them by hash. nginx's <code>reuseport</code> option uses it.</li>
+    <li><strong>Nagle and TCP_NODELAY:</strong> by default TCP delays small writes to coalesce them (Nagle's algorithm). Interacting with delayed ACKs, that can add ~40 ms to request/response protocols, so latency-sensitive apps set <code>TCP_NODELAY</code>. SSH and most RPC libraries do.</li>
+    <li><strong>Keepalives:</strong> an idle TCP connection sends nothing, so a peer that vanished (cable pulled, NAT entry expired) isn't noticed. <code>SO_KEEPALIVE</code> probes after <code>net.ipv4.tcp_keepalive_time</code> (default 7200 s, far too long for most uses, so apps set per-socket values).</li>
+    <li><strong>Zero copy:</strong> <code>sendfile()</code> sends file data from the page cache to a socket without copying it through user space (web servers serving static files); <code>splice()</code>, <code>MSG_ZEROCOPY</code> and io_uring extend the idea.</li>
+    <li><strong>TCP Fast Open</strong> lets a returning client put data in the SYN, saving a round trip. Supported, but limited by middleboxes.</li>
+    <li><strong>Network namespaces</strong> give a process its own interfaces, routes, sockets and ports, which is how every container can have its own <code>eth0</code> and its own port 80. <code>ip netns</code> manages them; Day 20 builds one by hand.</li>
+    <li><strong>eBPF tools</strong> such as <code>tcplife</code>, <code>tcpretrans</code> and <code>tcpconnect</code> (bcc) trace every connection's lifetime or retransmit with almost no overhead (Day 27).</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>A socket is a file descriptor into the kernel's stack: socket → TCP/UDP → IP → neighbour → qdisc → driver → NIC.</li>
+    <li>TCP connections are identified by the 5-tuple; clients get ephemeral ports.</li>
+    <li>Server: socket, bind, listen, accept (new fd per connection). Client: socket, connect. The kernels do the handshake.</li>
+    <li>TCP gives a reliable ordered byte stream with flow and congestion control, but no message boundaries.</li>
+    <li>Two queues per listener; a full accept queue drops handshakes. On LISTEN, Recv-Q/Send-Q are queue length and limit.</li>
+    <li>The active closer gets TIME-WAIT (normal, 60 s). Lingering CLOSE-WAIT means the app never closed: a leak. RST means refused or reset.</li>
+    <li>"Address already in use": a live listener, or TIME-WAIT without SO_REUSEADDR.</li>
+    <li>UDP: datagrams, no connection; DNS, QUIC, games.</li>
+    <li><code>ip -br a</code>, <code>ip link</code>, <code>ip route get</code>; <code>ss -tlnp</code>, <code>ss -tni</code>, filters; <code>nstat</code> for counters.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. Your dev server works on the laptop (<code>curl localhost:3000</code>), but a phone on the same Wi-Fi can't connect. <code>ss -tlnp</code> shows <code>127.0.0.1:3000</code>. Why?</summary><p>It's bound to the loopback address, which only accepts connections from the same machine. Bind to <code>0.0.0.0</code> (all IPv4 addresses) or the Wi-Fi interface's address, and check that the host firewall allows the port (Day 16).</p></details>
+  <details><summary>2. <code>curl</code> to a server says "Connection refused" instantly; to another it hangs for a minute then says "timed out". What's different?</summary><p>Refused: the host is reachable and replied with RST, because nothing listens on that port. Timed out: no reply at all. The packets are being dropped, usually by a firewall, or the host is down or unreachable.</p></details>
+  <details><summary>3. A server has 30,000 sockets in TIME-WAIT. Problem?</summary><p>Usually not: it's the normal result of the server closing connections first, and each costs little memory. It becomes a problem for <em>clients</em> making many short connections to the same destination, because each TIME-WAIT holds an ephemeral port. Connection reuse (keep-alive, pooling) is the real fix.</p></details>
+  <details><summary>4. A service's <code>ss</code> output shows 900 sockets in CLOSE-WAIT and growing, and it eventually crashes with "Too many open files". What's the bug?</summary><p>The peers closed their side, but the application never calls <code>close()</code> on those sockets, typically a missing close on an error path or a connection pool that never discards dead connections. Each leaked socket holds a file descriptor. The fix is in the code; raising <code>ulimit -n</code> only delays the crash.</p></details>
+  <details><summary>5. A client sends two 100-byte messages with two <code>send()</code> calls. The server's single <code>recv(4096)</code> returns 200 bytes. Is the network broken?</summary><p>No. TCP is a byte stream with no message boundaries; the kernel delivered all available bytes at once. The application protocol must frame messages itself (a length prefix or a delimiter).</p></details>
+  <details><summary>6. <code>ss -tln</code> shows <code>LISTEN 129 128 0.0.0.0:8080</code>. What does that tell you?</summary><p>The accept queue is full: 129 completed connections are waiting (Recv-Q) against a limit of 128 (Send-Q), so the application isn't calling <code>accept()</code> fast enough. New connections are being dropped; <code>nstat</code>'s <code>TcpExtListenOverflows</code> will be rising. Look at why the app is stalled before raising the backlog.</p></details>
+  <details><summary>7. You ran <code>sudo ip addr add 192.168.50.10/24 dev eth0</code>. After a reboot it's gone. Why?</summary><p><code>ip</code> changes the kernel's live state only. Persistent configuration belongs to the network manager: <code>nmcli connection modify …</code> (NetworkManager), a Netplan YAML file (Ubuntu Server), or systemd-networkd <code>.network</code> files.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: build, watch and break TCP connections</h2>
+    <p>Everything runs on <strong>loopback (127.0.0.1)</strong>, so nothing is exposed to your network and nothing leaves your machine. You'll use <code>python3</code>, <code>ip</code> and <code>ss</code> (iproute2, preinstalled on Ubuntu and Fedora), <code>strace</code>, and for exercise 5 <code>tcpdump</code> (<code>sudo apt install tcpdump</code> / <code>sudo dnf install tcpdump</code>). Only exercises 2 and 5 use <code>sudo</code>, to read process names and capture packets. Ports 8098 and 8099 are used; if something of yours already uses them, pick others.</p>
+    <p>Outputs marked "verified" were captured by running these exact scripts (Ubuntu 24.04, kernel 6.x). Port numbers, PIDs and sequence numbers differ every run. Some exercises use two terminals; they say so.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day15 &amp;&amp; cd ~/linux-lab/day15
+<span class="p">$ </span>cat &gt; server.py &lt;&lt;'EOF'
+import socket, sys
+port = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 8099
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)   # socket()
+s.bind(("127.0.0.1", port))                             # bind()
+s.listen(8)                                             # listen()
+print(f"listening on 127.0.0.1:{port}", flush=True)
+while True:
+    conn, peer = s.accept()                             # accept()
+    data = conn.recv(1024)                              # recv()
+    conn.sendall(b"echo: " + data)                      # send()
+    conn.close()                                        # close()
+EOF
+<span class="p">$ </span>cat &gt; client.py &lt;&lt;'EOF'
+import socket, sys
+msg = sys.argv[1] if len(sys.argv) &gt; 1 else "hello"
+c = socket.create_connection(("127.0.0.1", 8099))       # socket() + connect()
+print("local", c.getsockname(), "-&gt; remote", c.getpeername())
+c.sendall(msg.encode())
+print(c.recv(1024).decode())
+c.close()
+EOF</pre>
+
+    <div class="ex"><h3>1. Your interfaces and addresses <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>ip -br link
+<span class="p">$ </span>ip -br addr
+<span class="p">$ </span>ip -s link show lo | head -6
+<span class="p">$ </span>ip route get 1.1.1.1</pre>
+<pre class="out">lo               UNKNOWN        00:00:00:00:00:00 &lt;LOOPBACK,UP,LOWER_UP&gt;
+enp3s0           UP             3c:52:82:aa:bb:cc &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt;
+wlp2s0           DOWN           a4:c3:f0:11:22:33 &lt;NO-CARRIER,BROADCAST,MULTICAST,UP&gt;
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+enp3s0           UP             192.168.1.42/24 fe80::3e52:82ff:feaa:bbcc/64
+1: lo: &lt;LOOPBACK,UP,LOWER_UP&gt; mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    RX:  bytes packets errors dropped  missed   mcast
+       8812345   61234      0       0       0       0
+    TX:  bytes packets errors dropped carrier collsns
+       8812345   61234      0       0       0       0
+1.1.1.1 via 192.168.1.1 dev enp3s0 src 192.168.1.42 uid 1000
+    cache</pre>
+      <p>(An example laptop; your names and addresses will differ.) <strong>Look for:</strong> which interfaces are UP, which addresses they have (prefix <code>/24</code> = a 256-address local network), and the automatic <code>fe80::</code> link-local IPv6 address. Loopback's RX and TX counters are identical, because everything sent on <code>lo</code> is received on <code>lo</code>. Its MTU is 65536. <code>ip route get</code> tells you exactly which gateway and source address a packet to the internet would use. The state <code>UNKNOWN</code> on <code>lo</code> is normal.</p>
+    </div>
+
+    <div class="ex"><h3>2. What's listening on your machine? <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>sudo ss -tulnp
+<span class="p">$ </span>ss -s</pre>
+<pre class="out">Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+udp   UNCONN 0      0         127.0.0.54:53         0.0.0.0:*     users:(("systemd-resolve",pid=612,fd=16))
+udp   UNCONN 0      0      127.0.0.53%lo:53         0.0.0.0:*     users:(("systemd-resolve",pid=612,fd=14))
+udp   UNCONN 0      0            0.0.0.0:5353       0.0.0.0:*     users:(("avahi-daemon",pid=701,fd=12))
+tcp   LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*     users:(("systemd-resolve",pid=612,fd=17))
+tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*     users:(("systemd-resolve",pid=612,fd=15))
+tcp   LISTEN 0      4096       127.0.0.1:631        0.0.0.0:*     users:(("cupsd",pid=845,fd=7))
+tcp   LISTEN 0      4096               *:22               *:*     users:(("sshd",pid=1,fd=3),("systemd",pid=1,fd=…))
+…</pre>
+      <p>(Example.) <strong>Look for:</strong> the <em>local address</em> of each listener. <code>127.0.0.x</code> is local only; <code>0.0.0.0</code>, <code>*</code> or <code>[::]</code> accept from any network your machine is on. Every non-loopback listener is something reachable from your LAN unless the firewall blocks it, so do you recognise them all? Here systemd-resolved's local DNS stub (Ubuntu and Fedora both use it) and the printing service are loopback-only, while SSH (if installed) listens everywhere. On Ubuntu 22.10+, sshd may show as owned by <code>systemd</code>: socket activation, Day 9. UDP sockets show <code>UNCONN</code>, because UDP has no connections.</p>
+    </div>
+
+    <div class="ex"><h3>3. Your own server and client <label><input type="checkbox" id="ex3"> done</label></h3>
+      <p>Terminal 1:</p>
+<pre><span class="p">$ </span>python3 server.py</pre>
+      <p>Terminal 2:</p>
+<pre><span class="p">$ </span>ss -tlnp 'sport = :8099'
+<span class="p">$ </span>python3 client.py hi
+<span class="p">$ </span>ss -tan 'sport = :8099 or dport = :8099'</pre>
+<pre class="out">State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      8          127.0.0.1:8099      0.0.0.0:*    users:(("python3",pid=371,fd=3))
+local ('127.0.0.1', 39074) -&gt; remote ('127.0.0.1', 8099)
+echo: hi
+State     Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+LISTEN    0      8          127.0.0.1:8099       0.0.0.0:*
+TIME-WAIT 0      0          127.0.0.1:8099     127.0.0.1:39074</pre>
+      <p>(Verified.) <strong>Look for:</strong> the listener's Send-Q is 8, the backlog you passed to <code>listen()</code>. The client was given ephemeral port 39074. After the exchange, a <code>TIME-WAIT</code> entry remains with local port <strong>8099</strong>: the <em>server</em> closed first (it calls <code>close()</code> right after sending), so the server side holds TIME-WAIT. Run <code>ss</code> again after 60 seconds and it's gone. Leave the server running.</p>
+    </div>
+
+    <div class="ex"><h3>4. The system calls behind it <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>strace -e trace=socket,connect,sendto,recvfrom python3 client.py x 2&gt;&amp;1 | grep -E '^(socket\(AF_INET|connect|sendto|recvfrom)'</pre>
+<pre class="out">socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_TCP) = 3
+connect(3, {sa_family=AF_INET, sin_port=htons(8099), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+sendto(3, "x", 1, 0, NULL, 0)           = 1
+recvfrom(3, "echo: x", 1024, 0, NULL, NULL) = 7
+recvfrom(3, …</pre>
+      <p>(Verified for the first four lines.) <strong>Look for:</strong> the socket is fd 3, an ordinary file descriptor. <code>connect()</code> returned 0 once the kernel had completed the handshake. Python's <code>send</code>/<code>recv</code> map to <code>sendto</code>/<code>recvfrom</code> with no address (the socket is connected). The port is shown with <code>htons()</code> because it travels in network byte order (big-endian). To see the server side, attach to it: <code>sudo strace -p $(pgrep -f server.py) -e trace=network</code>, then run the client again.</p>
+    </div>
+
+    <div class="ex"><h3>5. Watch the handshake on the wire <label><input type="checkbox" id="ex5"> done</label></h3>
+      <p>Terminal 3 (or background it with <code>&amp;</code>):</p>
+<pre><span class="p">$ </span>sudo tcpdump -i lo -n -c 10 'tcp port 8099'</pre>
+      <p>Terminal 2: <code>python3 client.py again</code></p>
+<pre class="out">IP 127.0.0.1.39078 &gt; 127.0.0.1.8099: Flags [S], seq 1796600518, win 65495, options [mss 65495,sackOK,TS val … ecr 0,nop,wscale 10], length 0
+IP 127.0.0.1.8099 &gt; 127.0.0.1.39078: Flags [S.], seq 822100790, ack 1796600519, win 65483, options [mss 65495,…], length 0
+IP 127.0.0.1.39078 &gt; 127.0.0.1.8099: Flags [.], ack 1, win 64, …, length 0
+IP 127.0.0.1.39078 &gt; 127.0.0.1.8099: Flags [P.], seq 1:6, ack 1, win 64, …, length 5
+IP 127.0.0.1.8099 &gt; 127.0.0.1.39078: Flags [.], ack 6, win 64, …, length 0
+IP 127.0.0.1.8099 &gt; 127.0.0.1.39078: Flags [P.], seq 1:12, ack 6, win 64, …, length 11
+IP 127.0.0.1.39078 &gt; 127.0.0.1.8099: Flags [.], ack 12, win 64, …, length 0
+IP 127.0.0.1.8099 &gt; 127.0.0.1.39078: Flags [F.], seq 12, ack 6, win 64, …, length 0
+IP 127.0.0.1.39078 &gt; 127.0.0.1.8099: Flags [F.], seq 6, ack 13, win 64, …, length 0
+IP 127.0.0.1.8099 &gt; 127.0.0.1.39078: Flags [.], ack 7, win 64, …, length 0</pre>
+      <p>(Verified; timestamps trimmed.) <strong>Look for:</strong> the whole lifecycle in 10 packets. <code>[S]</code>, <code>[S.]</code>, <code>[.]</code> is the three-way handshake (SYN, SYN-ACK, ACK). <code>[P.]</code> carries data: "again" is 5 bytes, "echo: again" is 11. Each side ACKs the other's bytes, so <code>ack 6</code> means "I have bytes 1–5, send byte 6 next". tcpdump shows sequence numbers relative to the first one after the handshake. Then <code>[F.]</code> from the server first (active close) and the client's FIN, matching the section 6 diagram. The MSS is 65495 because loopback's MTU is 65536; on Ethernet it would be 1460.</p>
+    </div>
+
+    <div class="ex"><h3>6. Refused, and already in use <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>python3 -c "import socket; socket.create_connection(('127.0.0.1', 8097))"
+<span class="p">$ </span>python3 server.py 8099</pre>
+<pre class="out">…
+ConnectionRefusedError: [Errno 111] Connection refused
+…
+OSError: [Errno 98] Address already in use</pre>
+      <p>(Verified.) <strong>Look for:</strong> nothing listens on 8097, so the kernel answered the SYN with RST, giving an instant <code>ECONNREFUSED</code>. Starting a second server on 8099 fails in <code>bind()</code>, since your first server still holds the port. <code>sudo tcpdump -i lo -n 'port 8097'</code> during the first command shows <code>[S]</code> answered by <code>[R.]</code>.</p>
+    </div>
+
+    <div class="ex"><h3>7. Who holds TIME-WAIT? <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>for i in 1 2 3; do python3 client.py x &gt;/dev/null; done
+<span class="p">$ </span>ss -tan state time-wait '( sport = :8099 or dport = :8099 )'
+<span class="p">$ </span>sysctl net.ipv4.ip_local_port_range net.ipv4.tcp_fin_timeout</pre>
+<pre class="out">Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+0      0          127.0.0.1:8099    127.0.0.1:57652
+0      0          127.0.0.1:8099    127.0.0.1:57674
+0      0          127.0.0.1:8099    127.0.0.1:57668
+net.ipv4.ip_local_port_range = 32768	60999
+net.ipv4.tcp_fin_timeout = 60</pre>
+      <p>(Verified.) <strong>Look for:</strong> every TIME-WAIT has local port 8099: the server is the active closer. With a <code>state</code> filter, <code>ss</code> drops the State column. Despite its name, <code>tcp_fin_timeout</code> controls FIN-WAIT-2; TIME-WAIT's 60 s is fixed in the kernel. The port range gives a client about 28,000 ephemeral ports per destination address and port, which limits how many short-lived connections a client can make to one server (quiz question 3).</p>
+    </div>
+
+    <div class="ex"><h3>8. Overflow a listen queue <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; lazy.py &lt;&lt;'EOF'
+import socket, time
+s = socket.socket()
+s.bind(("127.0.0.1", 8098))
+s.listen(2)               # tiny backlog, and we never call accept()
+print("listening, never accepting", flush=True)
+time.sleep(600)
+EOF
+<span class="p">$ </span>python3 lazy.py &amp;
+<span class="p">$ </span>nstat -n          <span class="c"># reset nstat's baseline</span>
+<span class="p">$ </span>for i in 1 2 3 4 5; do timeout 3 python3 -c "import socket,time; socket.create_connection(('127.0.0.1',8098), timeout=2); time.sleep(30)" 2&gt;&amp;1 | tail -1 &amp; done; sleep 2.5
+<span class="p">$ </span>ss -tln 'sport = :8098'; ss -tn 'dport = :8098' | tail -n +2 | wc -l
+<span class="p">$ </span>nstat | grep -i listen</pre>
+<pre class="out">TimeoutError: timed out
+TimeoutError: timed out
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 3      2          127.0.0.1:8098      0.0.0.0:*
+3
+TcpExtListenOverflows           4                  0.0
+TcpExtListenDrops               4                  0.0</pre>
+      <p>(Verified, except the ListenDrops line.) <strong>Look for:</strong> the program never called <code>accept()</code>, yet three clients connected successfully: the kernel completed their handshakes and parked them in the accept queue (Linux allows backlog + 1). Recv-Q 3 against a limit of 2 says the queue is full. Clients 4 and 5 had their handshakes dropped, retried, and timed out. The overflow counters prove it. Every client was "connecting to an open port". Stop it: <code>kill %1</code> (or <code>pkill -f lazy.py</code>).</p>
+    </div>
+
+    <div class="ex"><h3>9. Look inside live connections <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>Open a web page or keep an SSH session running, then:</p>
+<pre><span class="p">$ </span>ss -tni state established | head -8
+<span class="p">$ </span>ss -tn state established '( dport = :443 )' | head</pre>
+<pre class="out">Recv-Q Send-Q   Local Address:Port    Peer Address:Port Process
+0      0        192.168.1.42:51522  142.250.181.10:443
+	 cubic wscale:8,7 rto:228 rtt:26.1/3.2 ato:40 mss:1412 pmtu:1500 rcvmss:1412 advmss:1460 cwnd:10 bytes_sent:2310 bytes_acked:2311 bytes_received:51920 segs_out:38 segs_in:52 data_segs_out:9 data_segs_in:44 send 4.33Mbps lastsnd:8812 lastrcv:8790 lastack:8790 pacing_rate 8.66Mbps delivery_rate 3.1Mbps rcv_space:14600 minrtt:24.3
+…</pre>
+      <p>(Example.) <strong>Look for:</strong> the congestion algorithm (<code>cubic</code>), the measured round-trip time <code>rtt:26.1/3.2</code> (average / variation, in ms), the retransmission timeout <code>rto</code>, the congestion window <code>cwnd</code> (in segments), and the MSS. This is TCP's internal state from section 4, read live from the kernel. A connection with a large <code>retrans:</code> count or a tiny <code>cwnd</code> is struggling with loss. The <code>:443</code> filter lists your HTTPS connections.</p>
+    </div>
+
+    <div class="ex"><h3>10. The kernel's raw view <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>grep -i ':1FA3' /proc/net/tcp | head -3
+<span class="p">$ </span>printf '%d\n' 0x1FA3; printf '%d.%d.%d.%d\n' 0x7F 0x00 0x00 0x01
+<span class="p">$ </span>nstat -az | grep -E 'TcpActiveOpens|TcpPassiveOpens|TcpRetransSegs|TcpEstabResets'
+<span class="p">$ </span>sysctl net.core.somaxconn net.ipv4.tcp_congestion_control net.ipv4.tcp_rmem</pre>
+<pre class="out">   0: 0100007F:1FA3 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 52011 1 …
+8099
+127.0.0.1
+TcpActiveOpens                  1823               0.0
+TcpPassiveOpens                 412                0.0
+TcpRetransSegs                  97                 0.0
+TcpEstabResets                  35                 0.0
+net.core.somaxconn = 4096
+net.ipv4.tcp_congestion_control = cubic
+net.ipv4.tcp_rmem = 4096	131072	6291456</pre>
+      <p>(The <code>/proc/net/tcp</code> format and the conversions were verified; the counters are examples.) <strong>Look for:</strong> your server's listening socket in the kernel's own table. Addresses are hex in little-endian byte order (<code>0100007F</code> = 127.0.0.1), ports are hex (1FA3 = 8099), and state <code>0A</code> = LISTEN (01 = ESTABLISHED, 06 = TIME_WAIT, 08 = CLOSE_WAIT). <code>ss</code> gets the same data faster over netlink. The nstat counters are totals since boot: connections you opened (active) and accepted (passive), and how many segments needed retransmitting.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the slow leak</h4>
+      <p>Stop the server from exercise 3 (<kbd>Ctrl</kbd>+<kbd>C</kbd> in terminal 1) and wait about a minute for its TIME-WAITs to expire. Then run this "optimised" server in terminal 1:</p>
+<pre><span class="p">$ </span>cat &gt; leaky.py &lt;&lt;'EOF'
+import socket
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", 8099)); s.listen(8)
+print("leaky server up", flush=True)
+kept = []
+while True:
+    conn, peer = s.accept()
+    conn.sendall(b"echo: " + conn.recv(1024))
+    kept.append(conn)          # "we'll close it later"... never
+EOF
+<span class="p">$ </span>python3 leaky.py</pre>
+      <p>In terminal 2, run five clients and inspect:</p>
+<pre><span class="p">$ </span>for i in 1 2 3 4 5; do python3 client.py x &gt;/dev/null; done
+<span class="p">$ </span>ss -tanp '( sport = :8099 or dport = :8099 )'</pre>
+      <p>Clients get their answers and exit normally. So what's wrong? Name the states on each side, predict what happens after a few thousand clients, and fix the server.</p>
+      <details><summary>Hint</summary><p>Which side sent the first FIN this time? Re-read section 6: which state waits for the <em>application</em>? Then check the process's open file descriptors: <code>ls /proc/$(pgrep -f leaky.py)/fd | wc -l</code>, and its limit, <code>ulimit -n</code>.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">State      Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+LISTEN     0      8          127.0.0.1:8099      0.0.0.0:*     users:(("python3",pid=533,fd=3))
+CLOSE-WAIT 1      0          127.0.0.1:8099    127.0.0.1:60436 users:(("python3",pid=533,fd=7))
+CLOSE-WAIT 1      0          127.0.0.1:8099    127.0.0.1:60450 users:(("python3",pid=533,fd=8))
+CLOSE-WAIT 1      0          127.0.0.1:8099    127.0.0.1:60426 users:(("python3",pid=533,fd=6))
+CLOSE-WAIT 1      0          127.0.0.1:8099    127.0.0.1:60418 users:(("python3",pid=533,fd=4))
+CLOSE-WAIT 1      0          127.0.0.1:8099    127.0.0.1:60422 users:(("python3",pid=533,fd=5))
+FIN-WAIT-2 0      0          127.0.0.1:60436   127.0.0.1:8099
+…</pre>
+        <p>(Verified.) The clients closed first, so they sit in FIN-WAIT-2 (cleared by <code>tcp_fin_timeout</code> after 60 s). The server side is stuck in <strong>CLOSE-WAIT</strong> forever, each holding a file descriptor (fd 4, 5, 6…). The <code>Recv-Q 1</code> is the FIN itself, unread. After about 1,000 clients the process hits the default <code>ulimit -n</code> of 1024, <code>accept()</code> starts failing with "Too many open files", and the service is down, though the port still looks open. Fix: close each connection when done (<code>conn.close()</code>, or <code>with conn:</code>, which closes even on errors). Restart the fixed server: thanks to <code>SO_REUSEADDR</code> it can bind immediately.</p>
+      </details>
+
+      <h4>Challenge B: the restart that won't start</h4>
+      <p>Stop <code>leaky.py</code>, wait a minute, then reproduce a classic deploy failure. Run the plain server from exercise 3, serve three clients, and restart it at once:</p>
+<pre><span class="p">$ </span>python3 server.py &amp; sleep 0.5
+<span class="p">$ </span>for i in 1 2 3; do python3 client.py x &gt;/dev/null; done
+<span class="p">$ </span>kill %1; sleep 0.3; ss -tan 'sport = :8099'
+<span class="p">$ </span>timeout 2 python3 server.py</pre>
+      <p>No process is listening on 8099, yet the restart fails with "Address already in use". Explain why. Then add one line to <code>server.py</code>, and show with experiments that (1) it works and (2) adding it only to the <em>new</em> server isn't enough.</p>
+      <details><summary>Hint</summary><p>What does <code>ss</code> show on port 8099 after the kill? Search section 6 for <code>SO_REUSEADDR</code>. For part (2): the TIME-WAIT sockets were created by the <em>old</em> process. Do they remember its options?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">State     Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+TIME-WAIT 0      0          127.0.0.1:8099    127.0.0.1:57652
+TIME-WAIT 0      0          127.0.0.1:8099    127.0.0.1:57674
+TIME-WAIT 0      0          127.0.0.1:8099    127.0.0.1:57668
+OSError: [Errno 98] Address already in use</pre>
+        <p>(Verified.) The server closed those connections first, so their TIME-WAITs still occupy local address 127.0.0.1:8099 for 60 s, and a plain <code>bind()</code> refuses to share it. Add, right after <code>socket()</code>:</p>
+<pre>s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)</pre>
+        <p>The verified experiment showed a Linux subtlety. With only the <em>new</em> server using SO_REUSEADDR, the bind <strong>still failed</strong>, because the TIME-WAIT sockets came from the old process, which didn't set it, and Linux only allows sharing when both sides opted in. After a full cycle with the fixed server (start, serve clients, kill, restart), the restart succeeded instantly while the TIME-WAITs were still there. In practice every TCP server sets SO_REUSEADDR from day one, and frameworks do it for you: Python's <code>socketserver</code>, for example, has <code>allow_reuse_address = True</code> on its TCP server.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>pkill -f 'server.py|leaky.py|lazy.py'
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day15</pre>
+    <p>Nothing outside that folder was changed, and all traffic stayed on loopback. Any TIME-WAIT or FIN-WAIT-2 leftovers disappear within a minute.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Make a UDP echo server with <code>socket.SOCK_DGRAM</code> and <code>recvfrom</code>/<code>sendto</code>. What does <code>ss -uan</code> show while it runs, and what happens if you send to a port with no listener from a <code>connect()</code>ed UDP socket?</li>
+      <li>Send 100 KB through the echo server in one <code>sendall()</code> and print the length of each <code>recv()</code> on the other side, to see stream semantics (section 4) in action.</li>
+      <li>Read <code>man 7 tcp</code> (every sysctl and socket option) and <code>man 8 ss</code> (the filter language).</li>
+      <li>If you have Docker or Podman, run <code>sudo ss -tlnp</code> before and after starting a container that publishes a port, and find the <code>docker-proxy</code> or <code>rootlessport</code> listener.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 16:</strong> networking part 2: how the kernel routes packets, ARP and neighbours, how a name like <code>example.com</code> becomes an address (resolv.conf, systemd-resolved, NSS), and the netfilter/nftables firewall.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day15-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

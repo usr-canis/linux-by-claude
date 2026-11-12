@@ -1,0 +1,742 @@
+<title>Linux Day 6: System Calls</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 6 of 30</div>
+  <h1>System calls: the only door into the kernel</h1>
+  <p class="lede">Your program can add numbers, shuffle memory and branch all it likes on its own. But the moment it wants to open a file, print a character, get the time from hardware, start a process or send a packet, it has to ask the kernel. There is exactly one way to ask: a <strong>system call</strong>. Today you'll see what a syscall physically is, at the level of CPU registers, why it costs something, and how <code>strace</code> lets you watch every one a program makes. After today, no program is a black box.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Days 1–5</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#wall">Two worlds: user mode and kernel mode</a></li>
+      <li><a href="#what">What a system call is</a></li>
+      <li><a href="#libc">libc: the friendly wrapper</a></li>
+      <li><a href="#cpu">What the CPU actually does</a></li>
+      <li><a href="#errno">Return values and errno</a></li>
+      <li><a href="#tour">A tour of the syscall families</a></li>
+      <li><a href="#vdso">vDSO: syscalls that aren't</a></li>
+      <li><a href="#cost">What a syscall costs, and buffering</a></li>
+      <li><a href="#strace">strace: how it works, how to read it</a></li>
+      <li><a href="#walk">Worked example: every syscall of cat</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="wall">1. Two worlds: user mode and kernel mode</h2>
+  <p>Modern CPUs run code at different <strong>privilege levels</strong>. On x86 they're called rings: ring 0 is the most privileged, ring 3 the least. ARM calls them exception levels: EL0 for applications, EL1 for the kernel. Linux uses just two:</p>
+  <ul>
+    <li><strong>Kernel mode</strong> (ring 0 / EL1): can execute every instruction, touch every byte of RAM, program hardware devices, change page tables, disable interrupts.</li>
+    <li><strong>User mode</strong> (ring 3 / EL0): ordinary instructions only. Privileged instructions trap. Memory is limited to what the process's page tables allow, and kernel memory is marked "supervisor only", so touching it causes a fault (SIGSEGV, Day 5).</li>
+  </ul>
+  <p>This wall is what makes Linux safe and multi-user. A bug in your program can crash your program, but it can't scribble over another process's memory, read someone else's files (Day 3), or hang the disk controller. Every one of those operations needs kernel mode, and the only way into kernel mode from user code is through doors the kernel itself controls.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 260" role="img" aria-label="User space at the top holds processes (bash, firefox, python) and libraries. A horizontal wall separates kernel space. The only controlled doors through the wall are system calls; interrupts and exceptions such as page faults also enter the kernel but are not requested by the program. Kernel space contains VFS, scheduler, memory manager, network stack and drivers, which talk to hardware.">
+        <defs>
+          <marker id="y1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+          <marker id="y1w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aw"/></marker>
+        </defs>
+        <text x="20" y="28" class="th">user space · ring 3 / EL0</text>
+        <rect x="20" y="40" width="150" height="44" rx="6" class="box"/><text x="95" y="67" text-anchor="middle" class="t">bash</text>
+        <rect x="190" y="40" width="150" height="44" rx="6" class="box"/><text x="265" y="67" text-anchor="middle" class="t">firefox</text>
+        <rect x="360" y="40" width="150" height="44" rx="6" class="box"/><text x="435" y="67" text-anchor="middle" class="t">python3</text>
+        <rect x="530" y="40" width="210" height="44" rx="6" class="box"/><text x="635" y="62" text-anchor="middle" class="t">libc, libssl…</text><text x="635" y="77" text-anchor="middle" class="ts">still user mode</text>
+        <rect x="10" y="112" width="740" height="14" rx="2" class="box-w"/>
+        <rect x="120" y="106" width="90" height="26" rx="4" class="box-a"/><text x="165" y="124" text-anchor="middle" class="ts">syscall</text>
+        <rect x="335" y="106" width="90" height="26" rx="4" class="box-a"/><text x="380" y="124" text-anchor="middle" class="ts">syscall</text>
+        <rect x="560" y="106" width="90" height="26" rx="4" class="box-a"/><text x="605" y="124" text-anchor="middle" class="ts">syscall</text>
+        <line x1="165" y1="84" x2="165" y2="166" class="la" marker-end="url(#y1)"/>
+        <line x1="380" y1="84" x2="380" y2="166" class="la" marker-end="url(#y1)"/>
+        <line x1="605" y1="84" x2="605" y2="166" class="la" marker-end="url(#y1)"/>
+        <text x="20" y="160" class="th">kernel space · ring 0 / EL1</text>
+        <rect x="20" y="170" width="130" height="40" rx="6" class="box"/><text x="85" y="195" text-anchor="middle" class="t">VFS</text>
+        <rect x="165" y="170" width="130" height="40" rx="6" class="box"/><text x="230" y="195" text-anchor="middle" class="t">scheduler</text>
+        <rect x="310" y="170" width="130" height="40" rx="6" class="box"/><text x="375" y="195" text-anchor="middle" class="t">memory mgr</text>
+        <rect x="455" y="170" width="130" height="40" rx="6" class="box"/><text x="520" y="195" text-anchor="middle" class="t">net stack</text>
+        <rect x="600" y="170" width="150" height="40" rx="6" class="box"/><text x="675" y="195" text-anchor="middle" class="t">drivers</text>
+        <rect x="20" y="224" width="730" height="26" rx="4" class="box-w"/><text x="385" y="242" text-anchor="middle" class="ts">hardware: CPU, RAM, disk, NIC, GPU — also enters the kernel via interrupts</text>
+        <line x1="700" y1="222" x2="700" y2="212" class="lw" marker-end="url(#y1w)"/>
+      </svg>
+    </div>
+    <figcaption>The kernel is also entered by <em>interrupts</em> (a packet arrived, a timer fired) and <em>exceptions</em> (a page fault, divide by zero). Those aren't requests by your program; system calls are.</figcaption>
+  </figure>
+
+  <h2 id="what">2. What a system call is</h2>
+  <p>A system call is a <strong>numbered function inside the kernel</strong> that user programs are allowed to invoke. Linux on x86-64 has about 460 of them; the list is the kernel's real API. Each has a number (fixed forever for that architecture, never reused, because old binaries depend on it), a handful of integer or pointer arguments, and an integer return value.</p>
+  <p>A few you already know from earlier days:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Syscall</th><th>x86-64 #</th><th>Seen on</th></tr></thead>
+    <tbody>
+      <tr><td><code>read(fd, buf, count)</code></td><td>0</td><td>Day 1 (fds), Day 2 (everything is a file)</td></tr>
+      <tr><td><code>write(fd, buf, count)</code></td><td>1</td><td>Day 1</td></tr>
+      <tr><td><code>openat(dirfd, path, flags, mode)</code></td><td>257</td><td>Day 2, Day 3 (permission checks happen here)</td></tr>
+      <tr><td><code>close(fd)</code></td><td>3</td><td>Day 1 (pipes and EOF)</td></tr>
+      <tr><td><code>clone(...)</code> / <code>clone3</code></td><td>56 / 435</td><td>Day 4 (fork and threads)</td></tr>
+      <tr><td><code>execve(path, argv, envp)</code></td><td>59</td><td>Day 1, Day 4</td></tr>
+      <tr><td><code>wait4(pid, &amp;status, options, rusage)</code></td><td>61</td><td>Day 4 (reaping zombies)</td></tr>
+      <tr><td><code>kill(pid, sig)</code></td><td>62</td><td>Day 5</td></tr>
+      <tr><td><code>pipe2(fds, flags)</code>, <code>dup2(old, new)</code></td><td>293, 33</td><td>Day 1 (pipes, redirection)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Arguments are always plain integers or pointers. When a syscall needs a string (a path) or a buffer, the program passes a <em>pointer</em> into its own memory, and the kernel carefully copies data in or out (<code>copy_from_user</code>, <code>copy_to_user</code>), checking that the pointer really belongs to that process. A bad pointer gives the error <code>EFAULT</code>, not a kernel crash.</p>
+
+  <h2 id="libc">3. libc: the friendly wrapper</h2>
+  <p>Programs rarely make syscalls directly. They call functions in the C library (<strong>glibc</strong> on Ubuntu and Fedora, <strong>musl</strong> on Alpine). Some libc functions are thin wrappers around exactly one syscall; others do a lot of work in user space and make syscalls only occasionally, or never.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="Path of printf hello: printf formats into a stdio buffer in user space; when the buffer is flushed, libc calls write(1, buf, 6); the wrapper loads registers rax=1, rdi=1, rsi=buf, rdx=6 and executes the syscall instruction; the CPU switches to kernel mode at entry_SYSCALL_64, which saves registers and looks up sys_call_table[1] = ksys_write; that goes through the VFS to the tty driver; the return value 6 goes into rax and sysret returns to user mode.">
+        <defs>
+          <marker id="y2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="y2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="15" y="15" width="170" height="54" rx="6" class="box"/><text x="100" y="38" text-anchor="middle" class="t">printf("hello\n")</text><text x="100" y="56" text-anchor="middle" class="ts">your code</text>
+        <rect x="205" y="15" width="170" height="54" rx="6" class="box"/><text x="290" y="38" text-anchor="middle" class="t">stdio buffer</text><text x="290" y="56" text-anchor="middle" class="ts">format, maybe wait</text>
+        <rect x="395" y="15" width="170" height="54" rx="6" class="box"/><text x="480" y="38" text-anchor="middle" class="t">write(1, buf, 6)</text><text x="480" y="56" text-anchor="middle" class="ts">glibc wrapper</text>
+        <rect x="585" y="15" width="160" height="54" rx="6" class="box-a"/><text x="665" y="35" text-anchor="middle" class="ts">rax=1 rdi=1</text><text x="665" y="50" text-anchor="middle" class="ts">rsi=buf rdx=6</text><text x="665" y="64" text-anchor="middle" class="t">syscall</text>
+        <line x1="185" y1="42" x2="203" y2="42" class="ln" marker-end="url(#y2)"/>
+        <line x1="375" y1="42" x2="393" y2="42" class="ln" marker-end="url(#y2)"/>
+        <line x1="565" y1="42" x2="583" y2="42" class="ln" marker-end="url(#y2)"/>
+        <rect x="10" y="95" width="740" height="10" rx="2" class="box-w"/>
+        <text x="20" y="90" class="ts">user mode</text><text x="20" y="122" class="ts">kernel mode</text>
+        <line x1="665" y1="69" x2="665" y2="133" class="la" marker-end="url(#y2a)"/>
+        <rect x="585" y="135" width="160" height="54" rx="6" class="box-w"/><text x="665" y="157" text-anchor="middle" class="t">entry_SYSCALL_64</text><text x="665" y="175" text-anchor="middle" class="ts">save regs, kernel stack</text>
+        <rect x="395" y="135" width="170" height="54" rx="6" class="box-w"/><text x="480" y="157" text-anchor="middle" class="t">sys_call_table[1]</text><text x="480" y="175" text-anchor="middle" class="ts">→ ksys_write()</text>
+        <rect x="205" y="135" width="170" height="54" rx="6" class="box-w"/><text x="290" y="157" text-anchor="middle" class="t">VFS → tty driver</text><text x="290" y="175" text-anchor="middle" class="ts">Days 1–2</text>
+        <rect x="15" y="135" width="170" height="54" rx="6" class="box-a"/><text x="100" y="157" text-anchor="middle" class="t">rax = 6</text><text x="100" y="175" text-anchor="middle" class="ts">sysret → user mode</text>
+        <line x1="585" y1="162" x2="567" y2="162" class="ln" marker-end="url(#y2)"/>
+        <line x1="395" y1="162" x2="377" y2="162" class="ln" marker-end="url(#y2)"/>
+        <line x1="205" y1="162" x2="187" y2="162" class="ln" marker-end="url(#y2)"/>
+        <line x1="100" y1="135" x2="100" y2="71" class="la" marker-end="url(#y2a)"/>
+        <text x="110" y="230" class="ts">Only the teal steps cross the wall. Everything in the top row is ordinary user-space code;</text>
+        <text x="110" y="248" class="ts">printf may call write once per line, once per 4 KiB, or only at exit, depending on buffering.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Some examples of how libc functions map to syscalls:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>libc function</th><th>Syscalls</th></tr></thead>
+    <tbody>
+      <tr><td><code>open()</code></td><td><code>openat()</code> (modern glibc always uses openat)</td></tr>
+      <tr><td><code>fork()</code></td><td><code>clone()</code> with fork-like flags</td></tr>
+      <tr><td><code>printf()</code>, <code>fwrite()</code></td><td>zero, or one <code>write()</code> when the buffer is flushed</td></tr>
+      <tr><td><code>malloc(32)</code></td><td>usually none; occasionally <code>brk()</code> or <code>mmap()</code> to get more memory (memory guide)</td></tr>
+      <tr><td><code>strlen()</code>, <code>qsort()</code>, <code>sin()</code></td><td>none, pure computation</td></tr>
+      <tr><td><code>getaddrinfo("example.com")</code></td><td>many: reads <code>/etc/nsswitch.conf</code> and <code>/etc/hosts</code>, opens sockets to a DNS server (lab exercise 10)</td></tr>
+      <tr><td><code>time()</code>, <code>clock_gettime()</code></td><td>usually none (vDSO, section 7)</td></tr>
+    </tbody>
+  </table></div>
+  <p>This is also why the man pages have sections: <code>man 2 write</code> documents the <em>system call</em>; <code>man 3 printf</code> documents the <em>library function</em>. When the two share a name (<code>man 2 open</code> vs <code>man 3 open</code>), section 2 tells you what the kernel actually does.</p>
+
+  <h2 id="cpu">4. What the CPU actually does</h2>
+  <p>On x86-64, making a system call is a tiny, fixed ritual. The <strong>calling convention</strong>:</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>x86-64</th><th>ARM64 (aarch64)</th></tr></thead>
+    <tbody>
+      <tr><td>syscall number</td><td><code>rax</code></td><td><code>x8</code></td></tr>
+      <tr><td>arguments 1–6</td><td><code>rdi, rsi, rdx, r10, r8, r9</code></td><td><code>x0 … x5</code></td></tr>
+      <tr><td>instruction</td><td><code>syscall</code></td><td><code>svc #0</code></td></tr>
+      <tr><td>return value</td><td><code>rax</code></td><td><code>x0</code></td></tr>
+      <tr><td>write's number</td><td>1</td><td>64</td></tr>
+    </tbody>
+  </table></div>
+  <p>When the CPU executes <code>syscall</code>, in one instruction it: saves the user instruction pointer and flags in registers, switches to ring 0, and jumps to an address the kernel stored in a special CPU register (an MSR) at boot. That address is <code>entry_SYSCALL_64</code>. User code can't choose where to land; the door opens only into the kernel's own reception desk.</p>
+  <p>The kernel's entry code then switches to the process's kernel stack, saves all user registers (that saved block is what <code>strace</code> and debuggers read), checks the number is in range, and calls <code>sys_call_table[rax]</code>. When the handler returns, its result goes into <code>rax</code>, the kernel checks for pending work (a signal to deliver, Day 5, or a reschedule, Day 7), restores registers and executes <code>sysret</code> to drop back to ring 3, right after the <code>syscall</code> instruction.</p>
+  <p>Here is a complete program that writes "hi" and exits, with no libc at all, just two syscalls:</p>
+<pre><span class="c"># x86-64 assembly (GNU as syntax)</span>
+    mov  $1, %rax        <span class="c"># syscall 1 = write</span>
+    mov  $1, %rdi        <span class="c"># fd 1 = stdout</span>
+    lea  msg(%rip), %rsi <span class="c"># pointer to the bytes</span>
+    mov  $3, %rdx        <span class="c"># 3 bytes</span>
+    syscall
+    mov  $60, %rax       <span class="c"># syscall 60 = exit</span>
+    xor  %rdi, %rdi      <span class="c"># status 0</span>
+    syscall
+msg: .ascii "hi\n"</pre>
+  <p>That's all a "Hello, world" fundamentally needs from the operating system. Everything else a normal C program does at startup (loading libc, setting up thread-local storage, locale) is user-space preparation, as you'll see in section 10.</p>
+
+  <h2 id="errno">5. Return values and errno</h2>
+  <p>The raw kernel convention is simple: a syscall returns a non-negative result on success, and <strong>a negative error number</strong> on failure, such as <code>-2</code> for "no such file". The libc wrapper translates: it stores <code>2</code> in the thread-local variable <code>errno</code> and returns <code>-1</code>. That's why C code checks <code>if (fd == -1)</code> and then looks at <code>errno</code>, and why <code>strace</code> prints failures as <code>= -1 ENOENT (No such file or directory)</code>.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>errno</th><th>Name</th><th>Message</th><th>You'll see it when…</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>EPERM</code></td><td>Operation not permitted</td><td>an action needs privilege, regardless of file bits (kill someone else's process, Day 5)</td></tr>
+      <tr><td>2</td><td><code>ENOENT</code></td><td>No such file or directory</td><td>a path doesn't exist; also very common and harmless during program startup</td></tr>
+      <tr><td>4</td><td><code>EINTR</code></td><td>Interrupted system call</td><td>a signal arrived during a blocking call (Day 5)</td></tr>
+      <tr><td>9</td><td><code>EBADF</code></td><td>Bad file descriptor</td><td>using an fd that's closed or never opened</td></tr>
+      <tr><td>11</td><td><code>EAGAIN</code></td><td>Resource temporarily unavailable</td><td>non-blocking I/O with no data yet; fork when out of processes</td></tr>
+      <tr><td>13</td><td><code>EACCES</code></td><td>Permission denied</td><td>file permission bits said no (Day 3)</td></tr>
+      <tr><td>17</td><td><code>EEXIST</code></td><td>File exists</td><td><code>mkdir</code> of an existing directory</td></tr>
+      <tr><td>24</td><td><code>EMFILE</code></td><td>Too many open files</td><td>hit the per-process fd limit (Day 4 lab)</td></tr>
+      <tr><td>28</td><td><code>ENOSPC</code></td><td>No space left on device</td><td>disk full, or <code>/dev/full</code> (Day 2)</td></tr>
+      <tr><td>32</td><td><code>EPIPE</code></td><td>Broken pipe</td><td>writing to a pipe with no reader, when SIGPIPE is ignored (Day 5)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Note the subtle pair: <code>EACCES</code> means "the permission bits (or ACL, or LSM) said no", <code>EPERM</code> means "this operation needs a privilege you don't have". Error messages from tools like <code>ls: cannot open … : Permission denied</code> are just <code>strerror(errno)</code>; every "No such file or directory" you've ever seen started as <code>-2</code> in <code>rax</code>.</p>
+
+  <h2 id="tour">6. A tour of the syscall families</h2>
+  <p><code>strace</code> groups syscalls into classes you can select with <code>-e trace=%class</code>:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Class</th><th>Examples</th><th>What it covers</th></tr></thead>
+    <tbody>
+      <tr><td><code>%file</code></td><td><code>openat, statx, newfstatat, access, readlink, unlink, rename, mkdir, chmod</code></td><td>anything that takes a file <em>name</em></td></tr>
+      <tr><td><code>%desc</code></td><td><code>read, write, close, lseek, fstat, dup2, fcntl, ioctl, poll, epoll_wait</code></td><td>anything that takes a file <em>descriptor</em></td></tr>
+      <tr><td><code>%process</code></td><td><code>clone, clone3, execve, wait4, exit_group, kill</code></td><td>process life cycle (Days 4–5)</td></tr>
+      <tr><td><code>%memory</code></td><td><code>mmap, munmap, mprotect, brk, madvise</code></td><td>address-space changes (memory guide)</td></tr>
+      <tr><td><code>%network</code></td><td><code>socket, connect, accept4, bind, sendto, recvfrom, setsockopt</code></td><td>sockets (Days 15–17)</td></tr>
+      <tr><td><code>%signal</code></td><td><code>rt_sigaction, rt_sigprocmask, rt_sigreturn, kill</code></td><td>signal handling (Day 5)</td></tr>
+      <tr><td><code>%ipc</code></td><td><code>shmget, semop, msgsnd</code></td><td>System V IPC (Day 19)</td></tr>
+    </tbody>
+  </table></div>
+  <p>A few names surprise newcomers. <code>exit_group</code> is what <code>exit()</code> really calls (exit <em>all</em> threads). <code>newfstatat</code> and <code>statx</code> are the modern forms of <code>stat</code>. <code>rt_sigaction</code> is the "real-time capable" version of <code>sigaction</code>. <code>getdents64</code> reads directory entries; it's what <code>ls</code> uses under <code>readdir()</code>. <code>ioctl</code> is the "anything else" syscall that drivers use for device-specific commands (Day 2's pro corner).</p>
+
+  <h2 id="vdso">7. vDSO: syscalls that aren't</h2>
+  <p>Some calls are made so often that even a fast syscall is too slow. Programs ask for the time constantly (logging, timeouts, profiling). So the kernel maps a tiny shared library, the <strong>vDSO</strong> (virtual dynamic shared object), into every process. It contains user-space implementations of <code>clock_gettime</code>, <code>gettimeofday</code>, <code>time</code> and <code>getcpu</code>, which read time data that the kernel keeps updated in a page shared read-only with every process.</p>
+  <p>No mode switch, no syscall, just a function call: roughly 20 ns instead of a few hundred. You can see it: <code>ldd /bin/ls</code> lists <code>linux-vdso.so.1</code> without a file path (there is no file), and <code>/proc/self/maps</code> has a <code>[vdso]</code> line. And because no syscall happens, <code>strace</code> can't see these calls (lab exercise 6).</p>
+
+  <h2 id="cost">8. What a syscall costs, and buffering</h2>
+  <p>A syscall that does almost nothing (like <code>getppid</code>) takes on the order of 100 nanoseconds on a modern x86 CPU, maybe 50–300 ns depending on the CPU and on security mitigations. Since the 2018 Meltdown and Spectre vulnerabilities, kernels often switch page tables on every entry and exit (KPTI) and flush or fence some CPU state, which made syscalls noticeably more expensive on affected CPUs.</p>
+  <p>A hundred nanoseconds sounds like nothing, until you do it a million times. That's why every serious I/O library <strong>buffers</strong>: collect data in user memory and make one big syscall instead of many small ones.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="Copying 1 MB: with 1-byte reads and writes, 2,097,152 syscalls, about a second; with 64 KiB blocks, 32 syscalls, about a millisecond. Bars drawn on a log scale.">
+        <text x="20" y="28" class="th">Copy 1 MiB from /dev/zero to /dev/null</text>
+        <text x="20" y="72" class="t">bs=1</text>
+        <rect x="140" y="55" width="560" height="26" rx="3" class="box-w"/>
+        <text x="150" y="73" class="ts">2,097,152 syscalls (read + write per byte)</text>
+        <text x="20" y="122" class="t">bs=4K</text>
+        <rect x="140" y="105" width="245" height="26" rx="3" class="box"/>
+        <text x="395" y="123" class="ts">512 syscalls</text>
+        <text x="20" y="172" class="t">bs=64K</text>
+        <rect x="140" y="155" width="105" height="26" rx="3" class="box-a"/>
+        <text x="255" y="173" class="ts">32 syscalls</text>
+        <text x="140" y="202" class="ts">bar length on a log scale; actual timings in lab exercise 4</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>This is why:</p>
+  <ul>
+    <li>C's <code>stdio</code> buffers output: fully buffered (4–8 KiB) to files and pipes, line-buffered to a terminal, unbuffered for stderr. That's the reason output from a program piped into another program often appears in bursts instead of line by line, and why <code>python -u</code>, <code>stdbuf -oL</code> and <code>fflush()</code> exist.</li>
+    <li><code>dd bs=1M</code> is much faster than <code>dd bs=512</code>.</li>
+    <li>High-performance servers use <code>epoll</code> (one call to wait on thousands of sockets), <code>sendfile</code>/<code>splice</code> (copy without bringing data to user space), and <code>io_uring</code> (submit batches of I/O without a syscall per operation).</li>
+  </ul>
+
+  <h2 id="strace">9. strace: how it works, how to read it</h2>
+  <h3>How</h3>
+  <p><code>strace</code> uses the <code>ptrace</code> system call, the same mechanism debuggers use. It either starts the program as its child or attaches to an existing process. The kernel then stops the traced process at <strong>every syscall entry and exit</strong>, and lets strace read its saved registers and memory (to decode the syscall number, arguments, strings and return value) before letting it continue.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 200" role="img" aria-label="Traced process runs, makes a syscall, is stopped at syscall entry; the kernel notifies strace via waitpid; strace reads registers with PTRACE_GETREGS and memory with process_vm_readv, prints the call, resumes it; the syscall runs; the process stops again at exit; strace reads rax and prints the return value. Each syscall costs two extra context switches, making traced programs much slower.">
+        <defs>
+          <marker id="y3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <text x="20" y="40" class="t">program</text>
+        <line x1="110" y1="35" x2="740" y2="35" class="ln"/>
+        <rect x="200" y="22" width="60" height="26" rx="4" class="box-w"/><text x="230" y="40" text-anchor="middle" class="ts">stop</text>
+        <rect x="330" y="22" width="110" height="26" rx="4" class="box-a"/><text x="385" y="40" text-anchor="middle" class="ts">kernel runs it</text>
+        <rect x="470" y="22" width="60" height="26" rx="4" class="box-w"/><text x="500" y="40" text-anchor="middle" class="ts">stop</text>
+        <text x="150" y="20" class="ts">openat()</text>
+        <text x="20" y="140" class="t">strace</text>
+        <line x1="110" y1="135" x2="740" y2="135" class="ln"/>
+        <line x1="230" y1="48" x2="250" y2="125" class="ln" marker-end="url(#y3)"/>
+        <rect x="250" y="122" width="70" height="26" rx="4" class="box"/><text x="285" y="140" text-anchor="middle" class="ts">read regs</text>
+        <line x1="320" y1="125" x2="335" y2="50" class="ln" marker-end="url(#y3)"/>
+        <line x1="500" y1="48" x2="520" y2="125" class="ln" marker-end="url(#y3)"/>
+        <rect x="520" y="122" width="80" height="26" rx="4" class="box"/><text x="560" y="140" text-anchor="middle" class="ts">read rax</text>
+        <line x1="600" y1="125" x2="615" y2="50" class="ln" marker-end="url(#y3)"/>
+        <text x="110" y="180" class="ts">openat(AT_FDCWD, "/etc/hostname", O_RDONLY) = 3   ← printed in two halves: entry args, then "= result"</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Two consequences. First, strace makes programs slow, often 10–100× for syscall-heavy work, so be careful attaching it to a busy production process (alternatives in section 11). Second, you can only trace what you're allowed to <code>ptrace</code>: your own processes, subject to a security setting called Yama. On Ubuntu, <code>/proc/sys/kernel/yama/ptrace_scope</code> is 1, meaning you may only trace your own <em>descendants</em>, so <code>strace -p</code> on an unrelated process needs <code>sudo</code>. Fedora sets 0 (any process of yours). Lab exercise 9 shows the difference.</p>
+
+  <h3>Reading a line</h3>
+<pre>openat(AT_FDCWD, "/etc/hostname", O_RDONLY) = 3
+<span class="c">^name   ^args, decoded: constants, strings, flags      ^return value</span>
+read(3, "laptop\n", 131072)            = 7
+<span class="c">        ^buffer CONTENTS after the call   ^asked for 128 KiB, got 7 bytes</span>
+openat(AT_FDCWD, "/nope", O_RDONLY)    = -1 ENOENT (No such file or directory)
+<span class="c">                                         ^failure: -1, errno name, strerror text</span></pre>
+
+  <h3>The options you'll use 90% of the time</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Option</th><th>Does</th></tr></thead>
+    <tbody>
+      <tr><td><code>-f</code></td><td>follow forks: trace children and threads too (lines get <code>[pid N]</code> prefixes)</td></tr>
+      <tr><td><code>-e trace=openat,read</code></td><td>only these syscalls (or a class: <code>%file</code>, <code>%network</code>, <code>%process</code>…)</td></tr>
+      <tr><td><code>-Z</code> / <code>-z</code></td><td>only failed / only successful calls (strace 5.2+)</td></tr>
+      <tr><td><code>-c</code></td><td>no trace, just a summary table: count, errors and time per syscall</td></tr>
+      <tr><td><code>-T</code></td><td>time spent inside each syscall, as <code>&lt;0.000123&gt;</code></td></tr>
+      <tr><td><code>-tt</code> / <code>-r</code></td><td>wall-clock timestamps (µs) / time since previous line</td></tr>
+      <tr><td><code>-y</code> / <code>-yy</code></td><td>show what each fd refers to: <code>read(3&lt;/etc/hostname&gt;, …)</code>; <code>-yy</code> adds socket addresses</td></tr>
+      <tr><td><code>-s 200</code></td><td>print up to 200 bytes of each string (default 32, the reason for <code>...</code>)</td></tr>
+      <tr><td><code>-o file</code></td><td>write the trace to a file instead of stderr (keeps it separate from the program's output)</td></tr>
+      <tr><td><code>-p PID</code></td><td>attach to a running process; <kbd>Ctrl</kbd>+<kbd>C</kbd> detaches and leaves it running</td></tr>
+      <tr><td><code>-k</code></td><td>print the user-space stack for each call ("who called this?")</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="walk">10. Worked example: every syscall of cat</h2>
+  <p>Here's an abridged real trace of <code>strace cat /etc/hostname</code> on Ubuntu 24.04, split into phases. You'll produce your own in lab exercise 1.</p>
+<pre><span class="c"># ── Phase 1: the kernel starts the program (Day 4) ──</span>
+execve("/usr/bin/cat", ["cat", "/etc/hostname"], 0x7ffd… /* 31 vars */) = 0
+<span class="c"># ── Phase 2: the dynamic loader (ld.so) loads libc, ~25 syscalls ──</span>
+brk(NULL)                                 = 0x55a4c3e8f000
+access("/etc/ld.so.preload", R_OK)        = -1 ENOENT (No such file or directory)   <span class="c"># normal!</span>
+openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+fstat(3, {st_mode=S_IFREG|0644, st_size=59842, ...}) = 0
+mmap(NULL, 59842, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7f1e2a5e1000
+close(3)                                  = 0
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0&gt;\0\1\0\0\0"..., 832) = 832
+mmap(NULL, 2170256, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x7f1e2a200000
+mmap(0x7f1e2a228000, 1605632, PROT_READ|PROT_EXEC, ...) = 0x7f1e2a228000    <span class="c"># libc's code</span>
+…
+arch_prctl(ARCH_SET_FS, 0x7f1e2a5cd740)   = 0     <span class="c"># thread-local storage</span>
+set_tid_address(…) = 52601;  set_robust_list(…) = 0;  rseq(…) = 0
+mprotect(0x7f1e2a3fe000, 16384, PROT_READ) = 0    <span class="c"># make relocated data read-only</span>
+getrandom("\x9e\x1f…", 8, GRND_NONBLOCK)  = 8     <span class="c"># stack-protector / malloc randomness</span>
+<span class="c"># ── Phase 3: cat's own work: about 8 syscalls ──</span>
+fstat(1, {st_mode=S_IFCHR|0620, st_rdev=makedev(0x88, 0x1), ...}) = 0   <span class="c"># what is stdout?</span>
+openat(AT_FDCWD, "/etc/hostname", O_RDONLY) = 3
+fstat(3, {st_mode=S_IFREG|0644, st_size=7, ...}) = 0
+fadvise64(3, 0, 0, POSIX_FADV_SEQUENTIAL) = 0     <span class="c"># hint: will read sequentially</span>
+read(3, "laptop\n", 131072)               = 7
+write(1, "laptop\n", 7)                   = 7
+read(3, "", 131072)                       = 0     <span class="c"># 0 bytes = end of file</span>
+close(3)                                  = 0
+<span class="c"># ── Phase 4: exit ──</span>
+close(1) = 0;  close(2) = 0
+exit_group(0)                             = ?
++++ exited with 0 +++</pre>
+  <p>Lessons in this one trace:</p>
+  <ul>
+    <li>The useful work is about <strong>8 syscalls out of 40-ish</strong>. Most of a small program's syscalls are the dynamic loader setting up shared libraries (memory guide: those <code>mmap</code>s are the library mappings you saw in <code>/proc/self/maps</code>).</li>
+    <li><strong>Failures at startup are normal.</strong> <code>ld.so.preload</code> not existing is expected; when you hunt for a problem, ignore ENOENTs that happen before the program's real work starts.</li>
+    <li><code>cat</code> asked for 128 KiB and got 7 bytes. A <code>read</code> returning fewer bytes than requested is normal; only 0 means EOF.</li>
+    <li><code>fstat(1, …)</code> on stdout: <code>S_IFCHR</code> with major 136 (<code>0x88</code>) means a pty (Day 2, device numbers). Programs check this to decide on colours and buffering. If you redirect to a file, you'd see <code>S_IFREG</code>.</li>
+  </ul>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>Faster than strace.</strong> <code>perf trace</code> (from <code>linux-tools</code> / <code>perf</code> packages) and eBPF tools like <code>bpftrace</code> or <code>syscount</code>/<code>opensnoop</code> from bcc read syscall events in-kernel with much lower overhead, and can watch the whole system at once. Day 27 covers eBPF.</li>
+    <li><strong>ltrace</strong> traces <em>library</em> calls (<code>malloc</code>, <code>strlen</code>, <code>getenv</code>) instead of syscalls. Handy, but it works poorly on many modern hardened binaries.</li>
+    <li><strong>seccomp</strong> lets a process restrict which syscalls it (and its children) may ever make again. Docker's default profile blocks around 40–50 dangerous syscalls; Chrome and systemd services (<code>SystemCallFilter=</code>) use it heavily. The kernel's syscall table is effectively the attack surface. Day 23.</li>
+    <li><strong>Where is it stuck?</strong> <code>cat /proc/&lt;pid&gt;/syscall</code> shows the number and arguments of the syscall a blocked process is in right now (needs permission to ptrace it), and <code>/proc/&lt;pid&gt;/wchan</code> the kernel function it's sleeping in (Day 4).</li>
+    <li><strong>Syscall numbers differ per architecture.</strong> <code>write</code> is 1 on x86-64, 64 on ARM64, 4 on 32-bit x86. That's why <code>ausyscall --dump</code> (from the audit package) and strace's tables exist, and why seccomp filters must check the architecture first.</li>
+    <li><strong>Restarting.</strong> When a signal interrupts a sleeping syscall like <code>nanosleep</code>, the kernel may arrange to resume it transparently. That's the odd <code>restart_syscall(&lt;... resuming interrupted clock_nanosleep ...&gt;)</code> you see when attaching strace to a sleeping process.</li>
+    <li><strong>io_uring</strong> is a different model: the program and kernel share two ring buffers; the program writes I/O requests into one and reads completions from the other, so many operations need zero or one syscall. Very fast, but large and complex enough that several distros and Google restrict it for security reasons.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>CPUs have user mode and kernel mode. User code can't touch hardware, kernel memory or other processes; it must ask.</li>
+    <li>A syscall is a numbered kernel function. On x86-64: number in <code>rax</code>, args in <code>rdi, rsi, rdx, r10, r8, r9</code>, the <code>syscall</code> instruction, result in <code>rax</code>.</li>
+    <li>libc wraps syscalls; many libc functions make zero, one or many. <code>man 2</code> = syscalls, <code>man 3</code> = library.</li>
+    <li>Errors are negative numbers from the kernel, turned into <code>-1</code> + <code>errno</code> by libc.</li>
+    <li>The vDSO handles time queries without entering the kernel.</li>
+    <li>Each syscall costs ~100 ns+; buffering exists to make fewer, bigger calls.</li>
+    <li><code>strace</code> uses ptrace to stop at every syscall; <code>-f -e -c -T -y -Z -p</code> cover most needs.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. Why can't a normal program just execute the CPU instruction that writes to the disk controller?</summary><p>Those instructions (and the memory addresses of device registers) are only allowed in kernel mode. In user mode they cause a fault, and the kernel kills the program with a signal. The program must use a syscall like <code>write</code>, which runs kernel code that checks permissions and then talks to the driver.</p></details>
+  <details><summary>2. A C program calls <code>printf</code> 1,000 times, writing a short line each time, with output redirected to a file. Roughly how many <code>write</code> syscalls happen?</summary><p>Only a few. Output to a file is fully buffered, so stdio collects about 4 KiB at a time (the exact size depends on the file's block size). 1,000 short lines might be 5–15 writes. To a terminal it would be about 1,000, because terminals are line-buffered.</p></details>
+  <details><summary>3. What do <code>-1 EACCES</code> and <code>-1 EPERM</code> tell you differently?</summary><p>EACCES: access was refused by permission checks (mode bits, ACLs, an LSM), so fixing permissions might help. EPERM: the operation itself needs a privilege or capability you don't have, so it's not about the file's bits.</p></details>
+  <details><summary>4. You <code>strace date</code> and see no <code>clock_gettime</code>. Did date not ask for the time?</summary><p>It did, through the vDSO, which runs entirely in user space by reading a kernel-maintained shared page. No syscall happens, so strace has nothing to see.</p></details>
+  <details><summary>5. In a trace, <code>read(3, "abc", 4096) = 3</code>. Is that an error?</summary><p>No. read returned 3 bytes, fewer than requested, which is normal: the file only had 3 bytes left (or that's what the pipe/socket had available). Only a return of 0 means end of file, and −1 means error.</p></details>
+  <details><summary>6. <code>strace -p 1234</code> fails with "Operation not permitted" on Ubuntu, even though process 1234 is yours. Why?</summary><p>Yama's <code>ptrace_scope = 1</code> allows tracing only your own descendants. Process 1234 isn't a child of that strace. Use <code>sudo strace -p 1234</code>, or start the program under strace.</p></details>
+  <details><summary>7. Why is <code>write</code> number 1 on x86-64 but 64 on ARM64, and why don't programs break?</summary><p>Each architecture has its own syscall table, defined when the port was created. Programs are compiled for one architecture and call through libc, which uses that architecture's numbers. Within one architecture, numbers never change.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: watch every syscall</h2>
+    <p>You need <code>strace</code>: <code>sudo apt install strace</code> (Debian/Ubuntu) or <code>sudo dnf install strace</code> (Fedora). Exercise 9 uses <code>sudo</code> to attach to a process; everything else runs as you. Sample outputs are from Ubuntu 24.04 on x86-64; on ARM64 machines, a few syscall names and all numbers differ, and that's noted where it matters.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day06 &amp;&amp; cd ~/linux-lab/day06
+<span class="p">$ </span>strace -V | head -1</pre>
+
+    <div class="ex"><h3>1. Your first full trace <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>strace -o cat.trace cat /etc/hostname
+<span class="p">$ </span>wc -l cat.trace
+<span class="p">$ </span>grep -n 'hostname' cat.trace
+<span class="p">$ </span>tail -12 cat.trace</pre>
+<pre class="out">laptop
+41 cat.trace
+1:execve("/usr/bin/cat", ["cat", "/etc/hostname"], 0x7ffd5e1a3b88 /* 31 vars */) = 0
+33:openat(AT_FDCWD, "/etc/hostname", O_RDONLY) = 3
+…
+read(3, "laptop\n", 131072)             = 7
+write(1, "laptop\n", 7)                 = 7
+read(3, "", 131072)                     = 0
+munmap(0x7f1e2a5a0000, 139264)          = 0
+close(3)                                = 0
+close(1)                                = 0
+close(2)                                = 0
+exit_group(0)                           = ?
++++ exited with 0 +++</pre>
+      <p>Your line count will be somewhere around 35–60. <strong>Look for:</strong> where the dynamic loader's work ends and <code>cat</code>'s begins (usually right after the last <code>mprotect</code>/<code>getrandom</code>/<code>brk</code>). Count the syscalls that are actually about <code>/etc/hostname</code>. Compare with section 10.</p>
+      <p><strong>Try:</strong> <code>strace -o static.trace /usr/bin/true; wc -l static.trace</code>. Even a program that does <em>nothing</em> makes ~30 syscalls, all loader work.</p>
+    </div>
+
+    <div class="ex"><h3>2. Only the failures <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>strace -Z -e trace=%file ls /nope
+<span class="p">$ </span>strace -Z -e trace=%file cat /etc/shadow</pre>
+<pre class="out">access("/etc/ld.so.preload", R_OK)      = -1 ENOENT (No such file or directory)
+statx(AT_FDCWD, "/nope", AT_STATX_SYNC_AS_STAT|AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT, STATX_MODE, 0x7ffe…) = -1 ENOENT (No such file or directory)
+ls: cannot access '/nope': No such file or directory
++++ exited with 2 +++
+access("/etc/ld.so.preload", R_OK)      = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/etc/shadow", O_RDONLY) = -1 EACCES (Permission denied)
+cat: /etc/shadow: Permission denied
++++ exited with 1 +++</pre>
+      <p>Depending on your coreutils version, <code>ls</code> may use <code>newfstatat</code> or <code>lstat</code> instead of <code>statx</code>. <strong>Look for:</strong> the program's error message is just the errno from one failed syscall, turned into text. This <code>-Z -e trace=%file</code> combination is the fastest way to answer "which file is it looking for?" (break-it challenge A).</p>
+    </div>
+
+    <div class="ex"><h3>3. The summary view <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>strace -c -f -o summary.txt ls -R /usr/share/doc &gt; /dev/null
+<span class="p">$ </span>head -14 summary.txt</pre>
+<pre class="out">% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 41.92    0.048731          10      4635           write
+ 21.30    0.024760           5      4352           getdents64
+ 15.84    0.018413           8      2176           openat
+  8.11    0.009430           4      2176           close
+  7.40    0.008601           3      2176           fstat
+  …
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.116248           6     16033        12 total</pre>
+      <p>Numbers depend on how much is in <code>/usr/share/doc</code>. <strong>Look for:</strong> <code>getdents64</code> (reading directory entries) and <code>openat</code>/<code>close</code> pairs, one per directory. And <code>write</code>: <code>ls</code> to a pipe or file buffers output, but still writes in 4 KiB chunks. <code>-c</code> is the first thing to run on any "why is this slow?" question.</p>
+    </div>
+
+    <div class="ex"><h3>4. Buffering, measured <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>time dd if=/dev/zero of=/dev/null bs=1 count=1048576 status=none
+<span class="p">$ </span>time dd if=/dev/zero of=/dev/null bs=64K count=16 status=none
+<span class="p">$ </span>strace -c -e trace=read,write dd if=/dev/zero of=/dev/null bs=1 count=100000 status=none 2&gt;&amp;1 | tail -4</pre>
+<pre class="out">real	0m0.612s
+user	0m0.201s
+sys	0m0.411s
+
+real	0m0.002s
+user	0m0.000s
+sys	0m0.002s
+------ ----------- ----------- --------- --------- ----------------
+ 52.10    0.341020           3    100003           read
+ 47.90    0.313505           3    100000           write
+100.00    0.654525           3    200003           total</pre>
+      <p>Same 1 MiB, roughly 300× slower with 1-byte blocks, and almost all of it is <code>sys</code> time: time spent crossing into the kernel and back. Under strace the cost explodes further; that's strace's own overhead per call (section 9).</p>
+    </div>
+
+    <div class="ex"><h3>5. How long does each call take? <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>strace -T -tt -y -e trace=openat,read,write cat /etc/hostname 2&gt;&amp;1 | tail -5
+<span class="p">$ </span>strace -T -e trace=nanosleep,clock_nanosleep sleep 0.5</pre>
+<pre class="out">05:12:31.405512 openat(AT_FDCWD, "/etc/hostname", O_RDONLY) = 3&lt;/etc/hostname&gt; &lt;0.000014&gt;
+05:12:31.405620 read(3&lt;/etc/hostname&gt;, "laptop\n", 131072) = 7 &lt;0.000006&gt;
+05:12:31.405681 write(1&lt;pipe:[812331]&gt;, "laptop\n", 7) = 7 &lt;0.000009&gt;
+laptop
+05:12:31.405720 read(3&lt;/etc/hostname&gt;, "", 131072) = 0 &lt;0.000004&gt;
+clock_nanosleep(CLOCK_REALTIME, 0, {tv_sec=0, tv_nsec=500000000}, 0x7ffc…) = 0 &lt;0.500131&gt;</pre>
+      <p><strong>Look for:</strong> fast syscalls take microseconds; a blocking one (<code>clock_nanosleep</code>) takes as long as it waits. In a slow program, <code>-T</code> shows whether time is spent <em>in</em> syscalls (waiting for disk, network, a lock) or <em>between</em> them (computing in user space). Note <code>-y</code> decorating fds with what they point to: here stdout is a pipe, because of <code>| tail</code>.</p>
+    </div>
+
+    <div class="ex"><h3>6. The vDSO: invisible syscalls <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>ldd /bin/ls | head -2
+<span class="p">$ </span>grep vdso /proc/self/maps
+<span class="p">$ </span>strace -e trace='/^(clock_gettime|gettimeofday|time)$' date
+<span class="p">$ </span>python3 -c 'import time; t=time.perf_counter(); [time.time() for _ in range(10**6)]; print(f"{(time.perf_counter()-t)*1000:.0f} ns per time() call")'</pre>
+<pre class="out">	linux-vdso.so.1 (0x00007ffd8a5f2000)
+	libselinux.so.1 =&gt; /lib/x86_64-linux-gnu/libselinux.so.1 (0x…)
+7ffc2b3fd000-7ffc2b3ff000 r-xp 00000000 00:00 0                          [vdso]
+Wed Oct 28 05:13:02 IST 2026
++++ exited with 0 +++
+45 ns per time() call</pre>
+      <p><strong>Look for:</strong> <code>date</code> certainly read the clock, yet strace shows nothing: the call never entered the kernel. Python's time includes interpreter overhead; in C, a vDSO <code>clock_gettime</code> is around 20 ns.</p>
+    </div>
+
+    <div class="ex"><h3>7. errno numbers decoded <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>python3 -c 'import errno, os
+for n in (1, 2, 4, 9, 11, 13, 17, 24, 28, 32): print(f"{n:3} {errno.errorcode[n]:8} {os.strerror(n)}")'
+<span class="p">$ </span>python3 -c 'open("/nope")'</pre>
+<pre class="out">  1 EPERM    Operation not permitted
+  2 ENOENT   No such file or directory
+  4 EINTR    Interrupted system call
+  9 EBADF    Bad file descriptor
+ 11 EAGAIN   Resource temporarily unavailable
+ 13 EACCES   Permission denied
+ 17 EEXIST   File exists
+ 24 EMFILE   Too many open files
+ 28 ENOSPC   No space left on device
+ 32 EPIPE    Broken pipe
+Traceback (most recent call last):
+  …
+FileNotFoundError: [Errno 2] No such file or directory: '/nope'</pre>
+      <p><strong>Look for:</strong> Python's <code>FileNotFoundError</code> is ENOENT with a friendlier class name; <code>[Errno 2]</code> is the same <code>-2</code> the kernel put in <code>rax</code>. Every language's file errors bottom out here.</p>
+    </div>
+
+    <div class="ex"><h3>8. Make a syscall by number <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>uname -m
+<span class="p">$ </span>python3 -c 'import ctypes, os
+libc = ctypes.CDLL(None)
+nr = {"x86_64": 39, "aarch64": 172}[os.uname().machine]   # getpid
+print("raw syscall", nr, "→", libc.syscall(nr), "| os.getpid() →", os.getpid())'
+<span class="p">$ </span>strace -e trace=getpid python3 -c 'import ctypes; ctypes.CDLL(None).syscall(39)' 2&gt;&amp;1 | tail -2</pre>
+<pre class="out">x86_64
+raw syscall 39 → 52711 | os.getpid() → 52711
+getpid()                                = 52713
++++ exited with 0 +++</pre>
+      <p>On ARM64, change 39 to 172 in the last command. <strong>Look for:</strong> you bypassed every friendly wrapper and invoked kernel function #39 directly by number. strace decodes the number back into a name. (glibc's <code>syscall()</code> function is the generic "put this number in rax and go" entry point.)</p>
+    </div>
+
+    <div class="ex"><h3>9. Attaching to a running process, and Yama <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>cat /proc/sys/kernel/yama/ptrace_scope
+<span class="p">$ </span>sleep 300 &amp; p=$!
+<span class="p">$ </span>strace -p $p</pre>
+<pre class="out">1
+strace: attach: ptrace(PTRACE_SEIZE, 52720): Operation not permitted</pre>
+      <p>On Ubuntu (scope 1) you can't attach: <code>sleep</code> is your shell's child, not strace's. On Fedora (scope 0) it works directly. With sudo it works everywhere:</p>
+<pre><span class="p">$ </span>sudo strace -p $p</pre>
+<pre class="out">strace: Process 52720 attached
+restart_syscall(&lt;... resuming interrupted clock_nanosleep ...&gt;</pre>
+      <p>It sits there because <code>sleep</code> is blocked in one long syscall. In a second terminal run <code>kill &lt;that PID&gt;</code>, and the trace ends with <code>+++ killed by SIGTERM +++</code>. (Pressing <kbd>Ctrl</kbd>+<kbd>C</kbd> in the strace terminal instead detaches and leaves <code>sleep</code> running; then <code>kill $p</code>.)</p>
+      <details><summary>Why does Ubuntu restrict this?</summary><p>If any process of yours could ptrace any other, a single compromised program (say, a browser plugin) could read the memory of your SSH agent or password manager and steal keys. Restricting ptrace to descendants keeps debugging of programs you start working while blocking that attack.</p></details>
+    </div>
+
+    <div class="ex"><h3>10. What a DNS lookup does in syscalls <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>grep '^hosts' /etc/nsswitch.conf
+<span class="p">$ </span>strace -f -e trace=%network,openat -yy getent hosts example.com 2&gt;&amp;1 | grep -vE 'ld.so|\.so\.|locale' | head -12</pre>
+<pre class="out">hosts:          files mdns4_minimal [NOTFOUND=return] dns
+openat(AT_FDCWD, "/etc/nsswitch.conf", O_RDONLY|O_CLOEXEC) = 3&lt;/etc/nsswitch.conf&gt;
+openat(AT_FDCWD, "/etc/host.conf", O_RDONLY|O_CLOEXEC) = 3&lt;/etc/host.conf&gt;
+openat(AT_FDCWD, "/etc/resolv.conf", O_RDONLY|O_CLOEXEC) = 3&lt;/etc/resolv.conf&gt;
+openat(AT_FDCWD, "/etc/hosts", O_RDONLY|O_CLOEXEC) = 3&lt;/etc/hosts&gt;
+socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 3&lt;UDP:[812402]&gt;
+connect(3&lt;UDP:[812402]&gt;, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.53")}, 16) = 0
+sendto(3&lt;UDP:[127.0.0.1:41537-&gt;127.0.0.53:53]&gt;, "\xa1\x3c\x01\x00\x00\x01…"…, 29, MSG_NOSIGNAL, NULL, 0) = 29
+recvfrom(3&lt;UDP:[127.0.0.1:41537-&gt;127.0.0.53:53]&gt;, "\xa1\x3c\x81\x80…"…, 2048, 0, {…}, [28 → 16]) = 61
+2606:2800:21f:cb07:6820:80da:af6b:8b2c example.com</pre>
+      <p>That's Ubuntu: glibc sends a UDP packet to <code>127.0.0.53:53</code>, the local <code>systemd-resolved</code> stub. On Fedora, <code>nsswitch.conf</code> lists <code>resolve</code> before <code>dns</code>, so instead you'll see <code>socket(AF_UNIX, …)</code> and <code>connect</code> to <code>/run/systemd/resolve/io.systemd.Resolve</code>: a local IPC call to resolved, no UDP at all. The address printed at the end may differ. <strong>Look for:</strong> one innocent-looking library call, <code>getaddrinfo</code>, fans out into config-file reads and network syscalls. Days 15–16 continue from here.</p>
+    </div>
+
+    <div class="ex"><h3>Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: "configuration missing" (but where?)</h4>
+<pre><span class="p">$ </span>cat &gt; app.py &lt;&lt;'EOF'
+import os, sys
+for p in (os.path.expanduser("~/.config/labapp/settings.ini"), "/etc/labapp/labapp.conf"):
+    try:
+        with open(p) as f:
+            print("loaded", p, "→", f.read().strip()); sys.exit(0)
+    except OSError:
+        pass
+print("Error: configuration missing"); sys.exit(1)
+EOF
+<span class="p">$ </span>python3 app.py</pre>
+      <p>The error doesn't say where it looked. Pretend you can't read the source. Using only <code>strace</code>, find exactly which paths it tries, then create a config file (containing <code>color=blue</code>) at the one you're allowed to write without sudo, so the program prints "loaded".</p>
+      <details><summary>Hint</summary><p><code>-Z</code> and <code>%file</code>. Python's startup produces its own failed lookups; the interesting ones come at the very end.</p></details>
+      <details><summary>Solution</summary>
+<pre>strace -Z -e trace=%file python3 app.py 2&gt;&amp;1 | tail -4</pre>
+<pre class="out">openat(AT_FDCWD, "/home/sam/.config/labapp/settings.ini", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/etc/labapp/labapp.conf", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+Error: configuration missing
++++ exited with 1 +++</pre>
+<pre>mkdir -p ~/.config/labapp &amp;&amp; echo color=blue &gt; ~/.config/labapp/settings.ini
+python3 app.py          <span class="c"># loaded /home/sam/.config/labapp/settings.ini → color=blue</span></pre>
+        <p>This technique works on any program in any language: closed-source tools, scripts that swallow errors, services that "can't find" a certificate. Clean up later with <code>rm -r ~/.config/labapp</code>.</p>
+      </details>
+
+      <h4>Challenge B: the slow writer</h4>
+<pre><span class="p">$ </span>cat &gt; slow.py &lt;&lt;'EOF'
+import os
+fd = os.open("out.bin", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+for _ in range(300_000):
+    os.write(fd, b"x")
+os.close(fd)
+EOF
+<span class="p">$ </span>time python3 slow.py</pre>
+      <p>Writing 300 KB takes a surprisingly long time. Prove with <code>strace</code> what's wrong (one command), then change the program so it writes the same file with <strong>at most a handful</strong> of <code>write</code> syscalls. Verify the result is identical with <code>cmp</code>, and compare times.</p>
+      <details><summary>Solution</summary>
+<pre>strace -c -e trace=write python3 slow.py     <span class="c"># ~300000 write calls: one syscall per byte</span>
+cp out.bin out-slow.bin
+cat &gt; fast.py &lt;&lt;'EOF'
+with open("out.bin", "wb") as f:      # buffered file object (8 KiB buffer by default)
+    for _ in range(300_000):
+        f.write(b"x")
+EOF
+strace -c -e trace=write python3 fast.py     <span class="c"># ~37 write calls</span>
+cmp out.bin out-slow.bin &amp;&amp; echo identical
+time python3 fast.py</pre>
+        <p>Python's <code>open()</code> returns a buffered object that collects bytes and calls <code>write</code> once per 8 KiB, the same idea as C's stdio. <code>os.write</code> is a raw, unbuffered syscall. Even better here: build the data once and write it in one call, <code>f.write(b"x" * 300_000)</code>, which is 1 syscall.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>kill %1 2&gt;/dev/null
+<span class="p">$ </span>rm -rf ~/.config/labapp
+<span class="p">$ </span>cd ~ &amp;&amp; rm -r ~/linux-lab/day06</pre>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Trace your browser for 5 seconds: <code>sudo strace -c -f -p $(pgrep -o firefox)</code> (or chrome), then <kbd>Ctrl</kbd>+<kbd>C</kbd>. Which syscalls dominate an idle browser?</li>
+      <li>Run <code>strace -f -e trace=%process bash -c 'ls | wc -l'</code> and compare with Day 1's pipe diagram.</li>
+      <li>If you have <code>gcc</code>, assemble section 4's program: save it with a <code>.globl _start</code> / <code>_start:</code> header as <code>hi.s</code>, run <code>gcc -nostdlib -static -o hi hi.s</code>, then <code>strace ./hi</code>. Exactly three lines: execve, write, exit.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 7:</strong> CPU scheduling: how Linux decides which of hundreds of runnable tasks gets each CPU, what nice values really do, real-time priorities, and CPU affinity.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day06-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

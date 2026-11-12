@@ -1,0 +1,744 @@
+<title>Linux Day 11: Filesystems</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 11 of 30</div>
+  <h1>Filesystems: how names become blocks</h1>
+  <p class="lede">Yesterday's storage stack ends with a block device: billions of numbered sectors with no notion of "file". A filesystem is what turns that numbered void into <code>/home/you/notes.txt</code>, with owners, timestamps and folders, and keeps it all consistent when the power fails halfway through a write. Today you'll meet the kernel's universal filesystem interface (the VFS), the inode, the difference between a name and a file, how ext4, XFS and btrfs each lay out data, how journaling and copy-on-write survive crashes, and what <code>mount</code> really does. In the lab you'll build a filesystem in a file, walk from a filename to the exact block holding its bytes, run out of inodes on purpose, and rescue a filesystem whose superblock you destroyed.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 2 (tree, mounts), Day 3 (permissions), Day 6 (syscalls), Day 10 (block devices)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#job">What a filesystem does</a></li>
+      <li><a href="#vfs">The VFS: one interface for all</a></li>
+      <li><a href="#inodes">Inodes, names and links</a></li>
+      <li><a href="#ext4">Inside ext4</a></li>
+      <li><a href="#crash">Surviving crashes: journaling</a></li>
+      <li><a href="#xfsbtrfs">XFS and btrfs</a></li>
+      <li><a href="#mount">What mount really does</a></li>
+      <li><a href="#pseudo">Filesystems that aren't on disk</a></li>
+      <li><a href="#maint">Space, inodes and fsck</a></li>
+      <li><a href="#choose">Choosing a filesystem</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="job">1. What a filesystem does</h2>
+  <p>Strip away the details and every disk filesystem solves the same five problems:</p>
+  <ol>
+    <li><strong>Naming:</strong> map a path like <code>/docs/report.txt</code> to a file.</li>
+    <li><strong>Placement:</strong> remember which blocks on the device hold each file's bytes.</li>
+    <li><strong>Metadata:</strong> store size, owner, permissions, timestamps, extended attributes.</li>
+    <li><strong>Free space:</strong> know which blocks and metadata slots are unused.</li>
+    <li><strong>Consistency:</strong> keep all of the above coherent even if the machine dies mid-update.</li>
+  </ol>
+  <p>The first four are bookkeeping. The fifth is what makes filesystem design hard, and it's where ext4, XFS and btrfs differ most.</p>
+
+  <h2 id="vfs">2. The VFS: one interface for all</h2>
+  <p>Programs call <code>open()</code>, <code>read()</code>, <code>write()</code>, <code>stat()</code> the same way whether the file lives on ext4, a USB stick's FAT, an NFS server or <code>/proc</code>. That's the <strong>Virtual File System</strong>: a layer inside the kernel that defines a common object model and a table of operations each filesystem implements.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 330" role="img" aria-label="A process's file descriptor table points to open file objects, which hold the current offset and open flags. Each file object points to a dentry, which is a cached name-to-inode link such as docs/report.txt. The dentry points to an in-memory inode, holding size, owner, mode and the filesystem's operation table. The inode belongs to a superblock representing one mounted filesystem. Below the VFS, filesystem drivers such as ext4, xfs, btrfs, nfs and proc implement the operations; disk filesystems then talk to the block layer.">
+        <defs>
+          <marker id="f1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="f1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="20" width="130" height="90" rx="6" class="box"/><text x="75" y="44" text-anchor="middle" class="th">process</text><text x="75" y="66" text-anchor="middle" class="ts">fd 0 1 2</text><text x="75" y="86" text-anchor="middle" class="ts">fd 3 →</text>
+        <line x1="142" y1="80" x2="182" y2="80" class="ln" marker-end="url(#f1a)"/>
+        <rect x="186" y="44" width="130" height="72" rx="6" class="box-a"/><text x="251" y="68" text-anchor="middle" class="th">file</text><text x="251" y="88" text-anchor="middle" class="ts">offset, flags</text><text x="251" y="104" text-anchor="middle" class="ts">(Day 4)</text>
+        <line x1="318" y1="80" x2="358" y2="80" class="la" marker-end="url(#f1b)"/>
+        <rect x="362" y="44" width="130" height="72" rx="6" class="box-a"/><text x="427" y="68" text-anchor="middle" class="th">dentry</text><text x="427" y="88" text-anchor="middle" class="ts">"report.txt"</text><text x="427" y="104" text-anchor="middle" class="ts">→ parent dentry</text>
+        <line x1="494" y1="80" x2="534" y2="80" class="la" marker-end="url(#f1b)"/>
+        <rect x="538" y="44" width="130" height="72" rx="6" class="box-a"/><text x="603" y="68" text-anchor="middle" class="th">inode</text><text x="603" y="88" text-anchor="middle" class="ts">size, mode, uid</text><text x="603" y="104" text-anchor="middle" class="ts">ops table</text>
+        <line x1="603" y1="118" x2="603" y2="150" class="ln" marker-end="url(#f1a)"/>
+        <rect x="538" y="154" width="130" height="52" rx="6" class="box-a"/><text x="603" y="176" text-anchor="middle" class="th">superblock</text><text x="603" y="196" text-anchor="middle" class="ts">one per mount</text>
+        <rect x="186" y="154" width="306" height="52" rx="6" class="box"/><text x="339" y="176" text-anchor="middle" class="ts">dentry cache + inode cache</text><text x="339" y="196" text-anchor="middle" class="ts">(path lookups usually never touch disk)</text>
+        <line x1="40" y1="226" x2="720" y2="226" class="ln dash"/><text x="720" y="220" text-anchor="end" class="ts">VFS above · filesystem drivers below</text>
+        <rect x="40" y="240" width="110" height="36" rx="5" class="box-w"/><text x="95" y="263" text-anchor="middle" class="ts">ext4</text>
+        <rect x="170" y="240" width="110" height="36" rx="5" class="box-w"/><text x="225" y="263" text-anchor="middle" class="ts">xfs</text>
+        <rect x="300" y="240" width="110" height="36" rx="5" class="box-w"/><text x="355" y="263" text-anchor="middle" class="ts">btrfs</text>
+        <rect x="430" y="240" width="110" height="36" rx="5" class="box"/><text x="485" y="263" text-anchor="middle" class="ts">nfs · fuse</text>
+        <rect x="560" y="240" width="110" height="36" rx="5" class="box"/><text x="615" y="263" text-anchor="middle" class="ts">proc · tmpfs</text>
+        <line x1="225" y1="280" x2="225" y2="304" class="ln" marker-end="url(#f1a)"/><text x="240" y="318" class="ts">block layer (Day 10)</text>
+        <text x="485" y="300" text-anchor="middle" class="ts">network / userspace</text><text x="615" y="300" text-anchor="middle" class="ts">memory only</text>
+      </svg>
+    </div>
+    <figcaption>Four core objects: <strong>superblock</strong> (a mounted filesystem), <strong>inode</strong> (a file), <strong>dentry</strong> (a name in a directory), <strong>file</strong> (an open instance with an offset). The VFS caches dentries and inodes in RAM, so resolving <code>/usr/bin/ls</code> the second time costs no disk I/O.</figcaption>
+  </figure>
+  <p>When you <code>open("/home/you/notes.txt")</code>, the VFS walks the path one component at a time: start at the root dentry, look up <code>home</code> in it, then <code>you</code>, then <code>notes.txt</code>, checking execute (search) permission on each directory along the way (Day 3). At each step it asks the dentry cache first, and only calls the filesystem's <code>lookup</code> operation on a miss. If a component is a mount point, it hops to the root of the filesystem mounted there. That hop is all a mount is, from the VFS's point of view.</p>
+  <p>See which filesystem types your kernel knows: <code>cat /proc/filesystems</code>. Those marked <code>nodev</code> don't need a block device (proc, tmpfs, nfs…).</p>
+
+  <h2 id="inodes">3. Inodes, names and links</h2>
+  <p>This is the single most important idea of the day: <strong>a file is not its name</strong>. A file is an <strong>inode</strong>, a numbered record holding everything about the file <em>except</em> its name: type, permissions, owner, size, timestamps, link count, and where its data blocks are. A <strong>directory</strong> is just a special file whose content is a list of <code>name → inode number</code> entries.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="Directory / contains entries: docs maps to inode 12 and hello.txt maps to inode 13. Directory docs (inode 12) contains hello-hardlink.txt mapping to inode 13 too, and hello-symlink mapping to inode 14. Inode 13 is a regular file with link count 2, size 18 and an extent pointing to block 4248, which holds the text hello, filesystem. Inode 14 is a symlink whose content is the path ../hello.txt, stored inside the inode itself.">
+        <defs>
+          <marker id="f2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+          <marker id="f2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="20" width="200" height="96" rx="6" class="box"/><text x="20" y="42" class="th">dir "/" (inode 2)</text>
+        <text x="24" y="66" class="ts">docs        → 12</text><text x="24" y="88" class="ts">hello.txt   → 13</text><text x="24" y="108" class="ts">lost+found  → 11</text>
+        <rect x="10" y="150" width="200" height="96" rx="6" class="box"/><text x="20" y="172" class="th">dir "docs" (inode 12)</text>
+        <text x="24" y="196" class="ts">hello-hardlink.txt → 13</text><text x="24" y="218" class="ts">hello-symlink      → 14</text><text x="24" y="238" class="ts">numbers.txt        → 15</text>
+        <line x1="150" y1="62" x2="150" y2="146" class="ln dash" marker-end="url(#f2b)"/>
+        <rect x="300" y="30" width="200" height="110" rx="6" class="box-a"/><text x="310" y="52" class="th">inode 13</text>
+        <text x="314" y="74" class="ts">type: regular · 0644</text><text x="314" y="94" class="ts">links: 2 · size: 18</text><text x="314" y="114" class="ts">uid, times…</text><text x="314" y="132" class="ts">extent: block 4248</text>
+        <line x1="212" y1="84" x2="296" y2="74" class="la" marker-end="url(#f2a)"/>
+        <line x1="212" y1="192" x2="296" y2="114" class="la" marker-end="url(#f2a)"/>
+        <rect x="580" y="50" width="170" height="70" rx="6" class="box-w"/><text x="665" y="76" text-anchor="middle" class="th">block 4248</text><text x="665" y="100" text-anchor="middle" class="ts">"hello, filesystem\n"</text>
+        <line x1="502" y1="128" x2="576" y2="96" class="ln" marker-end="url(#f2b)"/>
+        <rect x="300" y="170" width="200" height="88" rx="6" class="box-a"/><text x="310" y="192" class="th">inode 14</text>
+        <text x="314" y="214" class="ts">type: symlink · links: 1</text><text x="314" y="236" class="ts">target "../hello.txt"</text><text x="314" y="252" class="ts">stored in the inode</text>
+        <line x1="212" y1="214" x2="296" y2="214" class="la" marker-end="url(#f2a)"/>
+        <text x="520" y="214" class="ts">resolved by path, at open time:</text><text x="520" y="232" class="ts">breaks if the name goes away</text>
+      </svg>
+    </div>
+    <figcaption>These are the real inode and block numbers from the filesystem you'll build in the lab. Two names point at inode 13: that's a hard link. Inode 14 is a symlink, which holds a <em>path</em>, not an inode number.</figcaption>
+  </figure>
+  <ul>
+    <li><strong>Hard link</strong> (<code>ln a b</code>): a second directory entry pointing to the same inode. Both names are equal; neither is "the original". The inode's <strong>link count</strong> tracks how many names point to it. Hard links can't cross filesystems (inode numbers are only unique within one) and can't point to directories (that could create loops).</li>
+    <li><strong>Symbolic link</strong> (<code>ln -s a b</code>): a tiny file whose content is a path. It can point anywhere, even across filesystems or to nothing at all (a dangling link). Short targets are stored directly inside the inode ("fast symlink"), using no data block.</li>
+    <li><strong>Deleting</strong> is really <code>unlink()</code>: remove one name and decrement the link count. The inode and its blocks are freed only when the count reaches 0 <em>and</em> no process has the file open. That's the "deleted but still using space" effect from Day 2.</li>
+    <li><strong>Renaming</strong> within one filesystem is just moving a directory entry: instant, whatever the file's size, and atomic. Editors and package managers rely on this: write <code>file.tmp</code>, then <code>rename()</code> it over <code>file</code>, so readers see the old or the new version, never half of each.</li>
+  </ul>
+  <p>A directory's link count is 2 + its number of subdirectories: its entry in the parent, its own <code>.</code>, and each child's <code>..</code>. Inode numbers are visible with <code>ls -i</code>; everything in the inode with <code>stat</code>:</p>
+<pre><span class="p">$ </span>stat /etc/hostname
+  File: /etc/hostname
+  Size: 7         	Blocks: 8          IO Block: 4096   regular file
+Device: 252,1	Inode: 1835123     Links: 1
+Access: (0644/-rw-r--r--)  Uid: (    0/    root)   Gid: (    0/    root)
+Access: 2026-11-02 05:01:12.311802331 +0530
+Modify: 2026-09-14 10:22:03.000000000 +0530
+Change: 2026-09-14 10:22:03.118734119 +0530
+ Birth: 2026-09-14 10:22:03.118734119 +0530</pre>
+  <p>The four timestamps: <strong>Access</strong> (atime, last read), <strong>Modify</strong> (mtime, content changed), <strong>Change</strong> (ctime, the <em>inode</em> changed: permissions, owner, link count, or content) and <strong>Birth</strong> (creation, on filesystems that record it). ctime can't be set by ordinary tools like <code>touch</code>, which makes it useful in forensics. <code>Blocks</code> counts 512-byte units, so 8 = one 4 KiB block, even for a 7-byte file.</p>
+
+  <h2 id="ext4">4. Inside ext4</h2>
+  <p>ext4 is Linux's default general-purpose filesystem (Debian, Ubuntu, and many others). It descends from ext2 (1993) and ext3 (2001, which added journaling). On disk it looks like this:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="An ext4 filesystem is divided into block groups of 128 MiB each (with 4 KiB blocks). Group 0 starts with the superblock and group descriptors, followed by the block bitmap, the inode bitmap, the inode table and finally data blocks. Some later groups such as 1, 3, 5, 7 and 9 begin with backup copies of the superblock and descriptors; the others have only bitmaps, inode table and data. With flex_bg, the bitmaps and inode tables of several groups are packed together at the start of the first group of each flex group.">
+        <text x="10" y="24" class="th">The device, split into block groups</text>
+        <rect x="10" y="36" width="170" height="40" rx="4" class="box-a"/><text x="95" y="61" text-anchor="middle" class="ts">group 0</text>
+        <rect x="186" y="36" width="170" height="40" rx="4" class="box-w"/><text x="271" y="61" text-anchor="middle" class="ts">group 1 (backup SB)</text>
+        <rect x="362" y="36" width="170" height="40" rx="4" class="box"/><text x="447" y="61" text-anchor="middle" class="ts">group 2</text>
+        <rect x="538" y="36" width="170" height="40" rx="4" class="box-w"/><text x="623" y="61" text-anchor="middle" class="ts">group 3 (backup SB)</text>
+        <text x="732" y="61" text-anchor="middle" class="ts">…</text>
+        <text x="10" y="112" class="th">Inside group 0</text>
+        <rect x="10" y="124" width="100" height="56" rx="4" class="box-a"/><text x="60" y="148" text-anchor="middle" class="ts">superblock</text><text x="60" y="166" text-anchor="middle" class="ts">(byte 1024)</text>
+        <rect x="110" y="124" width="100" height="56" rx="4" class="box-a"/><text x="160" y="148" text-anchor="middle" class="ts">group</text><text x="160" y="166" text-anchor="middle" class="ts">descriptors</text>
+        <rect x="210" y="124" width="90" height="56" rx="4" class="box"/><text x="255" y="148" text-anchor="middle" class="ts">block</text><text x="255" y="166" text-anchor="middle" class="ts">bitmap</text>
+        <rect x="300" y="124" width="90" height="56" rx="4" class="box"/><text x="345" y="148" text-anchor="middle" class="ts">inode</text><text x="345" y="166" text-anchor="middle" class="ts">bitmap</text>
+        <rect x="390" y="124" width="140" height="56" rx="4" class="box-w"/><text x="460" y="148" text-anchor="middle" class="ts">inode table</text><text x="460" y="166" text-anchor="middle" class="ts">(fixed count!)</text>
+        <rect x="530" y="124" width="220" height="56" rx="4" class="box"/><text x="640" y="148" text-anchor="middle" class="ts">data blocks</text><text x="640" y="166" text-anchor="middle" class="ts">file contents, directories, journal</text>
+        <text x="380" y="214" text-anchor="middle" class="ts">The superblock describes the whole filesystem; bitmaps track free blocks and inodes; the inode table holds the inodes.</text>
+      </svg>
+    </div>
+  </figure>
+  <ul>
+    <li><strong>Superblock:</strong> the master record: block size, counts, UUID, label, features, state ("clean" or not), mount count. It's so important that backup copies sit at the start of groups 1, 3, 5, 7, 9, 25, 27, 49… (powers of 3, 5 and 7, the <code>sparse_super</code> feature). If the primary is destroyed, <code>e2fsck -b</code> can use a backup; you'll do exactly that in the lab.</li>
+    <li><strong>Block groups</strong> keep a file's inode near its data and spread directories across the disk, which reduced seeking on spinning disks.</li>
+    <li><strong>The inode table is sized at <code>mkfs</code> time</strong> (by default one inode per 16 KiB of space) and can't be changed later, except by growing the filesystem. Millions of tiny files can exhaust inodes while gigabytes are still free; <code>df -i</code> shows it.</li>
+    <li><strong>Extents:</strong> instead of listing every block (ext2/3), an ext4 inode says "logical blocks 0–26 live at physical blocks 4249–4275" in a single 12-byte record. Four fit inside the inode; bigger or fragmented files get a small tree.</li>
+    <li><strong>Delayed allocation:</strong> ext4 picks physical blocks only when dirty data is written back (Day 12), not at <code>write()</code> time. It knows the final size by then, so it can allocate one big contiguous extent.</li>
+    <li><strong>Directories</strong> with many entries become hashed trees (<code>dir_index</code>/htree), so a lookup in a directory of a million files is still fast.</li>
+  </ul>
+  <p>Inspect any ext4 filesystem's superblock with <code>sudo dumpe2fs -h /dev/…</code> and tune it with <code>tune2fs</code> (labels, reserved blocks, check intervals). <code>debugfs</code> lets you browse a filesystem's raw structures; you'll use it in read-only mode on an image file in the lab.</p>
+
+  <h2 id="crash">5. Surviving crashes: journaling</h2>
+  <p>Creating one file touches several places on disk: the inode bitmap, the inode, the directory's data block, the block bitmap, the data itself, and the free counters. The disk can only write them one at a time. If the power fails between two of those writes, you get an inode marked used but not in any directory (a leak), or worse, a directory entry pointing at an inode that's still marked free (two files will share it later).</p>
+  <p>ext2's answer was <code>fsck</code>: after a crash, scan the <em>entire</em> filesystem to find and repair inconsistencies, which takes hours on a large disk. ext3 and ext4 instead keep a <strong>journal</strong>, a write-ahead log:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="Journaling in ordered mode, in four steps along a timeline. Step 1: write the file's data blocks to their final location. Step 2: write the metadata changes (inode, bitmap, directory block) into the journal. Step 3: write a commit record to the journal; from this point the transaction is durable. Step 4, later: checkpoint, copying the metadata to its home locations, after which the journal space can be reused. Below: if a crash happens before the commit, the transaction is ignored at mount; if after, it is replayed from the journal.">
+        <defs>
+          <marker id="f3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <line x1="20" y1="120" x2="740" y2="120" class="ln" marker-end="url(#f3a)"/><text x="740" y="138" text-anchor="end" class="ts">time →</text>
+        <rect x="20" y="40" width="160" height="60" rx="6" class="box"/><text x="100" y="64" text-anchor="middle" class="th">1. data</text><text x="100" y="84" text-anchor="middle" class="ts">to final place</text>
+        <rect x="200" y="40" width="160" height="60" rx="6" class="box-a"/><text x="280" y="64" text-anchor="middle" class="th">2. metadata</text><text x="280" y="84" text-anchor="middle" class="ts">into journal</text>
+        <rect x="380" y="40" width="160" height="60" rx="6" class="box-a"/><text x="460" y="64" text-anchor="middle" class="th">3. commit</text><text x="460" y="84" text-anchor="middle" class="ts">record: durable</text>
+        <rect x="560" y="40" width="180" height="60" rx="6" class="box-w"/><text x="650" y="64" text-anchor="middle" class="th">4. checkpoint</text><text x="650" y="84" text-anchor="middle" class="ts">metadata to home</text>
+        <line x1="545" y1="30" x2="545" y2="200" class="ln dash"/>
+        <text x="280" y="170" text-anchor="middle" class="ts">crash before the commit →</text><text x="280" y="188" text-anchor="middle" class="ts">transaction discarded: old state</text>
+        <text x="650" y="170" text-anchor="middle" class="ts">crash after →</text><text x="650" y="188" text-anchor="middle" class="ts">replayed at mount: new state</text>
+      </svg>
+    </div>
+    <figcaption>Recovery replays only the journal, a few megabytes, so it takes seconds instead of a full scan. The journal in your lab filesystem is inode 8, 32 MiB in size.</figcaption>
+  </figure>
+  <p>ext4 has three journaling modes, set with the <code>data=</code> mount option:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Mode</th><th>What's journaled</th><th>After a crash</th></tr></thead>
+    <tbody>
+      <tr><td><code>data=ordered</code> (default)</td><td>Metadata only, but data is forced to disk <em>before</em> its metadata commits</td><td>Consistent; files never point to stale garbage</td></tr>
+      <tr><td><code>data=writeback</code></td><td>Metadata only, no ordering</td><td>Consistent structure, but recently written files can contain old data</td></tr>
+      <tr><td><code>data=journal</code></td><td>Data and metadata</td><td>Safest, but everything is written twice</td></tr>
+    </tbody>
+  </table></div>
+  <p>Note what journaling does <em>not</em> promise: that your last <code>write()</code> survived. Writes sit in the page cache for up to ~30 seconds before reaching the disk. If an application needs durability (a database commit, a saved document), it must call <code>fsync()</code>. Day 12 follows that path in detail.</p>
+
+  <h2 id="xfsbtrfs">6. XFS and btrfs</h2>
+  <h3>XFS</h3>
+  <p>Born at SGI in 1993 for huge files on big machines; the default on RHEL, CentOS Stream and Fedora Server. It divides the device into <strong>allocation groups</strong> that work independently, so many threads can allocate in parallel, and uses B+trees for free space, extents and directories. Inodes are allocated <strong>dynamically</strong>, so XFS doesn't run out of inodes the way ext4 can. Its well-known limit: <strong>XFS can grow but never shrink</strong>. Tools: <code>xfs_info</code>, <code>xfs_growfs</code>, <code>xfs_repair</code> (not <code>fsck</code>), <code>xfs_db</code>.</p>
+  <h3>btrfs</h3>
+  <p>The default on Fedora Workstation and openSUSE. btrfs never overwrites data in place: it's <strong>copy-on-write (CoW)</strong>. A change is written to a new location, then the pointers above it are updated, also by writing new copies, all the way up to a new root. The old tree stays intact until the new root is committed. So a crash leaves you with either the old or the new tree, with no journal needed for consistency. CoW makes some features almost free:</p>
+  <ul>
+    <li><strong>Snapshots</strong>: keep the old root around. Instant, and it uses no space until things change.</li>
+    <li><strong>Subvolumes</strong>: separate trees in one filesystem, mountable independently. Fedora puts <code>/</code> and <code>/home</code> in subvolumes named <code>root</code> and <code>home</code>.</li>
+    <li><strong>Reflinks</strong>: <code>cp --reflink</code> makes a "copy" that shares blocks until either side is modified.</li>
+    <li><strong>Checksums</strong> on all data and metadata: btrfs detects silent corruption, and with RAID 1 it repairs from the good copy (<code>btrfs scrub</code>).</li>
+    <li>Transparent <strong>compression</strong> (<code>compress=zstd:1</code>, which Fedora enables), built-in RAID 0/1/10, and <code>send</code>/<code>receive</code> for incremental backups.</li>
+  </ul>
+  <p>Trade-offs: CoW fragments files that are rewritten in place (VM images, databases), so those are often marked <code>nodatacow</code> (<code>chattr +C</code>). <code>df</code> on btrfs can be confusing, since shared extents and RAID profiles make "free space" ambiguous; use <code>btrfs filesystem usage</code>. Its RAID 5/6 modes are still not recommended for production. A filesystem that fills up completely needs special care, so don't run btrfs at 100%.</p>
+
+  <h2 id="mount">7. What mount really does</h2>
+  <p><code>mount /dev/sdb1 /data</code> asks the kernel to: read the filesystem's superblock from the device (creating the in-memory superblock object), and attach that filesystem's root to the dentry <code>/data</code>, hiding whatever was in <code>/data</code> before. The kernel records this in the <strong>mount table</strong>, which is per mount namespace (containers get their own; Day 20). Read it with <code>findmnt</code>, or raw from <code>/proc/self/mountinfo</code>.</p>
+  <h3>Mount options you should know</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Option</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>ro</code> / <code>rw</code></td><td>Read-only / read-write. The kernel may switch to <code>ro</code> on its own when it detects corruption (<code>errors=remount-ro</code>, the Ubuntu default for <code>/</code>).</td></tr>
+      <tr><td><code>noexec</code></td><td>Refuse to <code>execve()</code> binaries here. (A script can still be run as <code>bash script.sh</code>, so it's a speed bump, not a wall.)</td></tr>
+      <tr><td><code>nosuid</code></td><td>Ignore setuid/setgid bits (Day 3). Essential for removable media.</td></tr>
+      <tr><td><code>nodev</code></td><td>Ignore device files on this filesystem.</td></tr>
+      <tr><td><code>relatime</code> (default) / <code>noatime</code></td><td>Update atime only if it's older than mtime or a day old / never. Avoids turning every read into a write.</td></tr>
+      <tr><td><code>discard</code></td><td>Send TRIM on every delete. Most setups use the weekly <code>fstrim.timer</code> instead.</td></tr>
+      <tr><td><code>nofail</code>, <code>x-systemd.*</code></td><td>fstab-only hints for systemd (Day 8): don't fail boot if missing, timeouts, automount.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Change options on a live mount with <code>sudo mount -o remount,ro /data</code>. Remounting read-only fails with "target is busy" if a file is open for writing.</p>
+  <h3>Bind mounts</h3>
+  <p><code>mount --bind /srv/data/www /var/www</code> makes a directory tree visible at a second place. It isn't a copy and it isn't a symlink: both paths reach the same dentries, so programs can't tell the difference, and it works even where symlinks would be refused or would escape a chroot. Containers use bind mounts to give a container access to host directories (<code>docker -v</code>). <code>findmnt</code> shows a bind mount's source as <code>/dev/sdb1[/www]</code>: the device, plus the subdirectory that was bound.</p>
+  <h3>Unmounting and "target is busy"</h3>
+  <p><code>umount</code> fails while any process has a file open there, or has its current directory inside (even your own shell). Find the culprit with <code>sudo fuser -vm /data</code> or <code>sudo lsof +f -- /data</code>. <code>umount -l</code> ("lazy") detaches the mount from the tree immediately and cleans up when it's no longer used. Use it with care: the device is still in use afterwards.</p>
+  <h3>Propagation (a preview)</h3>
+  <p>Each mount is <em>shared</em>, <em>private</em>, <em>slave</em> or <em>unbindable</em>, which controls whether mounts made beneath it appear in other namespaces and bind copies. systemd makes <code>/</code> shared by default. You'll see why this matters when we build containers on Day 22; for now, notice the <code>shared:N</code> tags in <code>/proc/self/mountinfo</code>.</p>
+
+  <h2 id="pseudo">8. Filesystems that aren't on disk</h2>
+  <p>Because the VFS only needs someone to implement its operations, many "filesystems" have no disk at all:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Type</th><th>Mounted at</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td><code>proc</code></td><td><code>/proc</code></td><td>Processes and kernel state as files (Day 4 and 6)</td></tr>
+      <tr><td><code>sysfs</code></td><td><code>/sys</code></td><td>The kernel's device and driver model (Day 10's <code>/sys/block</code>)</td></tr>
+      <tr><td><code>devtmpfs</code></td><td><code>/dev</code></td><td>Device nodes, created by the kernel and refined by udev</td></tr>
+      <tr><td><code>tmpfs</code></td><td><code>/run</code>, <code>/dev/shm</code>, often <code>/tmp</code></td><td>Files in RAM (and swap), gone at reboot. Fedora's <code>/tmp</code> is tmpfs; Ubuntu's is on disk.</td></tr>
+      <tr><td><code>cgroup2</code></td><td><code>/sys/fs/cgroup</code></td><td>Resource control (Day 21)</td></tr>
+      <tr><td><code>overlay</code></td><td>container roots</td><td>A writable layer stacked on read-only layers: how container images work (Day 22)</td></tr>
+      <tr><td><code>squashfs</code></td><td><code>/snap/*</code>, live ISOs</td><td>Compressed read-only image, usually on a loop device</td></tr>
+      <tr><td><code>fuse</code></td><td>anywhere</td><td>Filesystems implemented by a user-space program: <code>sshfs</code>, your desktop's <code>gvfs</code>, <code>rclone mount</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="maint">9. Space, inodes and fsck</h2>
+  <h3>Why df and du disagree</h3>
+  <p><code>df</code> asks the filesystem how many blocks are used (from the superblock counters). <code>du</code> walks the directory tree and adds up what it finds. They differ when:</p>
+  <ul>
+    <li>A deleted file is still open (Day 2): counted by <code>df</code>, invisible to <code>du</code>.</li>
+    <li>Something was mounted <em>over</em> a directory that already had files: those files are hidden from <code>du</code> but still use space.</li>
+    <li>ext4 reserves 5% of blocks for root by default (<code>Reserved block count</code> in <code>dumpe2fs</code>), so Size − Used ≠ Avail. <code>tune2fs -m 1</code> lowers it on big data disks.</li>
+    <li>Sparse files: <code>ls -l</code> shows the logical size, <code>du</code> the allocated blocks.</li>
+    <li>On btrfs, snapshots and reflinks share blocks, so adding up files overcounts.</li>
+  </ul>
+  <h3>"No space left on device" with free space</h3>
+  <p>Error <code>ENOSPC</code> means "no room for this <em>allocation</em>", not necessarily blocks. On ext4 the usual hidden cause is <strong>inodes</strong>: <code>df -i</code> at 100%. Typical culprits are mail queues, session directories and caches with millions of tiny files. You can't add inodes to an existing ext4 except by growing the filesystem, so the fixes are to delete files, reformat with a lower <code>-i</code> bytes-per-inode ratio, or use XFS or btrfs.</p>
+  <h3>fsck</h3>
+  <p><code>fsck</code> is a front-end that runs the right checker (<code>e2fsck</code>, <code>fsck.vfat</code>…; XFS uses <code>xfs_repair</code>, btrfs uses <code>btrfs check</code> and is mostly self-healing). Rules:</p>
+  <ul>
+    <li><strong>Never run a repair on a mounted read-write filesystem.</strong> The checker and the kernel would both be writing.</li>
+    <li><code>-n</code> answers "no" to everything: a safe dry run. <code>-f</code> forces a check even if the filesystem is marked clean.</li>
+    <li>At boot, systemd runs <code>systemd-fsck@.service</code> for filesystems with a non-zero sixth field in fstab. After a journal replay the filesystem is normally clean, so a full check is rare.</li>
+    <li>Repaired orphans end up in <code>lost+found</code>, named by inode number. That's why every ext4 filesystem has one.</li>
+  </ul>
+
+  <h2 id="choose">10. Choosing a filesystem</h2>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>ext4</th><th>XFS</th><th>btrfs</th></tr></thead>
+    <tbody>
+      <tr><td>Crash consistency</td><td>Journal</td><td>Journal (metadata)</td><td>Copy-on-write</td></tr>
+      <tr><td>Grow / shrink</td><td>Yes / yes (offline)</td><td>Yes / <strong>no</strong></td><td>Yes / yes (online)</td></tr>
+      <tr><td>Inodes</td><td>Fixed at mkfs</td><td>Dynamic</td><td>Dynamic</td></tr>
+      <tr><td>Snapshots</td><td>Via LVM</td><td>Via LVM</td><td>Built in</td></tr>
+      <tr><td>Data checksums</td><td>No (metadata only)</td><td>No (metadata only)</td><td>Yes</td></tr>
+      <tr><td>Reflink copies</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+      <tr><td>Strength</td><td>Simple, proven, great tools</td><td>Large files, parallel I/O</td><td>Features, snapshots, integrity</td></tr>
+      <tr><td>Default on</td><td>Debian, Ubuntu</td><td>RHEL, Fedora Server</td><td>Fedora Workstation, openSUSE</td></tr>
+    </tbody>
+  </table></div>
+  <p>Also worth knowing: <strong>vfat/exFAT</strong> (EFI partitions and USB sticks: no Unix permissions or owners), <strong>ZFS</strong> (btrfs-like features and very mature, but outside the mainline kernel for licensing reasons; Ubuntu ships it), <strong>bcachefs</strong> (newer, CoW, and its place in the mainline kernel has been uncertain).</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <h3>Sparse files and holes</h3>
+  <p>Seek past the end of a file and write: the gap becomes a <strong>hole</strong>, with no blocks allocated, which reads back as zeros. VM disk images and databases rely on this. <code>truncate -s 10G f</code> makes a 10 GiB file using 0 bytes. <code>fallocate -l 10G f</code> does the opposite: it really reserves the blocks (without writing them), so later writes can't fail with ENOSPC. <code>filefrag -v</code> shows a file's extents and holes; <code>cp --sparse=always</code> recreates holes from runs of zeros.</p>
+  <h3>Extended attributes</h3>
+  <p>Inodes can carry <code>name=value</code> pairs: <code>user.*</code> for applications, <code>security.*</code> for SELinux labels and file capabilities (Day 23), <code>system.posix_acl_*</code> for ACLs (Day 3). <code>getfattr -d -m - file</code> lists them. Copying with plain <code>cp</code> drops them; <code>cp -a</code> and <code>rsync -aAX</code> keep them.</p>
+  <h3>Freezing</h3>
+  <p><code>fsfreeze -f /data</code> flushes and blocks all writes so a storage-level snapshot (LVM, cloud disk) is consistent; <code>fsfreeze -u</code> thaws it. LVM does this automatically when it snapshots, as you saw yesterday.</p>
+  <h3>Where the kernel tells you things</h3>
+  <ul>
+    <li><code>journalctl -k | grep -iE 'ext4|xfs|btrfs'</code>: mount messages, errors, and the dreaded "remounting filesystem read-only".</li>
+    <li><code>/proc/fs/ext4/&lt;dev&gt;/options</code>: the full effective option set, including defaults that <code>findmnt</code> hides.</li>
+    <li><code>/proc/fs/jbd2/&lt;dev&gt;-8/info</code>: journal transaction statistics.</li>
+    <li><code>/sys/fs/ext4/&lt;dev&gt;/</code>: error counts and tunables.</li>
+  </ul>
+  <h3>Atomic replace, done right</h3>
+  <p>To safely replace a file: write <code>f.tmp</code>, <code>fsync(f.tmp)</code>, <code>rename(f.tmp, f)</code>, then <code>fsync()</code> the <em>directory</em> so the rename itself is durable. Skipping the first fsync can, after a crash, leave a correctly named but empty file. ext4 added heuristics to mitigate exactly that ("auto_da_alloc") after it bit many applications in 2009.</p>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>The VFS gives every filesystem one interface, built on superblock, inode, dentry and file objects, with dentry and inode caches.</li>
+    <li>A file is an inode; names are directory entries pointing to inode numbers. Hard links = more names; symlinks = stored paths.</li>
+    <li>Space is freed when the link count is 0 and nobody has the file open. Rename is atomic within a filesystem.</li>
+    <li>ext4: block groups, superblock with backups, bitmaps, a fixed inode table, extents, delayed allocation.</li>
+    <li>Journaling commits metadata changes to a log first, so recovery is a short replay. <code>data=ordered</code> is the default. Durability still needs <code>fsync()</code>.</li>
+    <li>XFS: parallel allocation groups, dynamic inodes, can't shrink. btrfs: copy-on-write, snapshots, subvolumes, checksums, reflinks.</li>
+    <li>mount attaches a filesystem root to a directory in a per-namespace table. Know <code>ro</code>, <code>noexec</code>, <code>nosuid</code>, <code>nodev</code>, <code>relatime</code>; bind mounts expose a subtree elsewhere.</li>
+    <li>df ≠ du for good reasons; ENOSPC can mean inodes; never repair a mounted filesystem.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. You run <code>mv bigfile.iso /data/</code>. It takes 0.01 s one day and 3 minutes another. Why?</summary><p>If the source and <code>/data</code> are on the same filesystem, <code>mv</code> is a <code>rename()</code>: one directory entry moves and the data stays put. If <code>/data</code> is a different filesystem, rename fails with <code>EXDEV</code>, so <code>mv</code> falls back to copying every byte and then deleting the original.</p></details>
+  <details><summary>2. Why can't you make a hard link to a file on another partition?</summary><p>A hard link is a directory entry holding an inode number, and inode numbers are only meaningful within one filesystem. Use a symlink, which stores a path instead.</p></details>
+  <details><summary>3. <code>df -h</code> says 40% used but every write fails with "No space left on device". What do you check first, and what are the fixes on ext4?</summary><p><code>df -i</code>: inodes are probably at 100%. Find directories with huge file counts (e.g. <code>sudo du --inodes -x / | sort -n | tail</code>) and delete or archive. Long-term: grow the filesystem (which adds block groups and thus inodes), reformat with more inodes (<code>mkfs.ext4 -i 4096</code>), or use XFS/btrfs, which allocate inodes dynamically.</p></details>
+  <details><summary>4. After a power cut, does ext4's journal guarantee that the document you saved 5 seconds earlier is on disk?</summary><p>No. The journal guarantees the filesystem's <em>structure</em> is consistent. Data you wrote may still have been only in the page cache. Only an <code>fsync()</code> (which good editors call when saving) guarantees it reached stable storage.</p></details>
+  <details><summary>5. A btrfs snapshot of a 100 GB subvolume completes instantly and <code>df</code> barely changes. How?</summary><p>Copy-on-write: the snapshot is a new root pointing to the same tree. Blocks are shared until either side modifies them; only then are new blocks written, and space use grows with the changes.</p></details>
+  <details><summary>6. You need to shrink a 2 TB XFS filesystem to 1 TB. What are your options?</summary><p>XFS can't shrink. Create a new, smaller filesystem, copy the data (<code>rsync -aHAX</code> or <code>xfsdump</code>/<code>xfsrestore</code>), and switch over. Plan XFS sizes conservatively, since growing is easy.</p></details>
+  <details><summary>7. <code>umount /mnt/usb</code> says "target is busy", yet no program seems to use it. Likely cause and how to find it?</summary><p>Often a shell (maybe in another terminal or tmux pane) whose current directory is inside the mount, or a file manager or indexer. <code>sudo fuser -vm /mnt/usb</code> or <code>sudo lsof +f -- /mnt/usb</code> lists the processes. <code>cd</code> out, close them, then unmount.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: dissect a filesystem you built</h2>
+    <p>Exercises 1–2 only read your system. From exercise 3 on, every filesystem lives in an <strong>image file in <code>~/linux-lab/day11</code></strong>. Creating and inspecting it needs no root; only mounting does, and <code>mount -o loop</code> attaches the loop device for you. Nothing touches your real disks. You need <code>e2fsprogs</code> (always installed) and, for exercise 9, <code>btrfs-progs</code> (preinstalled on Fedora; <code>sudo apt install btrfs-progs</code> on Ubuntu). About 2 GB of free space is enough, since the images are sparse.</p>
+    <p>Most image outputs below come from actually running these commands with e2fsprogs 1.47. Your UUIDs, timestamps, user IDs and some block numbers can differ, especially on a different e2fsprogs version. Outputs for mounting and btrfs are typical examples.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day11 &amp;&amp; cd ~/linux-lab/day11</pre>
+
+    <div class="ex"><h3>1. Your filesystems <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>findmnt --real -o TARGET,SOURCE,FSTYPE,OPTIONS
+<span class="p">$ </span>df -hT -x tmpfs -x devtmpfs -x squashfs -x efivarfs
+<span class="p">$ </span>df -i / /home
+<span class="p">$ </span>grep -v nodev /proc/filesystems</pre>
+<pre class="out">TARGET     SOURCE                            FSTYPE OPTIONS
+/          /dev/mapper/ubuntu--vg-ubuntu--lv ext4   rw,relatime
+├─/boot    /dev/nvme0n1p2                    ext4   rw,relatime
+│ └─/boot/efi /dev/nvme0n1p1                 vfat   rw,relatime,fmask=0077,dmask=0077,…
+…
+Filesystem                        Type  Size  Used Avail Use% Mounted on
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4  466G  121G  322G  28% /
+/dev/nvme0n1p2                    ext4  2.0G  276M  1.6G  15% /boot
+/dev/nvme0n1p1                    vfat  1.1G  6.2M  1.1G   1% /boot/efi
+Filesystem                         Inodes  IUsed    IFree IUse% Mounted on
+/dev/mapper/ubuntu--vg-ubuntu--lv 31M    1.2M      30M     4% /
+/dev/mapper/ubuntu--vg-ubuntu--lv 31M    1.2M      30M     4% /
+	ext3
+	ext2
+	ext4
+	squashfs
+	vfat
+	…</pre>
+      <p><strong>Look for:</strong> <code>/</code> plus <code>/home</code> on the same line twice means <code>/home</code> isn't separate. Notice Size − Used ≠ Avail on ext4: that's the 5% root reservation. On Fedora Workstation, <code>/</code> and <code>/home</code> are both btrfs with the same SOURCE but different <code>subvol=</code> options, and <code>df -i</code> shows 0 inodes for btrfs because it has no fixed inode table.</p>
+    </div>
+
+    <div class="ex"><h3>2. Names, inodes and links <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>echo "version 1" &gt; a
+<span class="p">$ </span>ln a b; ln -s a c
+<span class="p">$ </span>ls -li a b c
+<span class="p">$ </span>rm a; cat b; cat c
+<span class="p">$ </span>mkdir -p d/x d/y; stat -c '%h links: %n' d d/x</pre>
+<pre class="out">2883621 -rw-rw-r-- 2 you you 10 Nov  2 05:10 a
+2883621 -rw-rw-r-- 2 you you 10 Nov  2 05:10 b
+2883622 lrwxrwxrwx 1 you you  1 Nov  2 05:10 c -> a
+version 1
+cat: c: No such file or directory
+4 links: d
+2 links: d/x</pre>
+      <p><strong>Look for:</strong> <code>a</code> and <code>b</code> share an inode number and show link count 2. After <code>rm a</code>, <code>b</code> still has the data (count back to 1), but the symlink <code>c</code> dangles because the <em>name</em> it stored is gone. <code>ls</code> still shows <code>c -&gt; a</code> (in red in most terminals). <code>d</code> has 4 links: its name in the parent, its own <code>.</code>, and <code>..</code> in each of its two subdirectories.</p>
+    </div>
+
+    <div class="ex"><h3>3. Build an ext4 filesystem in a file, without root <label><input type="checkbox" id="ex3"> done</label></h3>
+      <p><code>mkfs.ext4 -d</code> copies a directory into the new filesystem, so you can populate it without mounting:</p>
+<pre><span class="p">$ </span>mkdir -p src/docs
+<span class="p">$ </span>echo "hello, filesystem" &gt; src/hello.txt
+<span class="p">$ </span>seq 1 20000 &gt; src/docs/numbers.txt
+<span class="p">$ </span>ln src/hello.txt src/docs/hello-hardlink.txt
+<span class="p">$ </span>ln -s ../hello.txt src/docs/hello-symlink
+<span class="p">$ </span>truncate -s 1G fs.img
+<span class="p">$ </span>mkfs.ext4 -q -L labfs -d src fs.img
+<span class="p">$ </span>ls -lh fs.img; du -h fs.img; blkid fs.img</pre>
+<pre class="out">-rw-rw-r-- 1 you you 1.0G Nov  2 05:12 fs.img
+33M	fs.img
+fs.img: LABEL="labfs" UUID="58f2db14-79d8-4e28-893c-d29717e2e14d" BLOCK_SIZE="4096" TYPE="ext4"</pre>
+      <p><strong>Look for:</strong> a 1 GiB filesystem that only occupies ~33 MiB on your disk, mostly the 32 MiB journal; the rest is still a hole in the sparse file. <code>blkid</code> identifies it by reading the superblock's magic number, exactly as it does for real partitions. If <code>mkfs.ext4</code> says <code>-d</code> is an invalid option, your e2fsprogs is older than 1.43 (very rare today); mount the image as in exercise 6 and copy the files in instead.</p>
+    </div>
+
+    <div class="ex"><h3>4. Read the superblock <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>dumpe2fs -h fs.img 2&gt;/dev/null | grep -E '^(Filesystem volume name|Filesystem UUID|Filesystem features|Inode count|Block count|Free inodes|Block size|Inode size)'
+<span class="p">$ </span>dumpe2fs fs.img 2&gt;/dev/null | grep -i 'superblock at' | head -3</pre>
+<pre class="out">Filesystem volume name:   labfs
+Filesystem UUID:          58f2db14-79d8-4e28-893c-d29717e2e14d
+Filesystem features:      has_journal ext_attr resize_inode dir_index filetype extent 64bit flex_bg sparse_super large_file huge_file dir_nlink extra_isize metadata_csum
+Inode count:              65536
+Block count:              262144
+Free inodes:              65521
+Block size:               4096
+Inode size:	          256
+  Primary superblock at 0, Group descriptors at 1-1
+  Backup superblock at 32768, Group descriptors at 32769-32769
+  Backup superblock at 98304, Group descriptors at 98305-98305</pre>
+      <p><strong>Look for:</strong> 262,144 blocks × 4 KiB = 1 GiB. 65,536 inodes = one per 16 KiB, the default ratio. 15 inodes are used: 1–10 are reserved (root dir is 2, the journal is 8), 11 is <code>lost+found</code>, and 12–15 are your files. Groups hold 32,768 blocks each (128 MiB), so the backups sit at 32768 (group 1) and 98304 (group 3). <strong>Write down 32768</strong>: you'll need it in Challenge B. Your feature list may include more (e.g. <code>orphan_file</code>, <code>metadata_csum_seed</code>) with a newer e2fsprogs.</p>
+    </div>
+
+    <div class="ex"><h3>5. Walk from a name to the bytes on disk <label><input type="checkbox" id="ex5"> done</label></h3>
+      <p><code>debugfs</code> opens the image read-only by default. First list the root directory, then follow <code>hello.txt</code>:</p>
+<pre><span class="p">$ </span>debugfs -R 'ls -l /' fs.img 2&gt;/dev/null
+<span class="p">$ </span>debugfs -R 'stat /hello.txt' fs.img 2&gt;/dev/null | grep -E 'Inode:|Links:|EXTENTS|^\('</pre>
+<pre class="out">      2   40755 (2)   1000   1000    4096  2-Nov-2026 05:12 .
+      2   40755 (2)   1000   1000    4096  2-Nov-2026 05:12 ..
+     11   40700 (2)      0      0   16384  2-Nov-2026 05:12 lost+found
+     12   40755 (2)   1000   1000    4096  2-Nov-2026 05:12 docs
+     13  100644 (1)   1000   1000      18  2-Nov-2026 05:12 hello.txt
+Inode: 13   Type: regular    Mode:  0644   Flags: 0x80000
+Links: 2   Blockcount: 8
+EXTENTS:
+(0):4248</pre>
+      <p>The directory is literally a table of inode number → name. The first column is the inode, then the mode in octal (<code>40755</code> = directory 0755, <code>100644</code> = regular file 0644), the entry's type code in parentheses, uid, gid and size. The inode says its one data block is <strong>block 4248</strong>. Read that block straight out of the image, bypassing the filesystem entirely:</p>
+<pre><span class="p">$ </span>dd if=fs.img bs=4096 skip=4248 count=1 status=none | head -c 18
+<span class="p">$ </span>debugfs -R 'icheck 4248' fs.img 2&gt;/dev/null
+<span class="p">$ </span>debugfs -R 'ncheck 13' fs.img 2&gt;/dev/null</pre>
+<pre class="out">hello, filesystem
+Block	Inode number
+4248	13
+Inode	Pathname
+13	//hello.txt
+13	/docs/hello-hardlink.txt</pre>
+      <p>Now the reverse: block → inode (<code>icheck</code>) and inode → every name (<code>ncheck</code>; the double slash is a debugfs quirk). Finally, a bigger file's extents, the symlink, and the journal:</p>
+<pre><span class="p">$ </span>debugfs -R 'ex /docs/numbers.txt' fs.img 2&gt;/dev/null
+<span class="p">$ </span>debugfs -R 'stat /docs/hello-symlink' fs.img 2&gt;/dev/null | grep -E 'Blockcount|Fast link'
+<span class="p">$ </span>debugfs -R 'stat &lt;8&gt;' fs.img 2&gt;/dev/null | grep -E 'Size:'</pre>
+<pre class="out">Level Entries       Logical        Physical Length Flags
+ 0/ 0   1/  1     0 -    26   4249 -   4275     27
+Links: 1   Blockcount: 0
+Fast link dest: "../hello.txt"
+User:     0   Group:     0   Project:     0   Size: 33554432</pre>
+      <p><strong>Look for:</strong> the 108,894-byte <code>numbers.txt</code> is one extent of 27 contiguous blocks, described in a single line. The symlink uses <em>zero</em> blocks: its target is stored in the inode itself. <code>&lt;8&gt;</code> means "inode number 8", the journal: 33,554,432 bytes = 32 MiB. Block numbers may differ slightly on your machine; use the numbers <em>your</em> <code>stat</code> printed.</p>
+    </div>
+
+    <div class="ex"><h3>6. Mount it and play with options <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>mkdir -p mnt &amp;&amp; sudo mount -o loop fs.img mnt
+<span class="p">$ </span>findmnt mnt; cat mnt/docs/hello-symlink
+<span class="p">$ </span>sudo mount -o remount,ro mnt; touch mnt/new
+<span class="p">$ </span>sudo mount -o remount,rw mnt; touch mnt/new &amp;&amp; echo ok</pre>
+<pre class="out">TARGET                         SOURCE      FSTYPE OPTIONS
+/home/you/linux-lab/day11/mnt  /dev/loop14 ext4   rw,relatime
+hello, filesystem
+touch: cannot touch 'mnt/new': Read-only file system
+ok</pre>
+      <p>If the files are owned by root (some e2fsprogs versions don't copy ownership), run <code>sudo chown -R $USER: mnt</code>. Now try <code>noexec</code>:</p>
+<pre><span class="p">$ </span>printf '#!/bin/sh\necho I ran\n' &gt; mnt/hi.sh; chmod +x mnt/hi.sh; ./mnt/hi.sh
+<span class="p">$ </span>sudo mount -o remount,noexec mnt; ./mnt/hi.sh; sh mnt/hi.sh
+<span class="p">$ </span>sudo mount -o remount,exec mnt
+<span class="p">$ </span>cat /proc/fs/ext4/$(basename $(findmnt -no SOURCE mnt))/options | head -8</pre>
+<pre class="out">I ran
+bash: ./mnt/hi.sh: Permission denied
+I ran
+rw
+bsddf
+nogrpid
+block_validity
+dioread_nolock
+nodiscard
+delalloc
+nowarn_on_error</pre>
+      <p><strong>Look for:</strong> <code>noexec</code> blocked <code>execve()</code>, but <code>sh mnt/hi.sh</code> still ran it, because <code>sh</code> lives elsewhere and only <em>reads</em> the script. That's why noexec is a speed bump. The <code>/proc/fs/ext4/…/options</code> file lists every effective option, including defaults like <code>delalloc</code> (delayed allocation) that <code>findmnt</code> doesn't show; further down you'll find <code>data=ordered</code>.</p>
+    </div>
+
+    <div class="ex"><h3>7. Bind mounts, mountinfo and "target is busy" <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>mkdir -p view &amp;&amp; sudo mount --bind mnt/docs view
+<span class="p">$ </span>ls view; findmnt view
+<span class="p">$ </span>grep "$PWD/view" /proc/self/mountinfo
+<span class="p">$ </span>echo "via bind" &gt; view/from-view.txt; ls mnt/docs</pre>
+<pre class="out">hello-hardlink.txt  hello-symlink  numbers.txt
+TARGET                          SOURCE             FSTYPE OPTIONS
+/home/you/linux-lab/day11/view  /dev/loop14[/docs] ext4   rw,relatime
+1234 1201 7:14 /docs /home/you/linux-lab/day11/view rw,relatime shared:640 - ext4 /dev/loop14 rw
+from-view.txt  hello-hardlink.txt  hello-symlink  numbers.txt</pre>
+      <p>The mountinfo line reads: mount ID, parent ID, device <code>7:14</code>, <strong>root within the filesystem</strong> (<code>/docs</code>), mount point, options, propagation (<code>shared:640</code>), then filesystem type and source. Now make an unmount fail:</p>
+<pre><span class="p">$ </span>(cd view &amp;&amp; sleep 300) &amp;
+<span class="p">$ </span>sudo umount view
+<span class="p">$ </span>sudo fuser -vm view
+<span class="p">$ </span>kill %1; sleep 1; sudo umount view &amp;&amp; echo unmounted</pre>
+<pre class="out">umount: /home/you/linux-lab/day11/view: target is busy.
+                     USER        PID ACCESS COMMAND
+/home/you/linux-lab/day11/view:
+                     you       48211 ..c.. sleep
+                     …
+unmounted</pre>
+      <p><strong>Look for:</strong> <code>c</code> in the ACCESS column means "current directory". A process merely sitting in a directory is enough to block an unmount. <code>fuser -m</code> may list more processes than you expect, because the bind mount shares its filesystem with <code>mnt</code>.</p>
+    </div>
+
+    <div class="ex"><h3>8. Sparse files and the limits of ext4 <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>truncate -s 500M mnt/sparse; fallocate -l 100M mnt/reserved
+<span class="p">$ </span>ls -lh mnt/sparse mnt/reserved; du -h mnt/sparse mnt/reserved
+<span class="p">$ </span>filefrag mnt/sparse mnt/reserved
+<span class="p">$ </span>cp --reflink=always mnt/reserved mnt/clone
+<span class="p">$ </span>rm mnt/sparse mnt/reserved</pre>
+<pre class="out">-rw-rw-r-- 1 you you 100M Nov  2 05:20 mnt/reserved
+-rw-rw-r-- 1 you you 500M Nov  2 05:20 mnt/sparse
+0	mnt/sparse
+100M	mnt/reserved
+mnt/sparse: 0 extents found
+mnt/reserved: 1 extent found
+cp: failed to clone 'mnt/clone' from 'mnt/reserved': Operation not supported</pre>
+      <p><strong>Look for:</strong> the 500 MiB sparse file occupies nothing; the <code>fallocate</code>d one really owns 100 MiB, in one extent, without a byte having been written. ext4 can't reflink, so <code>cp --reflink=always</code> refuses (the default <code>--reflink=auto</code> would quietly fall back to a real copy). You'll do the reflink on btrfs next. <code>cp</code> may leave an empty <code>mnt/clone</code> behind; remove it with <code>rm -f mnt/clone</code>.</p>
+    </div>
+
+    <div class="ex"><h3>9. btrfs: snapshots and reflinks <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>truncate -s 1G bt.img &amp;&amp; mkfs.btrfs -q -L labbt bt.img
+<span class="p">$ </span>mkdir -p bmnt &amp;&amp; sudo mount -o loop bt.img bmnt &amp;&amp; sudo chown $USER: bmnt
+<span class="p">$ </span>btrfs subvolume create bmnt/data
+<span class="p">$ </span>head -c 200M /dev/urandom &gt; bmnt/data/blob
+<span class="p">$ </span>time cp --reflink=always bmnt/data/blob bmnt/data/blob2
+<span class="p">$ </span>sudo btrfs subvolume snapshot -r bmnt/data bmnt/data-snap
+<span class="p">$ </span>rm bmnt/data/blob; ls bmnt/data-snap
+<span class="p">$ </span>sync; sudo btrfs filesystem du -s bmnt/data bmnt/data-snap</pre>
+<pre class="out">Create subvolume 'bmnt/data'
+real	0m0.012s
+Create a readonly snapshot of 'bmnt/data' in 'bmnt/data-snap'
+blob  blob2
+     Total   Exclusive  Set shared  Filename
+ 200.00MiB       0.00B   200.00MiB  bmnt/data
+ 400.00MiB       0.00B   200.00MiB  bmnt/data-snap</pre>
+      <p>If <code>btrfs subvolume create</code> says permission denied, prefix it with <code>sudo</code> (older btrfs-progs). <strong>Look for:</strong> the 200 MiB "copy" took milliseconds, because only metadata was written. The snapshot still has <code>blob</code> after you deleted it from <code>data</code>, and still contains <code>blob2</code>. Total says 400 MiB of files, but only 200 MiB is actually stored: every block is shared, and nothing is exclusive to either side. That's why plain <code>du</code> and <code>df</code> confuse people on btrfs. Unmount when done: <code>sudo umount bmnt</code>.</p>
+    </div>
+
+    <div class="ex"><h3>10. Watch the journal work <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>J=/proc/fs/jbd2/$(basename $(findmnt -no SOURCE mnt))-8/info
+<span class="p">$ </span>head -3 $J
+<span class="p">$ </span>for i in $(seq 1 500); do echo $i &gt; mnt/f$i; done; sync
+<span class="p">$ </span>head -3 $J
+<span class="p">$ </span>sudo journalctl -k --since "30 min ago" | grep -i 'EXT4-fs (loop'</pre>
+<pre class="out">12 transactions (12 requested), each up to 2048 blocks
+average:
+  0ms waiting for transaction
+19 transactions (19 requested), each up to 2048 blocks
+average:
+  0ms waiting for transaction
+… EXT4-fs (loop14): mounted filesystem 58f2db14-… r/w with ordered data mode. Quota mode: none.
+… EXT4-fs (loop14): re-mounted 58f2db14-… ro. Quota mode: none.
+…</pre>
+      <p><strong>Look for:</strong> 500 file creations became only a handful of new journal transactions, because ext4 batches many changes into each one (committing about every 5 seconds, or on <code>sync</code>/<code>fsync</code>). The kernel log confirms <strong>ordered data mode</strong>, plus every remount you did in exercise 6. Exact counts vary. Clean up the files: <code>rm mnt/f*</code>.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: full disk, plenty of space</h4>
+<pre><span class="p">$ </span>truncate -s 64M small.img &amp;&amp; mkfs.ext4 -q -N 64 small.img
+<span class="p">$ </span>mkdir -p smnt &amp;&amp; sudo mount -o loop small.img smnt &amp;&amp; sudo chown $USER: smnt
+<span class="p">$ </span>for i in $(seq 1 100); do touch smnt/f$i || break; done
+<span class="p">$ </span>df -h smnt</pre>
+      <p>The loop stops with "No space left on device", yet <code>df -h</code> shows the filesystem almost empty. Explain the exact file number where it stopped, prove your explanation with one command, and give two different ways this could have been avoided.</p>
+      <details><summary>Hint</summary><p>What did <code>-N 64</code> set? Compare <code>df -h smnt</code> with <code>df -i smnt</code>. Which inode numbers are reserved, and which one does <code>lost+found</code> use?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">touch: cannot touch 'smnt/f54': No space left on device
+Filesystem     Inodes IUsed IFree IUse% Mounted on
+/dev/loop15        64    64     0  100% /home/you/linux-lab/day11/smnt</pre>
+        <p><code>-N 64</code> created exactly 64 inodes. Inodes 1–10 are reserved and 11 is <code>lost+found</code>, leaving 53 free (<code>dumpe2fs -h small.img</code> printed "Free inodes: 53" before mounting). So <code>f1</code>–<code>f53</code> succeed and <code>f54</code> fails, while ~50 MB of blocks sit unused. Avoid it by sizing inodes for the workload at mkfs time (<code>-i 4096</code> = one inode per 4 KiB), by growing the filesystem (new block groups bring new inodes), or by using XFS or btrfs, which allocate inodes on demand. Unmount: <code>sudo umount smnt</code>.</p>
+      </details>
+
+      <h4>Challenge B: the superblock is gone</h4>
+      <p>Unmount the main image, make a copy, and wipe the copy's primary superblock (the 1 KiB at byte offset 1024). This only touches <code>broken.img</code>:</p>
+<pre><span class="p">$ </span>sudo umount mnt
+<span class="p">$ </span>cp --sparse=always fs.img broken.img
+<span class="p">$ </span>dd if=/dev/zero of=broken.img bs=1024 seek=1 count=1 conv=notrunc status=none
+<span class="p">$ </span>blkid broken.img; sudo mount -o loop,ro broken.img mnt</pre>
+      <p><code>blkid</code> prints nothing and mount fails ("wrong fs type, bad option, bad superblock…"). Recover <code>broken.img</code> so it mounts again with your files intact. Start with a dry run.</p>
+      <details><summary>Hint</summary><p><code>e2fsck -fn broken.img</code> is a safe look. Where did you note backup superblocks in exercise 4? <code>e2fsck</code> takes <code>-b</code> (backup superblock location) and <code>-B</code> (block size).</p></details>
+      <details><summary>Solution</summary>
+<pre><span class="p">$ </span>e2fsck -fn broken.img
+<span class="p">$ </span>e2fsck -fy -b 32768 -B 4096 broken.img
+<span class="p">$ </span>e2fsck -fn broken.img | tail -1; debugfs -R 'cat /hello.txt' broken.img 2&gt;/dev/null</pre>
+<pre class="out">ext2fs_open2: Bad magic number in super-block
+e2fsck: Superblock invalid, trying backup blocks...
+…
+labfs: ********** WARNING: Filesystem still has errors **********
+…
+Block bitmap differences:  +(32768--32896) +(98304--98432) +(163840--163968)
+Fix? yes
+…
+labfs: ***** FILE SYSTEM WAS MODIFIED *****
+labfs: 15/65536 files (0.0% non-contiguous), 12984/262144 blocks
+labfs: 15/65536 files (0.0% non-contiguous), …
+hello, filesystem</pre>
+        <p>The dry run already falls back to a backup superblock, but <code>-n</code> doesn't write anything, so it ends with "still has errors". The real run with <code>-b 32768</code> uses the backup in group 1, and rewrites the primary superblock from it. The small bitmap fixes are bookkeeping that differs between the backup copy and the current state. A clean second check and the file's content prove recovery. Mount it to confirm: <code>sudo mount -o loop broken.img mnt &amp;&amp; ls mnt; sudo umount mnt</code>. (Your file count will be a little higher than 15, because of the files you created in exercises 6–8.)</p>
+        <p>The real-world lesson: note backup superblock locations <em>before</em> disaster (<code>dumpe2fs</code>). If you didn't, <code>mke2fs -n</code> on the device <em>simulates</em> a mkfs and prints where backups would be. The <code>-n</code> is essential; without it, mke2fs formats the device.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>cd ~/linux-lab/day11
+<span class="p">$ </span>sudo umount view smnt bmnt mnt 2&gt;/dev/null
+<span class="p">$ </span>findmnt | grep day11            <span class="c"># should print nothing</span>
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day11</pre>
+    <p>Loop devices created by <code>mount -o loop</code> detach automatically on unmount; <code>losetup -a | grep day11</code> should be empty. If an image is still attached, use <code>sudo losetup -d /dev/loopN</code> with the number shown.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Install <code>xfsprogs</code>, make an XFS image (<code>mkfs.xfs</code> needs at least 300 MiB), mount it, and compare <code>xfs_info</code> with <code>dumpe2fs -h</code>. Then try <code>xfs_growfs</code> after <code>truncate -s 2G</code> and <code>sudo losetup -c</code> on its loop device.</li>
+      <li>Run <code>strace -e trace=openat,renameat2,rename,fsync,fdatasync</code> on <code>sed -i 's/1/one/' file</code>. Does it use the write-temp-then-rename pattern from the pro corner?</li>
+      <li>Delete a file on the ext4 image, then hunt for its inode with <code>debugfs -R 'lsdel'</code>. Why can't ext4 easily undelete (hint: what happens to the extent tree)?</li>
+      <li>Read <code>man 5 ext4</code> (all mount options and features) and <code>man 8 debugfs</code>.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 12:</strong> the page cache and the I/O path: why free RAM disappears into "buff/cache", dirty pages and writeback, read-ahead, <code>fsync()</code>, direct I/O, and how a <code>read()</code> can complete without touching the disk.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day11-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

@@ -1,0 +1,774 @@
+<title>Linux Day 10: The Storage Stack</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 10 of 30</div>
+  <h1>The storage stack: from write() to the disk</h1>
+  <p class="lede">When a program saves a file, the bytes go through a surprising number of layers. A filesystem chooses where they go. A block layer queues, merges and schedules the requests. Then they may pass through LVM, RAID or encryption, which are all virtual disks built on other disks. Finally a driver hands them to the hardware. Today you'll take that stack apart from the bottom up: block devices, partition tables, stable names, the device mapper, LVM, software RAID and I/O schedulers. Then, in the lab, you'll build every layer yourself on throwaway disk images, so your real disks are never touched.</p>
+  <div class="meta"><span>~60 min read + 45–60 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 2 (/dev, mounts), Day 6 (syscalls), Day 8 (initramfs, fstab), Day 9 (units)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#stack">The whole stack on one page</a></li>
+      <li><a href="#blockdev">Block devices</a></li>
+      <li><a href="#parts">Partition tables: MBR and GPT</a></li>
+      <li><a href="#names">Names that don't move</a></li>
+      <li><a href="#dm">The device mapper</a></li>
+      <li><a href="#lvm">LVM: flexible volumes</a></li>
+      <li><a href="#raid">RAID: surviving a dead disk</a></li>
+      <li><a href="#blk">The block layer and I/O schedulers</a></li>
+      <li><a href="#measure">Measuring disk I/O</a></li>
+      <li><a href="#layering">Choosing a layering</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="stack">1. The whole stack on one page</h2>
+  <p>Here's the path of a <code>write()</code> from Day 6, now drawn all the way down. Today covers the lower half, from the block layer down. Tomorrow (filesystems) and Day 12 (page cache) fill in the top.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 430" role="img" aria-label="Layers from top to bottom: application calling write; the system call boundary; VFS; the filesystem such as ext4, xfs or btrfs; the page cache; the block layer, where bios become requests, are merged and pass through an I/O scheduler into blk-mq queues; optional stacked virtual devices such as device mapper (LVM, LUKS) and md RAID, which take a bio and send new bios to lower devices; device drivers such as nvme, SCSI/SATA, virtio-blk and loop; and finally the hardware: an NVMe SSD, a SATA disk or a virtual disk. Today's topics are highlighted from the block layer down.">
+        <defs>
+          <marker id="d1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="150" y="10" width="460" height="34" rx="5" class="box"/><text x="380" y="32" text-anchor="middle" class="t">application: write(fd, buf, n)</text>
+        <line x1="40" y1="56" x2="720" y2="56" class="ln dash"/><text x="720" y="50" text-anchor="end" class="ts">user / kernel boundary</text>
+        <rect x="150" y="66" width="460" height="30" rx="5" class="box"/><text x="380" y="86" text-anchor="middle" class="ts">VFS (one API for every filesystem)</text>
+        <rect x="150" y="104" width="460" height="30" rx="5" class="box"/><text x="380" y="124" text-anchor="middle" class="ts">filesystem: ext4 · xfs · btrfs (Day 11)</text>
+        <rect x="150" y="142" width="460" height="30" rx="5" class="box"/><text x="380" y="162" text-anchor="middle" class="ts">page cache: dirty pages written back later (Day 12)</text>
+        <line x1="380" y1="174" x2="380" y2="190" class="ln" marker-end="url(#d1a)"/><text x="392" y="186" class="ts">bio</text>
+        <rect x="150" y="194" width="460" height="56" rx="6" class="box-a"/><text x="380" y="216" text-anchor="middle" class="th">block layer</text><text x="380" y="238" text-anchor="middle" class="ts">bio → request · merge · I/O scheduler · blk-mq queues</text>
+        <rect x="150" y="258" width="460" height="56" rx="6" class="box-a"/><text x="380" y="280" text-anchor="middle" class="th">stacked virtual devices (optional)</text><text x="380" y="302" text-anchor="middle" class="ts">device mapper: LVM, LUKS · md: software RAID</text>
+        <path d="M612,300 C680,300 680,212 612,212" class="la" fill="none" marker-end="url(#d1a)"/><text x="690" y="250" class="ts">new bios to</text><text x="690" y="266" class="ts">lower devices</text>
+        <rect x="150" y="322" width="460" height="34" rx="5" class="box-a"/><text x="380" y="344" text-anchor="middle" class="ts">driver: nvme · sd (SCSI/SATA/USB) · virtio-blk · loop</text>
+        <rect x="150" y="372" width="460" height="44" rx="6" class="box-w"/><text x="380" y="399" text-anchor="middle" class="t">hardware: NVMe SSD · SATA disk · virtual disk</text>
+        <line x1="380" y1="358" x2="380" y2="368" class="ln" marker-end="url(#d1a)"/>
+        <text x="20" y="226" class="ts">today</text><line x1="64" y1="196" x2="64" y2="356" class="la"/>
+      </svg>
+    </div>
+    <figcaption>A virtual device such as an LVM volume is itself a block device with its own block-layer queue. It receives a bio, remaps it and sends new bios to the devices below. That's why layers can stack in any order.</figcaption>
+  </figure>
+  <p>The unit of I/O travelling down is a <strong>bio</strong>: "read or write these memory pages to/from this device starting at sector N". The block layer turns bios into <strong>requests</strong> (possibly merging several neighbouring bios into one), and the driver turns requests into hardware commands. Everything below the filesystem speaks only in sectors; it has no idea what a file is.</p>
+
+  <h2 id="blockdev">2. Block devices</h2>
+  <p>A <strong>block device</strong> is storage you can address at random, in fixed-size blocks: "give me sector 123,456". Compare a <strong>character device</strong> (a terminal, <code>/dev/null</code>), which is a stream. In <code>ls -l</code> the first letter tells you: <code>b</code> or <code>c</code>. Instead of a file size, it shows two numbers, <strong>major, minor</strong>: the major picks the driver, the minor picks the device within it.</p>
+<pre><span class="p">$ </span>ls -l /dev/nvme0n1 /dev/nvme0n1p2 /dev/loop0
+brw-rw---- 1 root disk 259, 0 Oct 31 06:00 /dev/nvme0n1
+brw-rw---- 1 root disk 259, 2 Oct 31 06:00 /dev/nvme0n1p2
+brw-rw---- 1 root disk   7, 0 Oct 31 06:00 /dev/loop0</pre>
+  <p>The names tell you the driver:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Name</th><th>What</th><th>Partitions</th></tr></thead>
+    <tbody>
+      <tr><td><code>sda</code>, <code>sdb</code>…</td><td>Anything spoken to via SCSI commands: SATA, SAS, USB sticks</td><td><code>sda1</code>, <code>sda2</code></td></tr>
+      <tr><td><code>nvme0n1</code></td><td>NVMe controller 0, namespace 1</td><td><code>nvme0n1p1</code></td></tr>
+      <tr><td><code>vda</code></td><td>virtio disk in a VM</td><td><code>vda1</code></td></tr>
+      <tr><td><code>mmcblk0</code></td><td>SD card / eMMC</td><td><code>mmcblk0p1</code></td></tr>
+      <tr><td><code>loop0</code></td><td>A regular file presented as a disk (your lab tool today; also snaps on Ubuntu)</td><td><code>loop0p1</code></td></tr>
+      <tr><td><code>dm-0</code></td><td>Device mapper: LVM volumes, LUKS, multipath</td><td>usually none</td></tr>
+      <tr><td><code>md0</code>, <code>md127</code></td><td>Linux software RAID</td><td><code>md0p1</code> (rare)</td></tr>
+      <tr><td><code>zram0</code></td><td>Compressed RAM disk, often used as swap (Fedora default)</td><td>none</td></tr>
+    </tbody>
+  </table></div>
+  <p>The names are assigned in discovery order. <code>sda</code> today can be <code>sdb</code> after you plug in a USB stick and reboot. Section 4 is about how to avoid being bitten by that.</p>
+
+  <h3>Sectors, logical and physical</h3>
+  <p>Every block device has a <strong>logical block size</strong>: the smallest unit you can address, usually 512 bytes. It also has a <strong>physical block size</strong>: what the hardware really writes internally, often 4096. When they differ ("512e" drives), a write that doesn't cover whole 4 KiB physical blocks forces the drive to read, modify and write, which is slow. That's why partitions start on 1 MiB boundaries today: 1 MiB is a multiple of every sector, page and flash erase size you'll meet. The kernel's own unit for "sector" in <code>/sys</code> and <code>/proc</code> is <strong>always 512 bytes</strong>, whatever the device's real sector size.</p>
+  <p>All of this is visible under <code>/sys/block/&lt;dev&gt;/</code>: <code>size</code> (in 512-byte sectors), <code>queue/logical_block_size</code>, <code>queue/physical_block_size</code>, <code>queue/rotational</code> (1 = spinning disk), <code>queue/scheduler</code>, and <code>holders/</code> / <code>slaves/</code> showing which devices are stacked on which.</p>
+
+  <h2 id="parts">3. Partition tables: MBR and GPT</h2>
+  <p>A partition table splits one disk into ranges that the kernel exposes as separate block devices. There are two formats you'll meet.</p>
+  <p><strong>MBR</strong> (or "DOS" label), from 1983: a 512-byte sector 0 holding boot code and a table of <em>four</em> entries. Want more? One becomes an "extended" partition holding a chain of "logical" ones (<code>sda5</code> and up). Sector numbers are 32-bit, so with 512-byte sectors it tops out at 2 TiB.</p>
+  <p><strong>GPT</strong> (GUID Partition Table), part of the UEFI spec: 64-bit addresses, 128 entries by default, a CRC on everything, and a <strong>backup copy at the end of the disk</strong>. Each partition has a type GUID (what it's for, such as "EFI System" or "Linux filesystem"), a unique GUID (its PARTUUID) and a name. GPT is the default on every modern install, and the only option for disks over 2 TiB.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="Layout of a GPT disk from sector 0 to the end. Sector 0: protective MBR containing a single partition of type 0xEE covering the disk, so old tools see it as in use. Sector 1: the primary GPT header beginning with the signature EFI PART. Sectors 2 to 33: the partition entry array, 128 entries of 128 bytes. Then a gap up to sector 2048 (1 MiB) for alignment. Then partitions 1, 2 and so on. At the very end: a backup entry array and, in the last sector, the backup GPT header.">
+        <rect x="10" y="40" width="70" height="70" rx="3" class="box-w"/><text x="45" y="70" text-anchor="middle" class="ts">LBA 0</text><text x="45" y="90" text-anchor="middle" class="ts">prot. MBR</text>
+        <rect x="80" y="40" width="70" height="70" rx="3" class="box-a"/><text x="115" y="70" text-anchor="middle" class="ts">LBA 1</text><text x="115" y="90" text-anchor="middle" class="ts">GPT hdr</text>
+        <rect x="150" y="40" width="90" height="70" rx="3" class="box-a"/><text x="195" y="70" text-anchor="middle" class="ts">LBA 2–33</text><text x="195" y="90" text-anchor="middle" class="ts">entries</text>
+        <rect x="240" y="40" width="60" height="70" rx="3" class="box dash"/><text x="270" y="80" text-anchor="middle" class="ts">gap</text>
+        <rect x="300" y="40" width="120" height="70" rx="3" class="box"/><text x="360" y="70" text-anchor="middle" class="ts">partition 1</text><text x="360" y="90" text-anchor="middle" class="ts">from LBA 2048</text>
+        <rect x="420" y="40" width="190" height="70" rx="3" class="box"/><text x="515" y="70" text-anchor="middle" class="ts">partition 2</text><text x="515" y="90" text-anchor="middle" class="ts">…</text>
+        <rect x="610" y="40" width="70" height="70" rx="3" class="box-a"/><text x="645" y="70" text-anchor="middle" class="ts">backup</text><text x="645" y="90" text-anchor="middle" class="ts">entries</text>
+        <rect x="680" y="40" width="70" height="70" rx="3" class="box-a"/><text x="715" y="70" text-anchor="middle" class="ts">last LBA</text><text x="715" y="90" text-anchor="middle" class="ts">backup hdr</text>
+        <text x="45" y="30" text-anchor="middle" class="ts">type 0xEE</text>
+        <text x="115" y="30" text-anchor="middle" class="ts">"EFI PART"</text>
+        <text x="270" y="30" text-anchor="middle" class="ts">1 MiB align</text>
+        <text x="680" y="30" text-anchor="middle" class="ts">"EFI PART" again</text>
+        <text x="380" y="150" text-anchor="middle" class="ts">With 512-byte sectors, the first 34 and last 33 sectors belong to GPT itself.</text>
+        <text x="380" y="172" text-anchor="middle" class="ts">The protective MBR makes MBR-only tools think the disk is one full, unknown partition, so they don't overwrite it.</text>
+      </svg>
+    </div>
+    <figcaption>You'll find both "EFI PART" signatures in your own disk image in lab exercise 5.</figcaption>
+  </figure>
+
+  <p>Tools: <code>fdisk</code> (interactive, handles both formats), <code>sfdisk</code> (scriptable), <code>gdisk</code>/<code>sgdisk</code> (GPT specialists) and <code>parted</code>; all but <code>gdisk</code>/<code>sgdisk</code> and possibly <code>parted</code> come with util-linux. After changing the table of a disk that's in use, the kernel may keep the old layout until you run <code>partprobe</code> or reboot, because it won't reread a table while partitions on it are busy.</p>
+  <div class="note warm">
+    <p><span class="tag">Read-only by default</span> <code>fdisk -l</code>, <code>sfdisk -d</code>, <code>lsblk</code> and <code>blkid</code> only read. Commands like <code>mkfs</code>, <code>wipefs</code>, <code>pvcreate</code>, <code>mdadm --create</code> and <code>dd of=</code> destroy whatever is on the target. One wrong letter (<code>sda</code> vs <code>sdb</code>) is the classic way to lose a disk. In the lab, every destructive command targets a loop device held in a variable, never a typed device name.</p>
+  </div>
+
+  <h2 id="names">4. Names that don't move</h2>
+  <p>Because <code>sdX</code> names follow discovery order, udev (Day 18) creates stable symlinks under <code>/dev/disk/</code>:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Directory</th><th>Identifies</th><th>Survives</th></tr></thead>
+    <tbody>
+      <tr><td><code>by-uuid/</code></td><td>The <strong>filesystem</strong> (written by mkfs)</td><td>moving the disk; not reformatting</td></tr>
+      <tr><td><code>by-partuuid/</code></td><td>The GPT <strong>partition</strong> entry</td><td>reformatting; not repartitioning</td></tr>
+      <tr><td><code>by-label/</code></td><td>A human filesystem label (<code>e2label</code>, <code>mkfs -L</code>)</td><td>whatever you keep unique</td></tr>
+      <tr><td><code>by-id/</code></td><td>The physical drive: model + serial</td><td>moving it to another port</td></tr>
+      <tr><td><code>by-path/</code></td><td>The port/slot it's plugged into</td><td>swapping the drive in that slot</td></tr>
+    </tbody>
+  </table></div>
+  <p>That's why <code>/etc/fstab</code> and the kernel's <code>root=</code> use <code>UUID=</code>. The two kinds of UUID are easy to confuse: <code>lsblk -o NAME,UUID,PARTUUID</code> shows both side by side. LVM and md have their own UUIDs too, stored in their metadata, which is how they find their disks no matter what those disks are called.</p>
+
+  <h2 id="dm">5. The device mapper</h2>
+  <p>The <strong>device mapper</strong> is a kernel framework for building virtual block devices out of "targets": rules that say how to map each range of sectors onto something below. You rarely use it directly, but LVM, LUKS encryption, multipath and container storage are all built on it. Each device has a <em>table</em>, which you can read:</p>
+<pre><span class="p">$ </span>sudo dmsetup table
+vg0-root: 0 104857600 linear 259:3 2048
+vg0-home: 0 838860800 linear 259:3 104859648
+luks-3c5a…: 0 1949227008 crypt aes-xts-plain64 :64:logon:cryptsetup:… 0 259:2 32768</pre>
+  <p>Read the first line as: "sectors 0 to 104,857,599 of <code>vg0-root</code> map <code>linear</code>ly onto device 259:3 starting at its sector 2048." (Key material is never shown in recent versions.) The main targets:</p>
+  <ul>
+    <li><code>linear</code>: a contiguous range of another device. LVM volumes are usually one or more linear segments.</li>
+    <li><code>striped</code>: interleave across devices (RAID-0-like).</li>
+    <li><code>crypt</code>: encrypt on write, decrypt on read (dm-crypt, the engine under LUKS).</li>
+    <li><code>snapshot</code>, <code>thin</code>: copy-on-write snapshots and thin provisioning.</li>
+    <li><code>raid</code>, <code>mirror</code>, <code>cache</code>, <code>integrity</code>, <code>verity</code> (read-only verified images, used by Android and immutable distros).</li>
+  </ul>
+  <p>Device-mapper devices appear as <code>/dev/dm-N</code>, with friendly names in <code>/dev/mapper/</code> (and <code>/dev/&lt;vg&gt;/&lt;lv&gt;</code> for LVM). Use the friendly names; the numbers aren't stable.</p>
+
+  <h2 id="lvm">6. LVM: flexible volumes</h2>
+  <p>Partitions are rigid: fixed size, fixed position, one disk. The <strong>Logical Volume Manager</strong> adds a layer of indirection with three nouns:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Bottom row: two physical volumes, PV on disk 1 partition and PV on disk 2, each divided into small equal physical extents of 4 MiB. Middle: both PVs are pooled into one volume group, vg0, shown as a single long row of extents with some free. Top: logical volumes root, home and a snapshot are carved out of the group; home uses extents from both disks, shown by arrows from its slices to extents on each PV.">
+        <defs>
+          <marker id="d3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="10" y="34" class="th">LV</text>
+        <rect x="70" y="16" width="190" height="30" rx="5" class="box-a"/><text x="165" y="36" text-anchor="middle" class="ts">vg0/root (ext4 /)</text>
+        <rect x="270" y="16" width="300" height="30" rx="5" class="box-a"/><text x="420" y="36" text-anchor="middle" class="ts">vg0/home (spans both disks)</text>
+        <rect x="580" y="16" width="80" height="30" rx="5" class="box-w"/><text x="620" y="36" text-anchor="middle" class="ts">snapshot</text>
+        <text x="670" y="36" class="ts">free…</text>
+        <line x1="165" y1="50" x2="165" y2="96" class="la" marker-end="url(#d3a)"/>
+        <line x1="420" y1="50" x2="420" y2="96" class="la" marker-end="url(#d3a)"/>
+        <text x="10" y="124" class="th">VG</text>
+        <rect x="70" y="100" width="680" height="40" rx="6" class="box"/>
+        <g class="ts">
+          <rect x="78" y="108" width="20" height="24" class="box-a"/><rect x="100" y="108" width="20" height="24" class="box-a"/><rect x="122" y="108" width="20" height="24" class="box-a"/><rect x="144" y="108" width="20" height="24" class="box-a"/><rect x="166" y="108" width="20" height="24" class="box-a"/><rect x="188" y="108" width="20" height="24" class="box-a"/>
+          <rect x="210" y="108" width="20" height="24" class="box-a"/><rect x="232" y="108" width="20" height="24" class="box-a"/><rect x="254" y="108" width="20" height="24" class="box-a"/><rect x="276" y="108" width="20" height="24" class="box-a"/><rect x="298" y="108" width="20" height="24" class="box-a"/><rect x="320" y="108" width="20" height="24" class="box-a"/>
+          <rect x="342" y="108" width="20" height="24" class="box-a"/><rect x="364" y="108" width="20" height="24" class="box-a"/><rect x="386" y="108" width="20" height="24" class="box-a"/><rect x="408" y="108" width="20" height="24" class="box-a"/><rect x="430" y="108" width="20" height="24" class="box-a"/><rect x="452" y="108" width="20" height="24" class="box-a"/>
+          <rect x="474" y="108" width="20" height="24" class="box-w"/><rect x="496" y="108" width="20" height="24" class="box-w"/>
+          <rect x="518" y="108" width="20" height="24" class="box dash"/><rect x="540" y="108" width="20" height="24" class="box dash"/><rect x="562" y="108" width="20" height="24" class="box dash"/><rect x="584" y="108" width="20" height="24" class="box dash"/>
+        </g>
+        <text x="620" y="125" class="ts">vg0: a pool of extents</text>
+        <text x="10" y="226" class="th">PV</text>
+        <rect x="70" y="190" width="320" height="60" rx="6" class="box-w"/><text x="230" y="214" text-anchor="middle" class="t">PV: /dev/nvme0n1p3</text><text x="230" y="236" text-anchor="middle" class="ts">metadata + 4 MiB extents</text>
+        <rect x="410" y="190" width="340" height="60" rx="6" class="box-w"/><text x="580" y="214" text-anchor="middle" class="t">PV: /dev/sda1</text><text x="580" y="236" text-anchor="middle" class="ts">metadata + 4 MiB extents</text>
+        <line x1="230" y1="186" x2="230" y2="144" class="ln"/><line x1="580" y1="186" x2="580" y2="144" class="ln"/>
+        <text x="380" y="284" text-anchor="middle" class="ts">An LV is just a list of extents. Growing it = appending free extents, from any PV in the group.</text>
+      </svg>
+    </div>
+  </figure>
+  <ul>
+    <li><strong>PV</strong> (physical volume): a disk or partition prepared with <code>pvcreate</code>. LVM writes a small label and metadata area, then divides the rest into <strong>extents</strong> (4 MiB by default).</li>
+    <li><strong>VG</strong> (volume group): one or more PVs pooled together (<code>vgcreate</code>, <code>vgextend</code>).</li>
+    <li><strong>LV</strong> (logical volume): a block device carved out of the pool (<code>lvcreate</code>). Under the hood it's a device-mapper table of linear segments.</li>
+  </ul>
+  <p>What that buys you:</p>
+  <ul>
+    <li><strong>Resize</strong> online: <code>lvextend -r -L +20G vg0/home</code> grows the LV <em>and</em> (with <code>-r</code>) the filesystem on it, while mounted. Shrinking is possible for ext4 (unmounted) but not for XFS.</li>
+    <li><strong>Span disks</strong>: add a new disk with <code>vgextend</code> and grow into it.</li>
+    <li><strong>Move</strong> live data off a dying disk: <code>pvmove /dev/sda1</code>, then <code>vgreduce</code>.</li>
+    <li><strong>Snapshots</strong>: a point-in-time view. Classic snapshots copy each original block to the snapshot area the first time it's overwritten. That's useful for consistent backups, but it slows writes and the snapshot becomes invalid if its area fills up. <strong>Thin</strong> pools make snapshots cheap and allow overcommitting space.</li>
+  </ul>
+  <p>Inspect with <code>pvs</code>, <code>vgs</code>, <code>lvs</code> (one line each) or <code>pvdisplay</code>/<code>vgdisplay</code>/<code>lvdisplay</code> (verbose). Fedora Workstation defaults to btrfs without LVM; Fedora Server, RHEL, and Ubuntu Server's guided install with LVM all use it, and Ubuntu Desktop uses it when you pick encryption.</p>
+
+  <h2 id="raid">7. RAID: surviving a dead disk</h2>
+  <p>RAID combines disks for speed, redundancy or both. Linux does it in software with the <strong>md</strong> driver, managed by <code>mdadm</code>. (LVM can also do RAID via dm-raid, which uses the same md code; btrfs and ZFS have their own.)</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Level</th><th>How</th><th>Min disks</th><th>Usable (n disks of size S)</th><th>Survives</th></tr></thead>
+    <tbody>
+      <tr><td>RAID 0</td><td>Stripe: chunks alternate between disks</td><td>2</td><td>n × S</td><td>nothing; any disk lost = everything lost</td></tr>
+      <tr><td>RAID 1</td><td>Mirror: every disk has every block</td><td>2</td><td>S</td><td>n − 1 disks</td></tr>
+      <tr><td>RAID 5</td><td>Stripe + one parity chunk per stripe, rotating</td><td>3</td><td>(n − 1) × S</td><td>1 disk</td></tr>
+      <tr><td>RAID 6</td><td>Stripe + two parities</td><td>4</td><td>(n − 2) × S</td><td>2 disks</td></tr>
+      <tr><td>RAID 10</td><td>Mirrored pairs, striped</td><td>2 (md), usually 4</td><td>n × S / 2</td><td>1 per mirror pair</td></tr>
+    </tbody>
+  </table></div>
+  <p>Parity is XOR: with data chunks A and B and parity P = A ⊕ B, losing any one lets you rebuild it (A = P ⊕ B). The cost: every small write must read old data and parity to compute the new parity (the "read-modify-write penalty"), and a rebuild reads every surviving disk end to end. That's a long, stressful window on big disks, which is why RAID 6 or RAID 10 is preferred over RAID 5 with large drives.</p>
+  <p>Status lives in <code>/proc/mdstat</code>: <code>[UU]</code> means both members are up, <code>[U_]</code> means one is missing, and a progress bar shows resync or recovery. <code>mdadm --detail /dev/md0</code> gives the full story.</p>
+  <div class="note">
+    <p><span class="tag">RAID is not a backup</span> RAID protects against a disk dying. It faithfully mirrors <code>rm -rf</code>, ransomware, filesystem corruption and the fire that takes the whole machine. You still need backups.</p>
+  </div>
+
+  <h2 id="blk">8. The block layer and I/O schedulers</h2>
+  <p>Modern Linux uses <strong>blk-mq</strong> (multi-queue block layer). Each CPU gets a software submission queue, so CPUs don't fight over one lock. Those queues map onto the hardware's dispatch queues: an NVMe SSD may expose dozens of hardware queues, each thousands of commands deep, while a SATA disk has one queue of 32 (NCQ).</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Four CPU cores each submit bios into their own per-CPU software queue. An optional I/O scheduler sits between the software queues and the hardware dispatch queues, reordering and merging requests. An NVMe SSD on the right has several hardware queues, one per CPU; a SATA disk on the left has a single queue, so all software queues funnel into it.">
+        <defs>
+          <marker id="d4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="30" y="16" width="120" height="30" rx="4" class="box"/><text x="90" y="36" text-anchor="middle" class="ts">CPU 0</text>
+        <rect x="210" y="16" width="120" height="30" rx="4" class="box"/><text x="270" y="36" text-anchor="middle" class="ts">CPU 1</text>
+        <rect x="390" y="16" width="120" height="30" rx="4" class="box"/><text x="450" y="36" text-anchor="middle" class="ts">CPU 2</text>
+        <rect x="570" y="16" width="120" height="30" rx="4" class="box"/><text x="630" y="36" text-anchor="middle" class="ts">CPU 3</text>
+        <line x1="90" y1="48" x2="90" y2="70" class="ln" marker-end="url(#d4a)"/><line x1="270" y1="48" x2="270" y2="70" class="ln" marker-end="url(#d4a)"/><line x1="450" y1="48" x2="450" y2="70" class="ln" marker-end="url(#d4a)"/><line x1="630" y1="48" x2="630" y2="70" class="ln" marker-end="url(#d4a)"/>
+        <rect x="30" y="74" width="120" height="28" rx="4" class="box"/><text x="90" y="93" text-anchor="middle" class="ts">sw queue</text>
+        <rect x="210" y="74" width="120" height="28" rx="4" class="box"/><text x="270" y="93" text-anchor="middle" class="ts">sw queue</text>
+        <rect x="390" y="74" width="120" height="28" rx="4" class="box"/><text x="450" y="93" text-anchor="middle" class="ts">sw queue</text>
+        <rect x="570" y="74" width="120" height="28" rx="4" class="box"/><text x="630" y="93" text-anchor="middle" class="ts">sw queue</text>
+        <rect x="30" y="120" width="660" height="34" rx="6" class="box-a"/><text x="360" y="142" text-anchor="middle" class="ts">I/O scheduler (optional): none · mq-deadline · bfq · kyber</text>
+        <rect x="30" y="186" width="300" height="44" rx="6" class="box-w"/><text x="180" y="206" text-anchor="middle" class="ts">SATA disk: 1 hw queue</text><text x="180" y="222" text-anchor="middle" class="ts">(32 commands deep)</text>
+        <rect x="390" y="186" width="300" height="44" rx="6" class="box-w"/><text x="540" y="206" text-anchor="middle" class="ts">NVMe SSD: many hw queues</text><text x="540" y="222" text-anchor="middle" class="ts">(often one per CPU, thousands deep)</text>
+        <line x1="180" y1="156" x2="180" y2="182" class="ln" marker-end="url(#d4a)"/><line x1="460" y1="156" x2="460" y2="182" class="ln" marker-end="url(#d4a)"/><line x1="620" y1="156" x2="620" y2="182" class="ln" marker-end="url(#d4a)"/>
+      </svg>
+    </div>
+  </figure>
+  <p>Along the way the block layer <strong>merges</strong> adjacent requests (two 4 KiB writes to neighbouring sectors become one 8 KiB write) and briefly <strong>plugs</strong> the queue while a process submits a batch, so there's something to merge. Requests are also split if they exceed the device's limits (<code>queue/max_sectors_kb</code>).</p>
+  <p>The <strong>I/O scheduler</strong> decides the order in which requests are dispatched:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Scheduler</th><th>Idea</th><th>Typical use</th></tr></thead>
+    <tbody>
+      <tr><td><code>none</code></td><td>FIFO, no reordering</td><td>NVMe and fast SSDs, VMs (the host schedules)</td></tr>
+      <tr><td><code>mq-deadline</code></td><td>Sort by sector, but guarantee each request a deadline; reads favoured over writes</td><td>SATA SSDs and HDDs; common default</td></tr>
+      <tr><td><code>bfq</code></td><td>Fair share of disk <em>time</em> per process, with low latency for interactive use</td><td>Slow disks and desktops on HDDs or SD cards</td></tr>
+      <tr><td><code>kyber</code></td><td>Token-based latency targets for reads vs writes</td><td>Fast multi-queue devices; rarely default</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>cat /sys/block/sda/queue/scheduler</code> lists the available ones with the active one in brackets, e.g. <code>none [mq-deadline] kyber bfq</code>. You can change it at runtime by writing a name into that file (lost at reboot; a udev rule makes it permanent). Defaults are chosen by the kernel and your distro's udev rules, so check rather than assume. On a fast NVMe drive, any scheduler mostly just adds CPU overhead, which is why <code>none</code> is the default there.</p>
+
+  <h2 id="measure">9. Measuring disk I/O</h2>
+  <p>The kernel counts I/O for every block device in <code>/proc/diskstats</code> (and per device in <code>/sys/block/X/stat</code>): reads/writes completed, merged, sectors, and milliseconds spent. Tools turn those counters into rates. The standard one is <code>iostat -x</code> from the <code>sysstat</code> package:</p>
+<pre><span class="p">$ </span>iostat -dx 2
+Device   r/s    rkB/s  r_await  w/s     wkB/s   w_await  aqu-sz  %util
+nvme0n1  12.0   480.0  0.21     310.5   41200.0 1.35     0.42    18.4</pre>
+  <ul>
+    <li><code>r/s</code>, <code>w/s</code>: IOPS. <code>rkB/s</code>, <code>wkB/s</code>: throughput. Throughput ÷ IOPS = average request size, which tells you whether the workload is small random I/O or big sequential I/O.</li>
+    <li><code>r_await</code>, <code>w_await</code>: average milliseconds per request, <em>including</em> time spent queued. This is the latency your applications feel.</li>
+    <li><code>aqu-sz</code>: average number of requests in flight.</li>
+    <li><code>%util</code>: share of time the device had at least one request in flight. On a single spinning disk, 100% means saturated. On SSDs and NVMe, which handle many requests in parallel, 100% can still leave plenty of headroom, so trust <code>await</code> instead.</li>
+  </ul>
+  <p>Other tools: <code>iotop</code> (per-process I/O, needs root), <code>vmstat 1</code> (the <code>bi</code>/<code>bo</code> and <code>wa</code> columns), <code>pidstat -d</code>, and for benchmarking, <code>fio</code>. Days 25–27 go deeper, including tracing individual block requests with BPF.</p>
+
+  <h2 id="layering">10. Choosing a layering</h2>
+  <p>Because each layer is just a block device, you can stack them in different orders, and the order matters:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Stack (top → bottom)</th><th>Pros</th><th>Cons</th></tr></thead>
+    <tbody>
+      <tr><td>fs → LV → <strong>LUKS</strong> → partition<br><span class="ts">("LVM on LUKS")</span></td><td>One passphrase unlocks everything, including swap; volume layout is hidden</td><td>Everything is encrypted, including volumes that don't need it</td></tr>
+      <tr><td>fs → <strong>LUKS</strong> → LV → partition<br><span class="ts">("LUKS on LVM")</span></td><td>Per-volume keys; some LVs can stay unencrypted</td><td>Several passphrases or keyfiles; layout visible</td></tr>
+      <tr><td>fs → LV → <strong>md RAID 1</strong> → 2 disks</td><td>Classic, well-understood servers</td><td>Two tools to manage</td></tr>
+      <tr><td>btrfs or ZFS directly on disks</td><td>Volume management, RAID, checksums and snapshots in one</td><td>Different tools and failure modes (Day 11)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ubuntu's encrypted install uses LVM on LUKS. On any system, <code>lsblk</code> draws your actual stack as a tree, and <code>lsblk -s</code> draws it upside down (from each device down to the disks it rests on).</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <h3>Tunables in /sys/block/X/queue</h3>
+  <ul>
+    <li><code>read_ahead_kb</code>: how far the kernel reads ahead on sequential reads. Larger helps streaming on HDDs, wastes memory for random I/O.</li>
+    <li><code>nr_requests</code>: depth of the scheduler queue.</li>
+    <li><code>rotational</code>: what the kernel <em>thinks</em> the device is; some USB-SATA bridges get it wrong.</li>
+    <li><code>discard_max_bytes</code>: non-zero means the device accepts TRIM/discard. SSDs want to be told which blocks are free; most distros run <code>fstrim.timer</code> weekly (a Day 9 timer), which is gentler than the <code>discard</code> mount option.</li>
+    <li><code>write_cache</code>: "write back" means the drive has a volatile cache, so the kernel sends cache-flush commands on <code>fsync()</code>. Never fake this setting on drives without power-loss protection.</li>
+  </ul>
+  <h3>Drive health</h3>
+  <p><code>sudo smartctl -a /dev/sda</code> (package <code>smartmontools</code>) and <code>sudo nvme smart-log /dev/nvme0</code> (package <code>nvme-cli</code>) show wear, reallocated sectors, media errors and temperature. For SSDs, watch "Percentage Used" and "Media and Data Integrity Errors". Kernel I/O errors appear in <code>journalctl -k</code> as lines like <code>I/O error, dev sda, sector …</code>, which should never be ignored.</p>
+  <h3>Direct I/O, sync and barriers</h3>
+  <p><code>O_DIRECT</code> bypasses the page cache, so your bios go straight to the block layer. Databases use it to manage their own caching. <code>fsync()</code> forces dirty data down <em>and</em> issues a cache flush so the data survives power loss. We'll follow both on Day 12.</p>
+  <h3>Loop devices</h3>
+  <p>A loop device turns a file into a block device. That's how disk images, ISO mounts (<code>mount -o loop</code>) and Ubuntu snaps (each a squashfs image on <code>/dev/loopN</code>) work, and why <code>lsblk</code> on Ubuntu lists so many of them. <code>losetup -a</code> shows which file backs each.</p>
+  <h3>Multipath and NVMe namespaces</h3>
+  <p>Enterprise SAN disks are often reachable over two cables; <code>dm-multipath</code> (or NVMe's native multipath) merges the paths into one device and fails over. An NVMe drive can also be split into several <em>namespaces</em> at the hardware level, which is why the device is <code>nvme0n1</code> (controller 0, namespace 1) and not just <code>nvme0</code>.</p>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>Below the filesystem everything is sectors: bios become requests, get merged and scheduled, and a driver sends them to hardware.</li>
+    <li>Block devices have major:minor numbers and a logical and physical sector size; <code>/sys/block</code> shows it all. Kernel "sectors" are always 512 bytes.</li>
+    <li>GPT: protective MBR, header at LBA 1, entries, partitions from 1 MiB, backup at the end. MBR: 4 entries, 2 TiB.</li>
+    <li>Use <code>/dev/disk/by-*</code> or UUIDs, never <code>sdX</code>, in configuration. Filesystem UUID ≠ PARTUUID.</li>
+    <li>The device mapper builds virtual disks from tables (linear, crypt, snapshot, thin…); LVM and LUKS sit on it.</li>
+    <li>LVM: PVs pooled into VGs, carved into LVs made of extents. You can resize, span disks, move data live and take snapshots.</li>
+    <li>md RAID: 0 is speed, 1 mirrors, 5 and 6 use parity, 10 mirrors and stripes. <code>/proc/mdstat</code> shows health. RAID is not a backup.</li>
+    <li>blk-mq has per-CPU queues mapped to hardware queues. Schedulers: <code>none</code> (NVMe), <code>mq-deadline</code>, <code>bfq</code>, <code>kyber</code>.</li>
+    <li><code>iostat -x</code>: look at await for latency and request size for workload shape. Don't trust %util on SSDs.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. You added a disk, rebooted, and the machine failed to mount <code>/dev/sdb1</code> on <code>/data</code>, but it's clearly there as <code>sdc1</code>. What's the lasting fix?</summary><p>Reference it by something stable in <code>/etc/fstab</code>: <code>UUID=…</code> from <code>lsblk -f</code> or <code>blkid</code>. Discovery order changed when the new disk was added. Also consider <code>nofail</code> for non-essential disks (Day 8).</p></details>
+  <details><summary>2. A 4 TB disk was partitioned with an MBR label and only 2 TB is usable. Why?</summary><p>MBR stores sector addresses and sizes in 32 bits. With 512-byte sectors, 2<sup>32</sup> × 512 bytes = 2 TiB. Use GPT, which has 64-bit addresses.</p></details>
+  <details><summary>3. <code>dmsetup table</code> shows <code>vg0-home: 0 409600 linear 8:16 2048</code> and <code>409600 204800 linear 8:32 2048</code>. Describe this volume.</summary><p>A 600 MiB LV (614,400 sectors × 512 bytes). The first 200 MiB lives on device 8:16 (<code>sdb</code>), starting 1 MiB in (after the LVM metadata). The next 100 MiB lives on 8:32 (<code>sdc</code>). It was probably extended after the first disk filled up, and now depends on both disks.</p></details>
+  <details><summary>4. Why can a RAID 5 array of six 16 TB disks be riskier than RAID 6, even though both survive one failure?</summary><p>After one disk dies, RAID 5 has no redundancy left during a rebuild that reads ~80 TB from the remaining disks, possibly over days. A second failure or an unreadable sector in that window loses data. RAID 6 still has one parity to spare.</p></details>
+  <details><summary>5. <code>iostat</code> shows an NVMe drive at 100% <code>%util</code> but <code>w_await</code> of 0.2 ms. Is the disk the bottleneck?</summary><p>Probably not. %util only means "at least one request was in flight all the time"; an NVMe drive can handle many at once. A latency of 0.2 ms is healthy. Look at await and queue size, or a benchmark of the device's limits, before blaming it.</p></details>
+  <details><summary>6. You need to free a 1 TB disk that is a PV in a VG with plenty of free space elsewhere, without unmounting anything. How?</summary><p><code>sudo pvmove /dev/sdX</code> moves its extents to other PVs in the group while LVs stay online. Then <code>sudo vgreduce vg0 /dev/sdX</code> and <code>sudo pvremove /dev/sdX</code>.</p></details>
+  <details><summary>7. Why is the default scheduler for NVMe drives <code>none</code>?</summary><p>The device has many deep hardware queues and does its own internal scheduling, with no seek penalty to optimise away. A software scheduler would mostly add lock contention and CPU overhead per request.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: build a storage stack from files</h2>
+    <p>Exercises 1–4 only <strong>read</strong> your real disks. From exercise 5 on you'll create partitions, LVM, RAID and filesystems, but only on <strong>loop devices backed by image files in <code>~/linux-lab/day10</code></strong>. Every destructive command uses a variable (<code>$L1</code>, <code>$L2</code>…) set by <code>losetup --show</code>. <strong>Never replace a variable with a device name you typed yourself</strong>, and if a variable is empty, stop and set it again: run <code>echo $L2</code> before any <code>sudo</code> command if you're unsure. If you open a new terminal halfway through, the variables are gone; the "Clean up" section shows how to recover them.</p>
+    <p>You need about 4 GB of free space in your home directory, and <code>sudo</code>. Packages: <code>lvm2</code> (preinstalled on most servers and on Fedora; on Ubuntu Desktop run <code>sudo apt install lvm2</code>) and, for exercise 9, <code>mdadm</code>. Sample outputs come from Ubuntu 24.04. Loop numbers, sizes, UUIDs and speeds will differ on your machine.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day10 &amp;&amp; cd ~/linux-lab/day10</pre>
+
+    <div class="ex"><h3>1. Inventory your block devices <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>lsblk -e7 -o NAME,MAJ:MIN,TYPE,SIZE,ROTA,TRAN,MODEL,MOUNTPOINTS
+<span class="p">$ </span>cat /proc/partitions | grep -v loop
+<span class="p">$ </span>ls -l /dev | grep '^b' | grep -v loop | head</pre>
+<pre class="out">NAME                MAJ:MIN TYPE  SIZE ROTA TRAN MODEL                 MOUNTPOINTS
+nvme0n1             259:0   disk  476.9G   0 nvme SAMSUNG MZVL2512HCJQ
+├─nvme0n1p1         259:1   part  1G       0 nvme                       /boot/efi
+├─nvme0n1p2         259:2   part  2G       0 nvme                       /boot
+└─nvme0n1p3         259:3   part  473.9G   0 nvme
+  └─dm_crypt-0      252:0   crypt 473.9G   0
+    └─ubuntu--vg-ubuntu--lv
+                    252:1   lvm   473.9G   0                            /
+major minor  #blocks  name
+ 259        0  500107608 nvme0n1
+ 259        1    1048576 nvme0n1p1
+…
+brw-rw----  1 root disk    259,   0 Oct 31 06:00 nvme0n1
+…</pre>
+      <p><code>-e7</code> hides loop devices (major 7), which clutter the list on Ubuntu because of snaps. <strong>Look for:</strong> your stack as a tree. The sample is an encrypted Ubuntu install: partition → LUKS (crypt) → LVM → <code>/</code>, i.e. "LVM on LUKS" from section 10. A Fedora Workstation shows partition → btrfs, often plus <code>zram0</code> as <code>[SWAP]</code>. <code>ROTA 0</code> means non-rotational (SSD). <code>/proc/partitions</code> counts sizes in 1 KiB blocks.</p>
+    </div>
+
+    <div class="ex"><h3>2. Sector sizes and queue settings <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>for q in /sys/block/*/queue; do d=${q%/queue}; d=${d##*/}
+  case $d in loop*|ram*) continue;; esac
+  printf '%-10s log=%-5s phys=%-5s rota=%s sched=%s\n' "$d" \
+    "$(cat $q/logical_block_size)" "$(cat $q/physical_block_size)" \
+    "$(cat $q/rotational)" "$(cat $q/scheduler)"
+done</pre>
+<pre class="out">dm-0       log=512   phys=512   rota=0 sched=none
+dm-1       log=512   phys=512   rota=0 sched=none
+nvme0n1    log=512   phys=512   rota=0 sched=[none] mq-deadline
+zram0      log=4096  phys=4096  rota=0 sched=none</pre>
+      <p><strong>Look for:</strong> the active scheduler in brackets. NVMe is almost always <code>[none]</code>. A SATA SSD or HDD typically shows <code>[mq-deadline]</code> (sometimes <code>bfq</code>, depending on your distro). Device-mapper devices show plain <code>none</code>: they remap bios and leave scheduling to the real disk underneath. Some drives report <code>phys=4096</code> with <code>log=512</code>: that's a "512e" drive, and 1 MiB alignment matters for it.</p>
+    </div>
+
+    <div class="ex"><h3>3. Stable names <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>lsblk -e7 -o NAME,FSTYPE,LABEL,UUID,PARTUUID
+<span class="p">$ </span>ls -l /dev/disk/by-id/ | grep -v -- -part | head -5
+<span class="p">$ </span>grep -v '^#' /etc/fstab
+<span class="p">$ </span>cat /proc/cmdline</pre>
+<pre class="out">NAME         FSTYPE      LABEL UUID                                 PARTUUID
+nvme0n1
+├─nvme0n1p1  vfat              7A1B-2C3D                            1f0c…-…
+├─nvme0n1p2  ext4              4b2e…                                8d4a…-…
+└─nvme0n1p3  crypto_LUKS       9e31…                                c27b…-…
+…
+lrwxrwxrwx 1 root root 13 Oct 31 06:00 nvme-SAMSUNG_MZVL2512HCJQ_S6KNNX0T… -> ../../nvme0n1
+…
+/dev/disk/by-id/dm-uuid-LVM-… / ext4 defaults 0 1
+/dev/disk/by-uuid/4b2e… /boot ext4 defaults 0 1
+/dev/disk/by-uuid/7A1B-2C3D /boot/efi vfat defaults 0 1
+BOOT_IMAGE=/vmlinuz-6.8.0-47-generic root=/dev/mapper/ubuntu--vg-ubuntu--lv ro quiet splash</pre>
+      <p><strong>Look for:</strong> every fstab line references something stable: a UUID, a by-id link or an LVM name, never <code>sdX</code>. The FAT ESP's "UUID" is short (it's a volume serial number). The disk itself has no filesystem UUID, only partitions do, and every GPT partition has a PARTUUID regardless of content. On Fedora with btrfs, several fstab lines share one UUID with different <code>subvol=</code> options.</p>
+    </div>
+
+    <div class="ex"><h3>4. Read your real partition table (read-only) <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>DISK=/dev/$(lsblk -dno NAME,TYPE | awk '$2=="disk" &amp;&amp; $1 !~ /^(loop|zram|ram)/ {print $1; exit}'); echo $DISK
+<span class="p">$ </span>sudo fdisk -l $DISK</pre>
+<pre class="out">/dev/nvme0n1
+Disk /dev/nvme0n1: 476.94 GiB, 512110190592 bytes, 1000215216 sectors
+Disk model: SAMSUNG MZVL2512HCJQ-00B00
+Units: sectors of 1 * 512 = 512 bytes
+Sector size (logical/physical): 512 bytes / 512 bytes
+I/O size (minimum/optimal): 512 bytes / 512 bytes
+Disklabel type: gpt
+Disk identifier: 3F1E…
+
+Device           Start        End    Sectors   Size Type
+/dev/nvme0n1p1    2048    2203647    2201600     1G EFI System
+/dev/nvme0n1p2 2203648    6397951    4194304     2G Linux filesystem
+/dev/nvme0n1p3 6397952 1000212479  993814528 473.9G Linux filesystem</pre>
+      <p><code>fdisk -l</code> only lists; it changes nothing. <strong>Look for:</strong> <code>Disklabel type: gpt</code> (or <code>dos</code> on old or BIOS-only machines), partition 1 starting at sector 2048 (1 MiB), and the last partition ending a little before the end of the disk, leaving room for the backup GPT (at least 33 sectors, often rounded up to 1 MiB for alignment). If you have several disks, the first one listed by <code>lsblk</code> is chosen; set <code>DISK=</code> yourself to look at another.</p>
+    </div>
+
+    <div class="ex"><h3>5. Make a disk out of a file, and find GPT in it <label><input type="checkbox" id="ex5"> done</label></h3>
+      <p>Partition an image file directly. No root needed, since it's your own file:</p>
+<pre><span class="p">$ </span>truncate -s 1G disk1.img
+<span class="p">$ </span>printf 'label: gpt\n,256MiB\n,\n' | sfdisk disk1.img
+<span class="p">$ </span>dd if=disk1.img bs=512 skip=1 count=1 status=none | head -c 8; echo
+<span class="p">$ </span>dd if=disk1.img bs=512 skip=$(( $(stat -c %s disk1.img)/512 - 1 )) count=1 status=none | head -c 8; echo
+<span class="p">$ </span>dd if=disk1.img bs=1 skip=450 count=1 status=none | od -An -tx1</pre>
+<pre class="out">…
+Device      Start     End Sectors  Size Type
+disk1.img1   2048  526335  524288  256M Linux filesystem
+disk1.img2 526336 2095103 1568768  766M Linux filesystem
+
+The partition table has been altered.
+Syncing disks.
+EFI PART
+EFI PART
+ ee</pre>
+      <p><code>truncate</code> makes a sparse file: it reports 1 GiB but uses almost no space until written (<code>du -h disk1.img</code>). <strong>Look for:</strong> the primary GPT header at LBA 1 and the backup in the very last sector, both starting with <code>EFI PART</code>. Byte 450 (the type of the first MBR entry at offset 446 + 4) is <code>ee</code>, the protective MBR. Partition 2 ends at 2095103, a whole 1 MiB short of the end: sfdisk aligned its end to a 1 MiB boundary, and the last 33 sectors of that final MiB hold the backup table and header.</p>
+      <p>Now attach it as a real block device. <code>-P</code> asks the kernel to scan partitions:</p>
+<pre><span class="p">$ </span>L1=$(sudo losetup --show -fP disk1.img); echo $L1
+<span class="p">$ </span>lsblk $L1</pre>
+<pre class="out">/dev/loop14
+NAME       MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+loop14       7:14   0    1G  0 loop
+├─loop14p1 259:5    0  256M  0 part
+└─loop14p2 259:6    0  766M  0 part</pre>
+      <p>Your loop number will differ. That's why we use <code>$L1</code>. Partitions of loop devices get major 259, the kernel's "extended" range.</p>
+    </div>
+
+    <div class="ex"><h3>6. LVM from scratch <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>truncate -s 1G disk2.img disk3.img
+<span class="p">$ </span>L2=$(sudo losetup --show -f disk2.img); L3=$(sudo losetup --show -f disk3.img); echo $L2 $L3
+<span class="p">$ </span>sudo pvcreate $L2 $L3
+<span class="p">$ </span>sudo vgcreate labvg $L2 $L3
+<span class="p">$ </span>sudo lvcreate -n data -L 300M labvg
+<span class="p">$ </span>sudo pvs $L2 $L3; sudo vgs labvg; sudo lvs labvg</pre>
+<pre class="out">/dev/loop15 /dev/loop16
+  Physical volume "/dev/loop15" successfully created.
+  Physical volume "/dev/loop16" successfully created.
+  Volume group "labvg" successfully created
+  Logical volume "data" created.
+  PV          VG    Fmt  Attr PSize    PFree
+  /dev/loop15 labvg lvm2 a--  1020.00m  720.00m
+  /dev/loop16 labvg lvm2 a--  1020.00m 1020.00m
+  VG    #PV #LV #SN Attr   VSize VFree
+  labvg   2   1   0 wz--n- 1.99g 1.70g
+  LV   VG    Attr       LSize   Pool Origin Data%  Meta%  Move Log Cpy%Sync Convert
+  data labvg -wi-a----- 300.00m</pre>
+      <p>Now look underneath, and put a filesystem on it:</p>
+<pre><span class="p">$ </span>ls -l /dev/labvg/data; sudo dmsetup table labvg-data
+<span class="p">$ </span>sudo mkfs.ext4 -q /dev/labvg/data
+<span class="p">$ </span>mkdir -p mnt &amp;&amp; sudo mount /dev/labvg/data mnt &amp;&amp; sudo chown $USER: mnt
+<span class="p">$ </span>echo "important" &gt; mnt/notes.txt; df -h mnt</pre>
+<pre class="out">lrwxrwxrwx 1 root root 7 Oct 31 06:20 /dev/labvg/data -> ../dm-2
+0 614400 linear 7:15 2048
+Filesystem               Size  Used Avail Use% Mounted on
+/dev/mapper/labvg-data   272M   24K  252M   1% /home/you/linux-lab/day10/mnt</pre>
+      <p><strong>Look for:</strong> 1 GiB minus the 1 MiB metadata area at the start = 1023 MiB, which holds 255 whole 4 MiB extents = 1020 MiB. The LV is a single <code>linear</code> device-mapper segment: 614,400 sectors (300 MiB) starting at sector 2048 of loop15 (major 7). <code>df</code> shows less than 300M because ext4 reserves space for its own metadata and 5% for root. If you see a warning about a "devices file" (Fedora and RHEL use one), that's expected; see the clean-up notes.</p>
+    </div>
+
+    <div class="ex"><h3>7. Grow it live, then snapshot it <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>sudo lvextend -r -L 1200M labvg/data
+<span class="p">$ </span>df -h mnt; sudo dmsetup table labvg-data</pre>
+<pre class="out">  Size of logical volume labvg/data changed from 300.00 MiB (75 extents) to 1.17 GiB (300 extents).
+  Logical volume labvg/data successfully resized.
+resize2fs 1.47.0 (5-Feb-2023)
+Filesystem at /dev/mapper/labvg-data is mounted on /home/you/linux-lab/day10/mnt; on-line resizing required
+…
+Filesystem               Size  Used Avail Use% Mounted on
+/dev/mapper/labvg-data   1.2G   24K  1.1G   1% /home/you/linux-lab/day10/mnt
+0 2088960 linear 7:15 2048
+2088960 368640 linear 7:16 2048</pre>
+      <p>The filesystem grew while mounted, and the LV now spans <em>two</em> disks: all 255 extents of loop15, then 45 extents of loop16. Now a snapshot, the "undo button":</p>
+<pre><span class="p">$ </span>sudo lvcreate -s -n snap -L 100M labvg/data
+<span class="p">$ </span>rm mnt/notes.txt; ls mnt
+<span class="p">$ </span>mkdir -p snapmnt &amp;&amp; sudo mount -o ro /dev/labvg/snap snapmnt
+<span class="p">$ </span>cat snapmnt/notes.txt; sudo lvs labvg</pre>
+<pre class="out">  Logical volume "snap" created.
+lost+found
+important
+  LV   VG    Attr       LSize   Pool Origin Data%  Meta% …
+  data labvg owi-aos---   1.17g
+  snap labvg swi-aos--- 100.00m      data   0.01</pre>
+      <p><strong>Look for:</strong> the file you deleted still exists in the snapshot, frozen at the moment you took it. <code>Data%</code> is how much of the 100 MiB copy-on-write area is used; it grows as you change the origin, and at 100% the snapshot becomes invalid. LVM froze the filesystem while it took the snapshot, so the snapshot is consistent. Copy the file back, then remove the snapshot:</p>
+<pre><span class="p">$ </span>cp snapmnt/notes.txt mnt/ &amp;&amp; sudo umount snapmnt &amp;&amp; sudo lvremove -y labvg/snap</pre>
+    </div>
+
+    <div class="ex"><h3>8. See the stack from both ends <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>DM=$(basename $(readlink -f /dev/labvg/data)); echo $DM
+<span class="p">$ </span>ls /sys/block/$DM/slaves/ /sys/block/${L2#/dev/}/holders/
+<span class="p">$ </span>lsblk $L2 $L3
+<span class="p">$ </span>lsblk -s /dev/labvg/data</pre>
+<pre class="out">dm-2
+/sys/block/dm-2/slaves/:
+loop15  loop16
+
+/sys/block/loop15/holders/:
+dm-2
+NAME           MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+loop15           7:15   0    1G  0 loop
+└─labvg-data   252:2    0  1.2G  0 lvm  /home/you/linux-lab/day10/mnt
+loop16           7:16   0    1G  0 loop
+└─labvg-data   252:2    0  1.2G  0 lvm  /home/you/linux-lab/day10/mnt
+NAME           MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+labvg-data     252:2    0  1.2G  0 lvm  /home/you/linux-lab/day10/mnt
+├─loop15         7:15   0    1G  0 loop
+└─loop16         7:16   0    1G  0 loop</pre>
+      <p><strong>Look for:</strong> <code>slaves/</code> points down the stack and <code>holders/</code> points up; this is exactly what <code>lsblk</code> reads to draw its trees. The device-mapper major (252 here) is assigned dynamically and differs between machines. While a holder exists, the kernel won't let you detach or repartition the device underneath.</p>
+    </div>
+
+    <div class="ex"><h3>9. Software RAID 1 <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>Install mdadm if needed: <code>sudo apt install mdadm</code> (Ubuntu; it may rebuild your initramfs, which is harmless) or <code>sudo dnf install mdadm</code> (Fedora).</p>
+<pre><span class="p">$ </span>truncate -s 512M disk4.img disk5.img
+<span class="p">$ </span>L4=$(sudo losetup --show -f disk4.img); L5=$(sudo losetup --show -f disk5.img); echo $L4 $L5
+<span class="p">$ </span>sudo mdadm --create /dev/md/lab --level=1 --raid-devices=2 $L4 $L5
+<span class="p">$ </span>cat /proc/mdstat</pre>
+<pre class="out">/dev/loop17 /dev/loop18
+mdadm: Note: this array has metadata at the start and
+    may not be suitable as a boot device.  If you plan to
+    store '/boot' on this device please ensure that
+    your boot-loader understands md/v1.x metadata, or use
+    --metadata=0.90
+Continue creating array? y
+mdadm: Defaulting to version 1.2 metadata
+mdadm: array /dev/md/lab started.
+Personalities : [raid1] …
+md127 : active raid1 loop18[1] loop17[0]
+      522240 blocks super 1.2 [2/2] [UU]
+      [=========&gt;...........]  resync = 47.3% (247104/522240) finish=0.0min speed=247104K/sec</pre>
+      <p>Answer <kbd>y</kbd> at the prompt. Wait a few seconds until <code>cat /proc/mdstat</code> no longer shows a resync, then use the array like any disk:</p>
+<pre><span class="p">$ </span>sudo mkfs.ext4 -q /dev/md/lab
+<span class="p">$ </span>mkdir -p rmnt &amp;&amp; sudo mount /dev/md/lab rmnt &amp;&amp; sudo chown $USER: rmnt
+<span class="p">$ </span>seq 1 100000 &gt; rmnt/numbers.txt; md5sum rmnt/numbers.txt
+<span class="p">$ </span>sudo mdadm --detail /dev/md/lab | grep -E 'Raid Level|Array Size|State :|active sync'</pre>
+<pre class="out">dea9193b768319cbb4ff1a137ac03113  rmnt/numbers.txt
+        Raid Level : raid1
+        Array Size : 522240 (510.00 MiB 534.77 MB)
+             State : clean
+       0       7       17        0      active sync   /dev/loop17
+       1       7       18        1      active sync   /dev/loop18</pre>
+      <p><strong>Look for:</strong> <code>[2/2] [UU]</code>: two devices expected, two up. The array is a bit smaller than 512 MiB because md keeps its superblock and a data offset at the start of each member. Your md5sum will be the same as anyone else's for the same <code>seq</code> output; remember it for Challenge B. The kernel picked the name <code>md127</code>; <code>/dev/md/lab</code> is a stable link to it.</p>
+    </div>
+
+    <div class="ex"><h3>10. Request size matters: watch the counters <label><input type="checkbox" id="ex10"> done</label></h3>
+      <p>Write 100 MiB twice with direct I/O (bypassing the page cache): once in 4 KiB requests, once in 1 MiB requests. Count the write requests the LV received each time (field 5 of <code>/sys/block/dm-N/stat</code>):</p>
+<pre><span class="p">$ </span>w() { awk '{print $5}' /sys/block/$DM/stat; }
+<span class="p">$ </span>a=$(w); dd if=/dev/zero of=mnt/t4k bs=4k count=25600 oflag=direct; b=$(w); echo "writes: $((b-a))"
+<span class="p">$ </span>a=$(w); dd if=/dev/zero of=mnt/t1m bs=1M count=100 oflag=direct; b=$(w); echo "writes: $((b-a))"
+<span class="p">$ </span>rm mnt/t4k mnt/t1m</pre>
+<pre class="out">25600+0 records in
+25600+0 records out
+104857600 bytes (105 MB, 100 MiB) copied, 2.91 s, 36.0 MB/s
+writes: 25606
+100+0 records in
+100+0 records out
+104857600 bytes (105 MB, 100 MiB) copied, 0.142 s, 738 MB/s
+writes: 102</pre>
+      <p><strong>Look for:</strong> the same 100 MiB took ~250× more requests in 4 KiB pieces, and was many times slower, because every request pays a fixed cost through every layer (dd → ext4 → dm → loop → your real disk). Your exact counts and speeds will vary; a few extra writes are ext4's own metadata, and a 1 MiB request may be split into smaller ones if a device's <code>max_sectors_kb</code> is smaller. If you install <code>sysstat</code>, run <code>iostat -dx 1</code> in a second terminal during the first <code>dd</code> and find the dm device's <code>w/s</code> and the average request size (<code>wareq-sz</code>).</p>
+      <p>Optional: the scheduler on a loop device is safe to change. Read it, switch it, read again:</p>
+<pre><span class="p">$ </span>cat /sys/block/${L1#/dev/}/queue/scheduler
+<span class="p">$ </span>echo mq-deadline | sudo tee /sys/block/${L1#/dev/}/queue/scheduler; cat /sys/block/${L1#/dev/}/queue/scheduler</pre>
+<pre class="out">[none] mq-deadline
+mq-deadline
+none [mq-deadline]</pre>
+      <p>If <code>tee</code> reports "Invalid argument", that scheduler isn't available on this device (or its module isn't loaded); the first line lists the ones that are.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: "but there's 2 GB of disk!"</h4>
+      <p>A colleague wants a new 2 GB volume in <code>labvg</code>:</p>
+<pre><span class="p">$ </span>sudo lvcreate -n big -L 2G labvg</pre>
+      <p>It fails. Explain the exact numbers in the error, then create the biggest volume that <em>does</em> fit without guessing a size. Bonus: give the VG enough room for the full 2 GB, using only lab image files.</p>
+      <details><summary>Hint</summary><p>Run <code>sudo vgs -o +vg_extent_size,vg_free_count labvg</code>. How many extents does 2 GiB need at 4 MiB each? <code>lvcreate</code> accepts <code>-l</code> (lower-case) with percentages. For the bonus: what does <code>vgextend</code> need first?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">  Volume group "labvg" has insufficient free space (210 extents): 512 required.</pre>
+        <p>The VG has 2 × 255 = 510 extents; <code>data</code> uses 300, leaving 210 free (840 MiB). 2 GiB ÷ 4 MiB = 512 extents, which is more than the whole VG. Fill the free space exactly with <code>sudo lvcreate -n big -l 100%FREE labvg</code>. Then remove it with <code>sudo lvremove -y labvg/big</code>.</p>
+        <p>Bonus: add capacity with a new PV.</p>
+<pre><span class="p">$ </span>truncate -s 2G disk6.img; L6=$(sudo losetup --show -f disk6.img); echo $L6
+<span class="p">$ </span>sudo vgextend labvg $L6       <span class="c"># pvcreate happens implicitly</span>
+<span class="p">$ </span>sudo lvcreate -n big -L 2G labvg &amp;&amp; sudo lvs labvg
+<span class="p">$ </span>sudo lvremove -y labvg/big</pre>
+        <p>The real-world lesson: LVM capacity is counted in extents, and <code>-l 100%FREE</code> or <code>-l +50%FREE</code> avoids off-by-a-few-MiB arithmetic.</p>
+      </details>
+
+      <h4>Challenge B: a disk dies</h4>
+      <p>Simulate a failed RAID member, prove your data survived, and bring the array back to full redundancy:</p>
+<pre><span class="p">$ </span>sudo mdadm /dev/md/lab --fail $L4
+<span class="p">$ </span>cat /proc/mdstat; md5sum rmnt/numbers.txt</pre>
+      <p>What do <code>[2/1] [_U]</code> and <code>(F)</code> mean? What two <code>mdadm</code> steps restore <code>[UU]</code>? What happens while it recovers?</p>
+      <details><summary>Hint</summary><p>A failed member must be removed before it can be added back. Look at <code>man mdadm</code> under "MANAGE MODE" for <code>--remove</code> and <code>--add</code>. Then watch <code>cat /proc/mdstat</code> a few times.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">mdadm: set /dev/loop17 faulty in /dev/md/lab
+md127 : active raid1 loop18[1] loop17[0](F)
+      522240 blocks super 1.2 [2/1] [_U]
+dea9193b768319cbb4ff1a137ac03113  rmnt/numbers.txt</pre>
+        <p><code>[2/1]</code>: 2 slots, 1 working. <code>[_U]</code>: slot 0 down, slot 1 up. <code>(F)</code> marks the failed member. The checksum is unchanged, because the mirror kept serving. The array is now <strong>degraded</strong>: one more failure loses data. Repair:</p>
+<pre><span class="p">$ </span>sudo mdadm /dev/md/lab --remove $L4
+<span class="p">$ </span>sudo mdadm /dev/md/lab --add $L4
+<span class="p">$ </span>cat /proc/mdstat</pre>
+<pre class="out">mdadm: hot removed /dev/loop17 from /dev/md/lab
+mdadm: added /dev/loop17
+md127 : active raid1 loop17[2] loop18[1]
+      522240 blocks super 1.2 [2/1] [_U]
+      [====&gt;................]  recovery = 23.0% (120320/522240) …</pre>
+        <p>The re-added disk gets a new slot number (2) and is rebuilt from the survivor. On a real array, recovery reads the whole surviving disk, which is the risky window from section 7. Once it finishes you're back to <code>[2/2] [UU]</code>. (Re-adding a recently removed member may resync faster if the array had a write-intent bitmap; tiny arrays like this one don't get one by default.) In production you'd also run <code>mdadm --monitor</code> (Ubuntu's mdadm package sets it up) so a failure emails you instead of waiting to be noticed.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+    <p>Tear the stack down from the top, in order: unmount, stop LVM and RAID, wipe their signatures from the <em>loop devices</em>, then detach. Run this from <code>~/linux-lab/day10</code>. If you're in a new terminal, first recover the variables from the image files:</p>
+<pre><span class="p">$ </span>cd ~/linux-lab/day10
+<span class="p">$ </span>for i in 1 2 3 4 5 6; do eval "L$i=$(sudo losetup -nO NAME -j $PWD/disk$i.img 2&gt;/dev/null)"; done; echo "$L1 $L2 $L3 $L4 $L5 $L6"
+<span class="p">$ </span>sudo umount mnt snapmnt rmnt 2&gt;/dev/null
+<span class="p">$ </span>sudo vgremove -y labvg                       <span class="c"># removes all its LVs too</span>
+<span class="p">$ </span>sudo pvremove $L2 $L3 $L6 2&gt;/dev/null
+<span class="p">$ </span>sudo mdadm --stop /dev/md/lab
+<span class="p">$ </span>sudo mdadm --zero-superblock $L4 $L5
+<span class="p">$ </span>for l in $L1 $L2 $L3 $L4 $L5 $L6; do sudo losetup -d $l; done
+<span class="p">$ </span>losetup -a | grep day10                     <span class="c"># should print nothing</span>
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day10</pre>
+    <p>Every <code>$L</code> must print a <code>/dev/loopN</code> in the <code>echo</code> line before you continue (<code>$L6</code> may be empty if you skipped the bonus, which is fine). <strong>Fedora/RHEL:</strong> LVM there keeps a "devices file" listing PVs. Check it with <code>sudo lvmdevices</code>, and if any loop device is still listed, remove it with <code>sudo lvmdevices --deldev /dev/loopN</code>. If <code>vgremove</code> says a volume is in use, something still has it mounted or open: <code>findmnt | grep day10</code>. On Ubuntu, if installing mdadm added an <code>ARRAY</code> line for the lab array to <code>/etc/mdadm/mdadm.conf</code> (it normally doesn't for arrays created later), delete that line.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Encrypt a loop device: <code>sudo cryptsetup luksFormat $L1p2</code> on a fresh lab image, <code>open</code> it, and read the <code>crypt</code> line in <code>sudo dmsetup table</code>. Then <code>sudo cryptsetup luksDump</code> to see the header and keyslots.</li>
+      <li>Build a thin pool (<code>lvcreate --type thin-pool</code>), create a thin LV larger than the pool, and watch <code>Data%</code> as you write to it. What happens near 100%?</li>
+      <li>Create a 3-disk RAID 5 from loop devices, fail one, and compare the rebuild speed with RAID 1.</li>
+      <li>Read <code>man lvm</code> and the kernel's <code>Documentation/block/</code> pages on <a href="https://docs.kernel.org/block/index.html">docs.kernel.org</a>.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 11:</strong> filesystems: the VFS, inodes and dentries, how ext4, XFS and btrfs lay out data, journaling and copy-on-write, and what <code>mount</code> really does.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day10-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

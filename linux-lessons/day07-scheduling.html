@@ -1,0 +1,640 @@
+<title>Linux Day 7: CPU Scheduling</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 7 of 30</div>
+  <h1>CPU scheduling: who runs next, and for how long</h1>
+  <p class="lede">Your laptop has maybe 8 CPU cores and over 1,000 tasks. At any instant only 8 of them can actually be executing. The kernel's <strong>scheduler</strong> decides, hundreds of times per second per core, which task runs where and for how long, while keeping your mouse smooth, your compile fast and your music glitch-free. Today you'll learn the idea behind Linux's fair scheduler, what <code>nice</code> really changes (it's a weight, not a priority queue), how real-time scheduling differs, and how to pin work to specific CPUs.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (states, threads), Day 6 (kernel entry)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#problem">The problem the scheduler solves</a></li>
+      <li><a href="#when">When does scheduling happen?</a></li>
+      <li><a href="#switch">The context switch</a></li>
+      <li><a href="#classes">Scheduling classes: a strict hierarchy</a></li>
+      <li><a href="#fair">Fair scheduling: virtual runtime</a></li>
+      <li><a href="#nice">nice is a weight</a></li>
+      <li><a href="#eevdf">From CFS to EEVDF</a></li>
+      <li><a href="#rt">Real-time: FIFO, RR, deadline</a></li>
+      <li><a href="#smp">Many CPUs: balancing and affinity</a></li>
+      <li><a href="#measure">Measuring scheduler behaviour</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="problem">1. The problem the scheduler solves</h2>
+  <p>Most tasks are asleep most of the time (Day 4, state S): waiting for a keypress, a network packet, a timer. Only tasks in state <strong>R</strong> (runnable) want a CPU. On a quiet desktop that may be one or two; during a build it may be dozens per core. The scheduler's job is to share CPUs among runnable tasks, and it has goals that pull against each other:</p>
+  <ul>
+    <li><strong>Fairness</strong>: equal tasks get equal CPU time; nobody starves forever.</li>
+    <li><strong>Latency</strong>: a task that wakes up (you typed a key) should run <em>soon</em>, within milliseconds, even if the machine is busy.</li>
+    <li><strong>Throughput</strong>: switching tasks costs time and wrecks CPU caches, so long-running batch work prefers longer, uninterrupted runs.</li>
+    <li><strong>Priorities</strong>: some work matters more (audio, a database) or less (a backup, an indexer).</li>
+    <li><strong>Placement and power</strong>: which core? Keep a task near its cached data, near its memory (NUMA), on a fast or efficient core, or leave cores idle to save power.</li>
+  </ul>
+  <p>No algorithm wins all of these at once. Linux's answer is a layered design: a strict hierarchy of <em>classes</em> for different needs, and within the normal class, a <em>proportional-share</em> scheduler that you steer with weights.</p>
+
+  <h2 id="when">2. When does scheduling happen?</h2>
+  <p>The scheduler isn't a separate process watching from outside. It's a kernel function, <code>schedule()</code>, that runs on each CPU at specific moments:</p>
+  <ul>
+    <li><strong>The running task blocks.</strong> It makes a syscall that has to wait (read from a pipe, sleep, take a lock). It voluntarily gives up the CPU: a <em>voluntary</em> context switch.</li>
+    <li><strong>A timer tick fires</strong> (typically 250 or 1000 times per second, configurable as <code>CONFIG_HZ</code>). The kernel checks whether the current task has used up its fair share; if so, it sets a "need to reschedule" flag.</li>
+    <li><strong>A task wakes up</strong>, maybe one that should run before the current task. The kernel may set the same flag on the target CPU (and poke it with an interrupt if it's another CPU).</li>
+    <li>The flag is acted on at the next safe point: on return from an interrupt or syscall to user mode (the same checkpoint where signals are delivered, Day 5), or, in a <em>preemptible</em> kernel, even in the middle of kernel code. Being forced off the CPU like this is an <em>involuntary</em> (non-voluntary) context switch, also called <strong>preemption</strong>.</li>
+  </ul>
+  <p>Linux keeps a separate <strong>runqueue per CPU</strong>, holding the runnable tasks assigned to that CPU, so cores rarely need to coordinate. Moving tasks between runqueues is <em>load balancing</em> (section 9).</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 240" role="img" aria-label="Timeline of one CPU over 30 milliseconds: task A runs, blocks on read (voluntary switch); B runs; timer tick finds B over its share and preempts it (involuntary switch); C runs; A's data arrives, A wakes and preempts C because it has used little CPU; A runs briefly and blocks again; C resumes.">
+        <text x="20" y="25" class="th">one CPU, 30 ms</text>
+        <rect x="80" y="45" width="110" height="34" rx="4" class="box-a"/><text x="135" y="67" text-anchor="middle" class="t">A</text>
+        <rect x="190" y="45" width="180" height="34" rx="4" class="box"/><text x="280" y="67" text-anchor="middle" class="t">B</text>
+        <rect x="370" y="45" width="140" height="34" rx="4" class="box-w"/><text x="440" y="67" text-anchor="middle" class="t">C</text>
+        <rect x="510" y="45" width="60" height="34" rx="4" class="box-a"/><text x="540" y="67" text-anchor="middle" class="t">A</text>
+        <rect x="570" y="45" width="170" height="34" rx="4" class="box-w"/><text x="655" y="67" text-anchor="middle" class="t">C</text>
+        <line x1="80" y1="95" x2="740" y2="95" class="ln"/>
+        <g class="ln"><line x1="80" y1="90" x2="80" y2="100"/><line x1="300" y1="90" x2="300" y2="100"/><line x1="520" y1="90" x2="520" y2="100"/><line x1="740" y1="90" x2="740" y2="100"/></g>
+        <text x="80" y="115" text-anchor="middle" class="ts">0</text><text x="300" y="115" text-anchor="middle" class="ts">10 ms</text><text x="520" y="115" text-anchor="middle" class="ts">20 ms</text><text x="740" y="115" text-anchor="middle" class="ts">30 ms</text>
+        <text x="190" y="145" text-anchor="middle" class="ts">A: read() blocks</text>
+        <text x="190" y="161" text-anchor="middle" class="ts">voluntary</text>
+        <text x="370" y="145" text-anchor="middle" class="ts">tick: B used its share</text>
+        <text x="370" y="161" text-anchor="middle" class="ts">involuntary (preempted)</text>
+        <text x="510" y="145" text-anchor="middle" class="ts">data for A arrives:</text>
+        <text x="510" y="161" text-anchor="middle" class="ts">A wakes, preempts C</text>
+        <text x="570" y="190" text-anchor="middle" class="ts">A blocks again</text>
+        <g class="ln dash"><line x1="190" y1="80" x2="190" y2="132"/><line x1="370" y1="80" x2="370" y2="132"/><line x1="510" y1="80" x2="510" y2="132"/><line x1="570" y1="80" x2="570" y2="178"/></g>
+        <text x="20" y="225" class="ts">A is interactive (short bursts, mostly sleeping) and gets the CPU quickly whenever it wakes. B and C are CPU hogs that share the rest.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <h2 id="switch">3. The context switch</h2>
+  <p>Switching from task A to task B on a CPU means: save A's registers (including the instruction pointer and stack pointer) into A's kernel structures, switch to B's kernel stack, and, if B is in a different process, switch the page tables to B's address space (the memory guide's CR3 register on x86). Then restore B's registers and return into B wherever it last stopped. Threads of the same process skip the page-table switch, which is one reason thread switches are cheaper.</p>
+  <p>The direct cost is a few microseconds at most. The <strong>indirect</strong> cost is often larger: B's data probably isn't in the CPU caches and TLB anymore, so B runs slower for a while as it warms them back up. That's why the scheduler doesn't switch every microsecond, and why it prefers to keep a task on the same CPU.</p>
+  <p>You can see the counts for any process in <code>/proc/&lt;pid&gt;/status</code>: <code>voluntary_ctxt_switches</code> (it blocked: typical of I/O-bound or interactive tasks) and <code>nonvoluntary_ctxt_switches</code> (it was preempted: a sign of CPU contention). The system-wide total is the <code>ctxt</code> line in <code>/proc/stat</code>, and the <code>cs</code> column in <code>vmstat</code>.</p>
+
+  <h2 id="classes">4. Scheduling classes: a strict hierarchy</h2>
+  <p>Every task belongs to a scheduling <strong>policy</strong>, and policies are grouped into <strong>classes</strong>. When a CPU picks the next task, it asks the classes in strict order and takes the first one that has something runnable. A lower class runs only when every higher class has nothing to do on that CPU.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 290" role="img" aria-label="Classes from highest to lowest: stop (kernel internal), deadline (SCHED_DEADLINE), real-time (SCHED_FIFO and SCHED_RR, priorities 99 down to 1), fair (SCHED_NORMAL also called SCHED_OTHER, and SCHED_BATCH, nice -20 to 19), idle class (SCHED_IDLE tasks run only when nothing else wants the CPU), and finally the per-CPU idle task.">
+        <defs>
+          <marker id="c1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="80" y="15" width="600" height="36" rx="5" class="box"/><text x="100" y="38" class="t">stop</text><text x="660" y="38" text-anchor="end" class="ts">kernel internal (CPU hotplug, migration)</text>
+        <rect x="80" y="58" width="600" height="36" rx="5" class="box-w"/><text x="100" y="81" class="t">deadline</text><text x="660" y="81" text-anchor="end" class="ts">SCHED_DEADLINE: runtime / deadline / period</text>
+        <rect x="80" y="101" width="600" height="46" rx="5" class="box-w"/><text x="100" y="122" class="t">real-time</text><text x="100" y="139" class="ts">SCHED_FIFO, SCHED_RR</text><text x="660" y="130" text-anchor="end" class="ts">priority 99 (highest) … 1</text>
+        <rect x="80" y="154" width="600" height="46" rx="5" class="box-a"/><text x="100" y="175" class="t">fair</text><text x="100" y="192" class="ts">SCHED_NORMAL (a.k.a. OTHER), SCHED_BATCH</text><text x="660" y="183" text-anchor="end" class="ts">almost everything · nice −20 … 19</text>
+        <rect x="80" y="207" width="600" height="36" rx="5" class="box"/><text x="100" y="230" class="t">SCHED_IDLE</text><text x="660" y="230" text-anchor="end" class="ts">tiny weight; runs when the CPU is otherwise free</text>
+        <rect x="80" y="250" width="600" height="30" rx="5" class="box"/><text x="100" y="270" class="t">idle task</text><text x="660" y="270" text-anchor="end" class="ts">halts the CPU to save power</text>
+        <line x1="40" y1="20" x2="40" y2="275" class="ln" marker-end="url(#c1)"/>
+        <text x="30" y="150" text-anchor="middle" class="ts" transform="rotate(-90 30 150)">asked in this order</text>
+      </svg>
+    </div>
+    <figcaption><code>chrt -p &lt;pid&gt;</code> shows a task's policy; <code>ps -o cls</code> shows it as TS (normal), B (batch), IDL, FF (FIFO), RR or DLN.</figcaption>
+  </figure>
+
+  <p>The hierarchy explains the most important rule of real-time scheduling: a runnable SCHED_FIFO task at any priority beats every normal task, regardless of nice values, until it blocks. Nearly everything on your system runs in the fair class, so that's where we go next.</p>
+
+  <h2 id="fair">5. Fair scheduling: virtual runtime</h2>
+  <p>Imagine an ideal CPU that could run all N runnable tasks <em>at the same time</em>, each at 1/N speed. That's perfectly fair, but impossible on real hardware, which runs one task per core at a time. The fair scheduler (CFS, introduced in Linux 2.6.23 in 2007) approximates the ideal with one bookkeeping trick:</p>
+  <p>Each task has a <strong>virtual runtime</strong>, <code>vruntime</code>: how much CPU time it has had, scaled by its weight. The rule is simply: <strong>run the task with the smallest vruntime</strong>. As it runs, its vruntime grows; soon another task has the smallest, and the scheduler switches. Over time, everyone's vruntime stays close together, which means everyone got their fair share.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 270" role="img" aria-label="Three tasks on a vruntime number line. The scheduler always picks the leftmost (smallest vruntime). A newly woken task that slept a long time is placed near the current minimum, so it runs soon but cannot hoard CPU. A heavier (lower nice) task's vruntime advances more slowly per real millisecond, so it gets picked more often and receives more real CPU time.">
+        <defs>
+          <marker id="c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="c2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="20" y="25" class="th">vruntime (virtual ms) →</text>
+        <line x1="40" y1="70" x2="740" y2="70" class="ln" marker-end="url(#c2)"/>
+        <circle cx="180" cy="70" r="16" class="box-a"/><text x="180" y="75" text-anchor="middle" class="t">A</text>
+        <circle cx="300" cy="70" r="16" class="box"/><text x="300" y="75" text-anchor="middle" class="t">B</text>
+        <circle cx="430" cy="70" r="16" class="box"/><text x="430" y="75" text-anchor="middle" class="t">C</text>
+        <text x="180" y="110" text-anchor="middle" class="ts">smallest → runs next</text>
+        <path d="M180,50 C230,20 260,20 290,45" class="la" marker-end="url(#c2a)"/>
+        <text x="235" y="18" text-anchor="middle" class="ts">after running a bit, A moves right</text>
+        <text x="20" y="160" class="th">how fast vruntime grows per real ms of CPU</text>
+        <text x="40" y="192" class="t">nice 0  (weight 1024)</text>
+        <rect x="260" y="178" width="150" height="20" rx="3" class="box"/><text x="420" y="193" class="ts">1.0 virtual ms per real ms</text>
+        <text x="40" y="222" class="t">nice 5  (weight 335)</text>
+        <rect x="260" y="208" width="459" height="20" rx="3" class="box-w"/><text x="270" y="223" class="ts">3.06 virtual ms per real ms</text>
+        <text x="40" y="252" class="t">nice −5 (weight 3121)</text>
+        <rect x="260" y="238" width="49" height="20" rx="3" class="box-a"/><text x="320" y="253" class="ts">0.33 virtual ms per real ms</text>
+      </svg>
+    </div>
+    <figcaption>vruntime advances by <code>real_time × 1024 / weight</code>. A heavy task "ages" slowly in virtual time, so it stays leftmost longer and gets more real CPU. (The nice 5 bar is 3.06× longer than nice 0's.)</figcaption>
+  </figure>
+
+  <p>Three details make this work in practice:</p>
+  <ul>
+    <li><strong>Sleepers don't bank credit.</strong> A task that slept for an hour would have a tiny vruntime and could then hog the CPU for ages. So when a task wakes up, its vruntime is placed near the current minimum on that runqueue. It runs soon (good for interactivity) but can't monopolise.</li>
+    <li><strong>Interactivity comes for free.</strong> An editor or shell runs for microseconds and then sleeps, so its vruntime barely grows. Whenever it wakes, it's at or near the left edge and gets the CPU almost immediately. No special "interactive task" detection is needed.</li>
+    <li><strong>A minimum slice.</strong> To protect throughput, a task isn't preempted the instant another's vruntime is a hair smaller; it gets at least a small slice (around 3 ms by default on current kernels; it scales with the number of CPUs).</li>
+  </ul>
+  <p>The runnable tasks are kept in a red-black tree sorted by vruntime, so finding the leftmost is fast even with thousands of runnable tasks.</p>
+
+  <h2 id="nice">6. nice is a weight</h2>
+  <p>The <strong>nice value</strong> runs from −20 (least nice to others: most CPU) to +19 (nicest: least CPU). Default is 0. It doesn't put tasks in separate queues; it sets the task's <strong>weight</strong>. The kernel's table is built so that <strong>each nice step changes the weight by about 1.25×</strong>, which works out to roughly a 10% shift in CPU share between two competing tasks per step.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>nice</th><th>−20</th><th>−10</th><th>−5</th><th>0</th><th>1</th><th>5</th><th>10</th><th>15</th><th>19</th></tr></thead>
+    <tbody><tr><td>weight</td><td>88761</td><td>9548</td><td>3121</td><td><strong>1024</strong></td><td>820</td><td>335</td><td>110</td><td>36</td><td>15</td></tr></tbody>
+  </table></div>
+  <p><strong>Worked example.</strong> Two CPU-bound tasks share one core: A at nice 0 (1024), B at nice 10 (110). A gets 1024 / (1024 + 110) = <strong>90.3%</strong>, B gets 110 / 1134 = <strong>9.7%</strong>. Add a third task C at nice 0: total weight 2158, so A and C get 47.5% each and B gets 5.1%. Shares are <em>relative</em>: nice only matters when tasks compete for the same CPU. A nice 19 task alone on an idle core still gets 100% of it. You'll verify these numbers in lab exercise 4.</p>
+  <p>Commands:</p>
+<pre>nice -n 10 make -j8          <span class="c"># start with nice 10 (default for 'nice' alone: +10)</span>
+renice -n 15 -p 1234         <span class="c"># change a running process (all its threads: use -p on the PID)</span>
+ps -o pid,ni,cls,comm -p 1234
+top                          <span class="c"># NI column; PR = 20 + nice for normal tasks</span></pre>
+  <p><strong>Permissions:</strong> any user can make their own processes <em>nicer</em> (raise the number). Lowering it, even back to where it was, needs root or <code>CAP_SYS_NICE</code>, or an allowance through <code>RLIMIT_NICE</code> (<code>ulimit -e</code>, set in <code>/etc/security/limits.conf</code>). Otherwise a user could make everything they run nice −20 and starve everyone else. Break-it challenge B shows the "one-way door".</p>
+  <p>Related: <code>ionice</code> sets an I/O priority for disk schedulers that support it (Day 10), and <code>SCHED_BATCH</code> (<code>chrt -b 0 cmd</code>) marks a task as CPU-bound and non-interactive, so it's preempted less eagerly by wakeups.</p>
+
+  <h2 id="eevdf">7. From CFS to EEVDF</h2>
+  <p>In Linux <strong>6.6</strong> (late 2023), the fair class's core algorithm was replaced by <strong>EEVDF</strong>, "Earliest Eligible Virtual Deadline First", based on a 1995 research paper. It keeps the same weights, the same nice values and the same goal (proportional sharing). What changed is <em>how it picks</em> among tasks, to fix CFS's weak spot: latency for tasks that need short, timely bursts.</p>
+  <ul>
+    <li><strong>Lag.</strong> For each task, the scheduler tracks how much CPU it has received compared with what it ideally should have. A task with positive lag is owed time and is <em>eligible</em>; a task with negative lag got ahead and must wait.</li>
+    <li><strong>Virtual deadline.</strong> Each eligible task gets a deadline: roughly "now + its requested slice, scaled by weight". Among eligible tasks, the one with the <em>earliest</em> deadline runs.</li>
+    <li><strong>Why it helps:</strong> a task that asks for a short slice gets an earlier deadline and is picked sooner, without getting more total CPU. Latency and share are separated. CFS needed a pile of special heuristics to approximate this; EEVDF does it by design.</li>
+  </ul>
+  <p>Which one do you have? Check <code>uname -r</code>: <strong>6.6 or newer means EEVDF</strong> (Ubuntu 24.04 with 6.8, current Fedora, Debian 13). Debian 12's 6.1 kernel still uses CFS. For everything in this lesson and the lab (vruntime, weights, nice percentages), the two behave the same. Many docs, and some <code>/proc</code> field names, still say "CFS" for the fair class in general.</p>
+
+  <h2 id="rt">8. Real-time: FIFO, RR and deadline</h2>
+  <p>"Real-time" here means <em>predictable</em>, not fast: a task must run within a bounded time after it becomes ready. Audio servers, industrial control, robotics, some trading systems.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Policy</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><td><code>SCHED_FIFO</code></td><td>Static priority 1–99. The highest-priority runnable task runs <strong>until it blocks or yields</strong>; no time slicing. Equal priorities run in arrival order.</td></tr>
+      <tr><td><code>SCHED_RR</code></td><td>Like FIFO, but tasks of <em>equal</em> priority take turns in fixed time slices (100 ms by default).</td></tr>
+      <tr><td><code>SCHED_DEADLINE</code></td><td>Task declares "I need <em>runtime</em> µs every <em>period</em> µs, finished by <em>deadline</em>". The kernel admits it only if all such promises can be kept, then schedules Earliest Deadline First. Highest of all user-visible classes.</td></tr>
+    </tbody>
+  </table></div>
+  <p>This is powerful and dangerous. A buggy FIFO task in an infinite loop never blocks, so on its CPU, nothing in the fair class runs: not your shell, not <code>kill</code>. Linux has a safety net, <strong>RT throttling</strong>: by default real-time tasks may use at most 950,000 µs of every 1,000,000 µs (<code>/proc/sys/kernel/sched_rt_runtime_us</code> and <code>sched_rt_period_us</code>), leaving 5% for normal tasks so an admin can still log in and kill it. (Newer kernels implement this reserve with a "deadline server" for the fair class, but the idea and the sysctls are the same.)</p>
+  <p>Setting RT policies needs root, <code>CAP_SYS_NICE</code>, or an <code>RLIMIT_RTPRIO</code> allowance. Audio setups typically grant the <code>audio</code> group a limited rtprio, or use <code>rtkit</code>, a small service that hands out RT priority safely on request (PipeWire uses it).</p>
+<pre>chrt -p 1234                   <span class="c"># show policy and priority</span>
+chrt -m                        <span class="c"># min/max priority for each policy</span>
+sudo chrt -f 50 ./control-loop <span class="c"># start under SCHED_FIFO priority 50</span>
+sudo chrt -r -p 20 1234        <span class="c"># switch a running task to SCHED_RR 20</span>
+chrt -i 0 ./indexer            <span class="c"># SCHED_IDLE: no root needed</span></pre>
+  <p>Truly hard real-time also needs a kernel where almost all code can be preempted. That's <strong>PREEMPT_RT</strong>, merged into mainline Linux in 6.12 after nearly 20 years out of tree. Ubuntu offers a real-time kernel through Ubuntu Pro; check yours with <code>uname -v</code>, which says <code>PREEMPT_RT</code> on such kernels and <code>PREEMPT_DYNAMIC</code> on most desktop kernels.</p>
+
+  <h2 id="smp">9. Many CPUs: balancing and affinity</h2>
+  <p>With a runqueue per CPU, two questions arise: which CPU should a waking task go to, and what if one CPU has 6 tasks while its neighbour has none? The scheduler periodically <strong>load balances</strong>, pulling tasks from busy to idle CPUs. It does this through a hierarchy of <strong>scheduling domains</strong> that mirror the hardware:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 240" role="img" aria-label="Topology: two NUMA nodes, each with a memory bank and two cores; each core has two hardware threads (SMT). Moving a task between SMT siblings is nearly free (shared L1/L2), between cores on one socket costs cache warmth, and between NUMA nodes is most expensive because memory becomes remote. Balancing happens often at low levels and rarely at high levels.">
+        <rect x="15" y="15" width="355" height="210" rx="8" class="box"/>
+        <text x="30" y="38" class="th">NUMA node 0</text>
+        <rect x="390" y="15" width="355" height="210" rx="8" class="box"/>
+        <text x="405" y="38" class="th">NUMA node 1</text>
+        <g>
+          <rect x="30" y="55" width="155" height="100" rx="6" class="box-a"/><text x="107" y="75" text-anchor="middle" class="t">core 0 · L1/L2</text>
+          <rect x="42" y="88" width="62" height="50" rx="4" class="box"/><text x="73" y="118" text-anchor="middle" class="t">cpu0</text>
+          <rect x="112" y="88" width="62" height="50" rx="4" class="box"/><text x="143" y="118" text-anchor="middle" class="t">cpu1</text>
+          <rect x="200" y="55" width="155" height="100" rx="6" class="box-a"/><text x="277" y="75" text-anchor="middle" class="t">core 1 · L1/L2</text>
+          <rect x="212" y="88" width="62" height="50" rx="4" class="box"/><text x="243" y="118" text-anchor="middle" class="t">cpu2</text>
+          <rect x="282" y="88" width="62" height="50" rx="4" class="box"/><text x="313" y="118" text-anchor="middle" class="t">cpu3</text>
+          <rect x="30" y="165" width="325" height="24" rx="4" class="box-w"/><text x="192" y="182" text-anchor="middle" class="ts">shared L3 · local RAM</text>
+        </g>
+        <g>
+          <rect x="405" y="55" width="155" height="100" rx="6" class="box-a"/><text x="482" y="75" text-anchor="middle" class="t">core 2 · L1/L2</text>
+          <rect x="417" y="88" width="62" height="50" rx="4" class="box"/><text x="448" y="118" text-anchor="middle" class="t">cpu4</text>
+          <rect x="487" y="88" width="62" height="50" rx="4" class="box"/><text x="518" y="118" text-anchor="middle" class="t">cpu5</text>
+          <rect x="575" y="55" width="155" height="100" rx="6" class="box-a"/><text x="652" y="75" text-anchor="middle" class="t">core 3 · L1/L2</text>
+          <rect x="587" y="88" width="62" height="50" rx="4" class="box"/><text x="618" y="118" text-anchor="middle" class="t">cpu6</text>
+          <rect x="657" y="88" width="62" height="50" rx="4" class="box"/><text x="688" y="118" text-anchor="middle" class="t">cpu7</text>
+          <rect x="405" y="165" width="325" height="24" rx="4" class="box-w"/><text x="567" y="182" text-anchor="middle" class="ts">shared L3 · local RAM</text>
+        </g>
+        <text x="380" y="215" text-anchor="middle" class="ts">move cost: SMT sibling ≈ free · other core = cold L1/L2 · other node = remote memory</text>
+      </svg>
+    </div>
+    <figcaption>A typical laptop is a single node with 4–16 cores, often two hardware threads (SMT/Hyper-Threading) each. Intel's hybrid chips add another twist: fast P-cores and efficient E-cores, which the scheduler treats as having different capacities.</figcaption>
+  </figure>
+
+  <p>You can override placement with <strong>CPU affinity</strong>: the set of CPUs a task may run on. It's inherited across fork and exec.</p>
+<pre>taskset -cp 1234              <span class="c"># show affinity list of PID 1234, e.g. "0-7"</span>
+taskset -c 2,3 ./benchmark    <span class="c"># start pinned to CPUs 2 and 3</span>
+taskset -cp 0 1234            <span class="c"># move a running task to CPU 0 only</span>
+ps -o pid,psr,comm -p 1234    <span class="c"># PSR = the CPU it last ran on</span></pre>
+  <p>Pinning is useful for benchmarks (repeatable results), for latency-critical work (keep it on a quiet core, warm caches), and with NUMA (keep a task near its memory). It can also hurt: pin two busy tasks to one CPU and they'll share it while other cores sit idle. At larger scale, the same idea is applied with <strong>cpusets</strong> in cgroups (containers limited to certain cores, Day 21) and kernel boot options like <code>isolcpus=</code> that keep the general scheduler off chosen cores entirely.</p>
+
+  <h2 id="measure">10. Measuring scheduler behaviour</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Question</th><th>Where to look</th></tr></thead>
+    <tbody>
+      <tr><td>Are tasks waiting for CPU?</td><td><code>vmstat 1</code>, column <code>r</code> (runnable tasks). Consistently more than the number of CPUs means CPU saturation. Load average (Day 4) mixes this with D-state tasks.</td></tr>
+      <tr><td>How much is each process getting?</td><td><code>top</code> / <code>htop</code> %CPU (over 100% = more than one core); <code>pidstat 1</code> from <code>sysstat</code>.</td></tr>
+      <tr><td>Is a process being starved or preempted a lot?</td><td><code>nonvoluntary_ctxt_switches</code> in <code>/proc/&lt;pid&gt;/status</code>; <code>/proc/&lt;pid&gt;/schedstat</code> (field 2 = nanoseconds spent <em>waiting</em> on a runqueue).</td></tr>
+      <tr><td>The scheduler's own view of a task</td><td><code>/proc/&lt;pid&gt;/sched</code>: vruntime, total runtime, switches, policy, prio, weight (on kernels with scheduler debugging, which Ubuntu and Fedora have).</td></tr>
+      <tr><td>Where is time stolen?</td><td><code>top</code>'s <code>st</code> ("steal") on a VM: time the hypervisor gave your vCPU to someone else.</td></tr>
+      <tr><td>Exact scheduling latencies</td><td><code>perf sched record</code> + <code>perf sched latency</code>; eBPF <code>runqlat</code> (Day 26–27).</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>Autogroup.</strong> With <code>/proc/sys/kernel/sched_autogroup_enabled</code> = 1, tasks in the root CPU cgroup are grouped by session (roughly: per terminal), and the fair scheduler first shares CPU <em>between groups</em>, then within them. So <code>make -j32</code> in one terminal doesn't drown out your editor in another. Side effect: nice values only compete <em>within</em> a group. If <code>nice 19</code> seems useless against a hog started in another terminal, this is why; adjust the group's weight via <code>/proc/&lt;pid&gt;/autogroup</code>.</li>
+    <li><strong>cgroups do the same, explicitly.</strong> systemd puts services and user sessions into cgroups; <code>CPUWeight=</code> (proportional, like nice for whole groups) and <code>CPUQuota=</code> (a hard cap, e.g. 20% of one CPU) apply to everything inside. This is how containers get "0.5 CPU" limits. Lab exercise 10 tries a quota; Day 21 covers the mechanism.</li>
+    <li><strong>Hard caps cause throttling.</strong> A container with <code>cpu.max</code> = 50ms per 100ms that uses its 50 ms in a burst of 8 threads at once is frozen for the rest of the period: a classic source of mysterious tail latency in Kubernetes. Look for <code>nr_throttled</code> in <code>cpu.stat</code>.</li>
+    <li><strong>sched_ext</strong> (Linux 6.12+) lets you load an entire scheduling policy as an eBPF program at runtime, and fall back safely to the built-in one if it misbehaves. Used for gaming-oriented and data-centre-specific schedulers. If <code>/sys/kernel/sched_ext</code> exists, your kernel supports it.</li>
+    <li><strong>Preemption models.</strong> Kernels can be built "no forced preemption" (servers, throughput), "voluntary", "full" (desktops, latency) or "lazy" (new: full-preemption latency with fewer pointless switches). With <code>PREEMPT_DYNAMIC</code>, you pick at boot with <code>preempt=none|voluntary|full</code>.</li>
+    <li><strong>Tickless operation.</strong> Idle CPUs stop the periodic timer tick to save power (<code>NO_HZ_IDLE</code>), and with <code>nohz_full=</code> even busy, isolated CPUs running one task can go nearly tick-free, which matters for HPC and low-latency trading.</li>
+    <li><strong>Threads get scheduled, not processes.</strong> Everything above applies per task (thread, Day 4). A 16-thread program can use 16 cores. <code>nice</code> via <code>renice -p</code> applies to all threads of the process; the raw <code>setpriority()</code> syscall applies per thread on Linux.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>The scheduler shares CPUs among runnable (R) tasks, trading off fairness, latency, throughput, priority and placement.</li>
+    <li>It runs when a task blocks (voluntary switch), at ticks and wakeups (preemption, involuntary switch). Per-CPU runqueues.</li>
+    <li>Classes in strict order: stop &gt; deadline &gt; real-time (FIFO/RR 99…1) &gt; fair (normal/batch) &gt; idle.</li>
+    <li>Fair class: run the task with the smallest weighted virtual runtime. Since 6.6 the pick uses EEVDF (lag + virtual deadlines); same weights.</li>
+    <li>nice −20…19 sets a weight; each step ≈ 1.25×, ≈ 10% share shift. Shares are relative and only matter under contention. Lowering nice needs privilege.</li>
+    <li>RT tasks beat all normal tasks until they block; throttling reserves 5% for the rest.</li>
+    <li>Affinity (<code>taskset</code>) pins tasks; load balancing follows the cache/NUMA topology.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. Two CPU-bound processes share one core, nice 0 and nice 5. What share does each get?</summary><p>Weights 1024 and 335. 1024/1359 ≈ <strong>75%</strong> and 335/1359 ≈ <strong>25%</strong>.</p></details>
+  <details><summary>2. You run a backup with <code>nice -n 19</code> on an otherwise idle 8-core server. How much CPU can it use?</summary><p>All of it, up to 8 cores' worth if it's multi-threaded. Nice only changes shares under contention; with no competitors, a weight of 15 out of a total of 15 is still 100%.</p></details>
+  <details><summary>3. Why does a text editor stay responsive while 8 compile jobs saturate all cores, even though all are nice 0?</summary><p>The editor sleeps almost all the time, so its virtual runtime barely grows. When a keypress wakes it, it's placed near the left edge of the runqueue (and under EEVDF has positive lag and an early deadline), so it's picked almost immediately, runs for microseconds and sleeps again.</p></details>
+  <details><summary>4. A process has a huge <code>nonvoluntary_ctxt_switches</code> count and few voluntary ones. What does that suggest?</summary><p>It's CPU-bound and keeps getting preempted because other runnable tasks compete for its CPU. Few voluntary switches means it rarely blocks on I/O.</p></details>
+  <details><summary>5. A SCHED_FIFO priority 1 task and a nice −20 normal task are both runnable on one CPU. Which runs?</summary><p>The FIFO task, always. Real-time is a higher class than fair; nice only orders tasks within the fair class. The nice −20 task gets only what RT throttling leaves over (about 5%) while the FIFO task stays runnable.</p></details>
+  <details><summary>6. You <code>renice -n 10</code> your own process, then try <code>renice -n 0</code> and get "Permission denied". Why?</summary><p>Unprivileged users may only increase nice. Going back down counts as raising priority, which needs root, CAP_SYS_NICE or an RLIMIT_NICE allowance.</p></details>
+  <details><summary>7. Your benchmark results vary by 20% between runs on a laptop. Name two scheduler-related causes and a mitigation.</summary><p>Task migrations between cores (cold caches, possibly P-cores vs E-cores on hybrid CPUs) and competition from background tasks. Pin the benchmark with <code>taskset</code> to fixed cores, close background load, and run several repetitions. (CPU frequency scaling and thermal throttling also matter; Day 25.)</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: make CPUs fight, then referee</h2>
+    <p>You'll start CPU hogs (<code>yes &gt; /dev/null</code>, harmless, just busy). Most exercises pin them to <strong>CPU 0 only</strong> with <code>taskset</code>, so the rest of your machine stays responsive and the numbers are clean. Exercises 8 and 10 use <code>sudo</code> for a strictly time-limited (10–15 s) real-time and quota test; they're optional. Everything else needs no root. Expect your laptop fan to spin up briefly. Sample outputs from Ubuntu 24.04 (kernel 6.8, EEVDF) on an 8-thread laptop.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day07 &amp;&amp; cd ~/linux-lab/day07
+<span class="p">$ </span>hogs() { jobs -p | xargs -r kill 2&gt;/dev/null; }   <span class="c"># helper: kill this shell's background jobs</span></pre>
+
+    <div class="ex"><h3>1. Know your CPUs and your scheduler <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>nproc
+<span class="p">$ </span>lscpu | grep -E '^(Model name|CPU\(s\)|Thread\(s\) per core|Core\(s\) per socket|Socket\(s\)|NUMA node\(s\))'
+<span class="p">$ </span>uname -r; uname -v
+<span class="p">$ </span>cat /proc/sys/kernel/sched_autogroup_enabled
+<span class="p">$ </span>ls -d /sys/kernel/sched_ext 2&gt;/dev/null || echo "no sched_ext"</pre>
+<pre class="out">8
+Model name:            11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz
+CPU(s):                8
+Thread(s) per core:    2
+Core(s) per socket:    4
+Socket(s):             1
+NUMA node(s):          1
+6.8.0-47-generic
+#47-Ubuntu SMP PREEMPT_DYNAMIC Fri Sep 27 21:40:26 UTC 2024
+1
+no sched_ext</pre>
+      <p><strong>Look for:</strong> 8 logical CPUs = 4 cores × 2 threads. Kernel 6.8 ≥ 6.6, so the fair class uses EEVDF. <code>PREEMPT_DYNAMIC</code> means the preemption model is chosen at boot. Fedora's newer kernel will likely show <code>/sys/kernel/sched_ext</code>.</p>
+    </div>
+
+    <div class="ex"><h3>2. Count context switches <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>a=$(awk '/^ctxt/{print $2}' /proc/stat); sleep 1; b=$(awk '/^ctxt/{print $2}' /proc/stat); echo "$((b-a)) context switches in 1 s"
+<span class="p">$ </span>grep ctxt /proc/$$/status
+<span class="p">$ </span>taskset -c 0 yes &gt; /dev/null &amp; y1=$!
+<span class="p">$ </span>sleep 3; grep ctxt /proc/$y1/status
+<span class="p">$ </span>taskset -c 0 yes &gt; /dev/null &amp; y2=$!
+<span class="p">$ </span>sleep 3; grep ctxt /proc/$y1/status; hogs</pre>
+<pre class="out">3871 context switches in 1 s
+voluntary_ctxt_switches:	512
+nonvoluntary_ctxt_switches:	4
+voluntary_ctxt_switches:	1
+nonvoluntary_ctxt_switches:	9
+voluntary_ctxt_switches:	1
+nonvoluntary_ctxt_switches:	1043</pre>
+      <p><strong>Look for:</strong> your shell is almost all <em>voluntary</em> switches (it sleeps waiting for you). A lone <code>yes</code> on CPU 0 barely switches at all. Once a second hog shares CPU 0, the first one's <em>non-voluntary</em> count shoots up: it's being preempted every few milliseconds to share. That's contention made visible.</p>
+    </div>
+
+    <div class="ex"><h3>3. Runnable queue vs CPUs <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>for i in $(seq 1 $(( $(nproc) + 4 ))); do yes &gt; /dev/null &amp; done
+<span class="p">$ </span>vmstat 1 4
+<span class="p">$ </span>hogs; sleep 2; vmstat 1 2</pre>
+<pre class="out">procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
+ r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st
+13  0      0 6102344 312040 4801224    0    0     3    21 6210 4412 99  1  0  0  0
+12  0      0 6101980 312040 4801260    0    0     0     0 6355 4390 99  1  0  0  0
+12  0      0 6101980 312048 4801260    0    0     0    36 6298 4501 99  1  0  0  0
+ 1  0      0 6102660 312048 4801264    0    0     0     0  812 1210  2  1 97  0  0</pre>
+      <p>This briefly uses all your cores (no pinning here, on purpose), for a few seconds. <strong>Look for:</strong> <code>r</code> ≈ 12 runnable tasks with only 8 CPUs: 4 are always waiting their turn. <code>us</code> 99 means user-space work is consuming the CPUs. After <code>hogs</code>, <code>r</code> drops to ~1 and <code>id</code> (idle) returns. (The first vmstat line is an average since boot; ignore it.)</p>
+    </div>
+
+    <div class="ex"><h3>4. nice, measured: the 90/10 split <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>taskset -c 0 yes &gt; /dev/null &amp; a=$!
+<span class="p">$ </span>taskset -c 0 nice -n 10 yes &gt; /dev/null &amp; b=$!
+<span class="p">$ </span>top -b -d 5 -n 2 -p $a,$b | tail -3</pre>
+<pre class="out">    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+  53110 sam       20   0    8236   1792   1664 R  90.2   0.0   0:09.71 yes
+  53111 sam       30  10    8236   1920   1792 R   9.8   0.0   0:01.06 yes</pre>
+      <p>Exactly the worked example: weights 1024 vs 110 → 90.3% / 9.7%. Note <code>PR</code> = 20 + NI. Now change it live and predict before you look:</p>
+<pre><span class="p">$ </span>renice -n 5 -p $a
+<span class="p">$ </span>top -b -d 5 -n 2 -p $a,$b | tail -2</pre>
+<pre class="out">53110 (process ID) old priority 0, new priority 5
+  53110 sam       25   5    8236   1792   1664 R  75.2   0.0   0:13.88 yes
+  53111 sam       30  10    8236   1920   1792 R  24.6   0.0   0:02.29 yes</pre>
+      <details><summary>Check your prediction</summary><p>nice 5 (335) vs nice 10 (110): 335/445 = 75.3% and 24.7%. Only the <em>difference</em> of 5 steps matters, the same 75/25 as nice 0 vs nice 5 (quiz question 1). Shares are relative.</p></details>
+      <p>Leave both running for exercise 5.</p>
+    </div>
+
+    <div class="ex"><h3>5. Look inside the scheduler's bookkeeping <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>for p in $a $b; do echo "== $p nice $(ps -o ni= -p $p)"; grep -E 'se\.(vruntime|sum_exec_runtime)|nr_switches|se\.load\.weight|^prio|^policy' /proc/$p/sched; done
+<span class="p">$ </span>hogs</pre>
+<pre class="out">== 53110 nice 5
+se.vruntime                                  :         31842.531407
+se.sum_exec_runtime                          :         15113.640215
+nr_switches                                  :                 2611
+se.load.weight                               :               343040
+policy                                       :                    0
+prio                                         :                  125
+== 53111 nice 10
+se.vruntime                                  :         31843.107992
+se.sum_exec_runtime                          :          2941.302871
+nr_switches                                  :                 2602
+se.load.weight                               :               112640
+policy                                       :                    0
+prio                                         :                  130</pre>
+      <p>Times are in milliseconds. <strong>Look for:</strong> the two <strong>vruntimes are almost identical</strong>, while the real CPU time (<code>sum_exec_runtime</code>) differs about 5×. That is the fair scheduler's entire idea in two numbers: equal virtual time, unequal real time, in proportion to weight. <code>se.load.weight</code> is the table weight × 1024 (kernel fixed-point: 335 × 1024 = 343040). <code>prio</code> 120 + nice is the kernel's internal number. (If <code>/proc/&lt;pid&gt;/sched</code> doesn't exist, your kernel lacks scheduler debug info; skip.)</p>
+    </div>
+
+    <div class="ex"><h3>6. Affinity and migration <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>taskset -cp $$
+<span class="p">$ </span>yes &gt; /dev/null &amp; f=$!
+<span class="p">$ </span>for i in 1 2 3 4 5 6; do printf '%s ' "$(ps -o psr= -p $f)"; sleep 1; done; echo
+<span class="p">$ </span>taskset -cp 3 $f
+<span class="p">$ </span>for i in 1 2 3; do printf '%s ' "$(ps -o psr= -p $f)"; sleep 1; done; echo; hogs</pre>
+<pre class="out">pid 48213's current affinity list: 0-7
+  5   5   2   2   2   6
+pid 53140's current affinity list: 0-7
+pid 53140's new affinity list: 3
+  3   3   3</pre>
+      <p><strong>Look for:</strong> unpinned, the scheduler may move the hog between CPUs (or keep it in one place for a long time; both are normal). After pinning, it stays on CPU 3. Run <code>top</code> and press <kbd>1</kbd> during the pinned phase: one CPU at 100%, the rest idle.</p>
+    </div>
+
+    <div class="ex"><h3>7. Scheduling policies without root <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>chrt -p $$
+<span class="p">$ </span>chrt -m
+<span class="p">$ </span>taskset -c 0 yes &gt; /dev/null &amp; n=$!
+<span class="p">$ </span>taskset -c 0 chrt -i 0 yes &gt; /dev/null &amp; i=$!
+<span class="p">$ </span>ps -o pid,cls,ni,comm -p $n,$i
+<span class="p">$ </span>top -b -d 5 -n 2 -p $n,$i | tail -2; hogs</pre>
+<pre class="out">pid 48213's current scheduling policy: SCHED_OTHER
+pid 48213's current scheduling priority: 0
+SCHED_OTHER min/max priority	: 0/0
+SCHED_FIFO min/max priority	: 1/99
+SCHED_RR min/max priority	: 1/99
+SCHED_BATCH min/max priority	: 0/0
+SCHED_IDLE min/max priority	: 0/0
+SCHED_DEADLINE min/max priority	: 0/0
+    PID CLS  NI COMMAND
+  53150 TS    0 yes
+  53151 IDL   0 yes
+  53150 sam       20   0    8236   1792   1664 R  99.6   0.0   0:09.95 yes
+  53151 sam       20   0    8236   1920   1792 R   0.4   0.0   0:00.04 yes</pre>
+      <p><strong>Look for:</strong> SCHED_IDLE's weight (3) is far below even nice 19 (15): it gets crumbs while anything normal wants the CPU, but would take 100% of an idle CPU. Perfect for indexers, background builds, or <code>folding@home</code>-style work. Try <code>chrt -i 0 yes</code> without pinning on a quiet machine: it gets a full core.</p>
+    </div>
+
+    <div class="ex"><h3>8. Real-time beats everything (optional, sudo, 10 seconds) <label><input type="checkbox" id="ex8"> done</label></h3>
+      <p>Needs at least 2 CPUs (<code>nproc</code>). The RT task is pinned to CPU 0 and killed by <code>timeout</code> after 10 s; RT throttling keeps 5% of CPU 0 for others even during that time.</p>
+<pre><span class="p">$ </span>cat /proc/sys/kernel/sched_rt_runtime_us /proc/sys/kernel/sched_rt_period_us
+<span class="p">$ </span>sudo -v                    <span class="c"># enter your password now, so the background sudo won't wait for it</span>
+<span class="p">$ </span>taskset -c 0 yes &gt; /dev/null &amp; n=$!
+<span class="p">$ </span>sudo taskset -c 0 chrt -f 10 timeout 10 yes &gt; /dev/null &amp;
+<span class="p">$ </span>sleep 2; ps -o pid,cls,rtprio,ni,%cpu,comm -C yes
+<span class="p">$ </span>top -b -d 5 -n 2 -p $n | tail -1
+<span class="p">$ </span>sleep 5; top -b -d 3 -n 2 -p $n | tail -1; hogs</pre>
+<pre class="out">950000
+1000000
+    PID CLS RTPRIO  NI %CPU COMMAND
+  53160 TS       -   0 21.3 yes
+  53163 FF      10   - 95.1 yes
+  53160 sam       20   0    8236   1792   1664 R   5.0   0.0   0:00.81 yes
+  53160 sam       20   0    8236   1920   1792 R 100.0   0.0   0:03.83 yes</pre>
+      <p>(<code>ps</code>'s %CPU is a lifetime average, so the first table is fuzzy; <code>top</code> is the real measurement.) <strong>Look for:</strong> while the FIFO task ran, the normal hog got exactly the <strong>5%</strong> reserved by throttling (50 ms of every second). Nice values were irrelevant. After <code>timeout</code> killed the RT task, the normal hog got 100% again.</p>
+    </div>
+
+    <div class="ex"><h3>9. Starvation shows up as wait time <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>taskset -c 0 yes &gt; /dev/null &amp; p1=$!
+<span class="p">$ </span>sleep 5; awk '{printf "ran %.1f s, waited %.1f s on runqueue\n", $1/1e9, $2/1e9}' /proc/$p1/schedstat
+<span class="p">$ </span>for k in 1 2 3; do taskset -c 0 yes &gt; /dev/null &amp; done
+<span class="p">$ </span>sleep 5; awk '{printf "ran %.1f s, waited %.1f s on runqueue\n", $1/1e9, $2/1e9}' /proc/$p1/schedstat; hogs</pre>
+<pre class="out">ran 5.0 s, waited 0.0 s on runqueue
+ran 6.3 s, waited 3.7 s on runqueue</pre>
+      <p>In the second 5-second window it ran only ~1.3 s more and waited ~3.7 s, sharing CPU 0 four ways (25% each, minus a little). <strong>Look for:</strong> "waited on runqueue" is the true measure of CPU starvation for a single task. eBPF's <code>runqlat</code> (Day 27) shows the same thing system-wide as a histogram.</p>
+    </div>
+
+    <div class="ex"><h3>10. A hard cap with cgroups (optional, sudo) <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="p">$ </span>sudo -v
+<span class="p">$ </span>sudo systemd-run --scope -p CPUQuota=20% --unit=lab-quota taskset -c 0 timeout 15 yes &gt; /dev/null &amp;
+<span class="p">$ </span>sleep 3; top -b -d 5 -n 2 -p $(pgrep -n -x yes) | tail -1
+<span class="p">$ </span>systemctl status lab-quota --no-pager | head -6</pre>
+<pre class="out">Running as unit: lab-quota.scope; invocation ID: 1f0e…
+  53180 root      20   0    8236   1920   1792 R  20.0   0.0   0:01.71 yes
+● lab-quota.scope - /usr/bin/taskset -c 0 timeout 15 yes
+     Loaded: loaded (/run/systemd/transient/lab-quota.scope; transient)
+  Transient: yes
+     Active: active (running) since Thu 2026-10-29 05:20:13 IST; 8s ago
+        CPU: 1.701s
+     CGroup: /system.slice/lab-quota.scope</pre>
+      <p><strong>Look for:</strong> exactly 20.0% even though CPU 0 is otherwise idle. Unlike nice, a quota is a <em>ceiling</em>, enforced whether or not anyone else wants the CPU. It ends by itself after 15 s.</p>
+    </div>
+
+    <div class="ex"><h3>Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: "everything is sluggish during the backup"</h4>
+      <p>Simulate a heavy, multi-threaded "backup" that uses every core (it stops by itself after 120 s):</p>
+<pre><span class="p">$ </span>for i in $(seq 1 $(nproc)); do timeout 120 sha256sum /dev/zero &amp; done</pre>
+      <p>Now try to use your machine: open a browser tab, run <code>time python3 -c 'sum(range(10**8))'</code>. Your tasks, without killing or pausing the backup: (1) identify the culprit and how many cores it takes, (2) make your interactive work run at near-full speed again using <strong>two different techniques</strong>, (3) re-measure the Python timing after each.</p>
+      <details><summary>Hint</summary><p>One technique changes <em>how much</em> the backup gets when others compete; another changes <em>where</em> it may run. A third changes its class.</p></details>
+      <details><summary>Solution</summary>
+<pre>top -b -n 1 -o %CPU | head -15                       <span class="c"># (1) N × sha256sum at ~100% each</span>
+pids=$(pgrep -x sha256sum)
+renice -n 19 -p $pids                                <span class="c"># (2a) lowest fair weight</span>
+for p in $pids; do chrt -i -p 0 $p; done             <span class="c"># (2b) or SCHED_IDLE: even lower</span>
+for p in $pids; do taskset -cp 0,1 $p; done          <span class="c"># (2c) or confine to 2 cores</span>
+time python3 -c 'sum(range(10**8))'                  <span class="c"># (3) re-measure</span></pre>
+        <p>renice and SCHED_IDLE keep the backup using <em>all</em> idle CPU time, but yield instantly when you need it: the best of both. Pinning (2c) guarantees free cores but wastes idle capacity. In production you'd start such jobs with <code>nice -n 19 ionice -c3</code>, or as a systemd unit with <code>CPUWeight=</code> / <code>Nice=</code>. If renice alone doesn't help when the hogs were started in a <em>different</em> terminal, that's autogroup (pro corner); SCHED_IDLE or affinity still work.</p>
+      </details>
+
+      <h4>Challenge B: the one-way door</h4>
+<pre><span class="p">$ </span>sleep 600 &amp; s=$!
+<span class="p">$ </span>renice -n 10 -p $s
+<span class="p">$ </span>renice -n 0 -p $s
+<span class="p">$ </span>ulimit -e</pre>
+      <p>Explain the error, then find <strong>three</strong> ways to end up with a <code>sleep 600</code> running at nice 0 again, at least one of which needs no root.</p>
+      <details><summary>Solution</summary>
+<pre class="out">53190 (process ID) old priority 0, new priority 10
+renice: failed to set priority for 53190 (process ID): Permission denied
+0</pre>
+        <p>Lowering nice means raising priority, which needs <code>CAP_SYS_NICE</code> unless <code>RLIMIT_NICE</code> allows it; <code>ulimit -e</code> = 0 allows nothing. Ways out: (1) <code>sudo renice -n 0 -p $s</code>; (2) no root: just start a new <code>sleep 600</code> from your shell (nice 0) and kill the old one, since nice is per-process and inherited from the parent, not stored anywhere; (3) for the future, an admin can allow it with a line like <code>sam - nice 0</code> in <code>/etc/security/limits.conf</code> (takes effect at next login). Kill the sleep when done: <code>kill $s</code>.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>hogs; pkill -u "$USER" -x yes; pkill -u "$USER" -x sha256sum; pkill -u "$USER" -fx 'sleep 600'
+<span class="p">$ </span>pgrep -a yes || echo "no hogs left"
+<span class="p">$ </span>cd ~ &amp;&amp; rm -r ~/linux-lab/day07</pre>
+    <p>The root-owned hogs from exercises 8 and 10 end by themselves via <code>timeout</code>; if one somehow remains, <code>sudo pkill -x yes</code>.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Install <code>sysstat</code> and run <code>pidstat -w 1</code> to watch per-process context switch rates live (<code>cswch/s</code> voluntary, <code>nvcswch/s</code> involuntary) while you browse.</li>
+      <li>If you have <code>perf</code>: <code>sudo perf sched record -- sleep 5</code>, then <code>sudo perf sched latency | head -20</code> to see max scheduling delays per task.</li>
+      <li>Read <code>man 7 sched</code>, the definitive description of policies, priorities and RT throttling.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 8:</strong> the boot process: firmware, the bootloader, the kernel and initramfs, and how PID 1 comes to life.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day07-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

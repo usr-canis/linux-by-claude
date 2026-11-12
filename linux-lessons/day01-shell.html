@@ -1,0 +1,896 @@
+<title>Linux Day 1: The Shell</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 1 of 30</div>
+  <h1>The Shell: what happens between Enter and output</h1>
+  <p class="lede">You type <code>ls *.txt | wc -l</code> and press Enter. Before any program runs, the shell has already split, expanded, searched, forked, wired up file descriptors and built a pipe. Today we slow that moment down and look at every step.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Shell: bash 5.x</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#who">Terminal, shell, kernel: who does what</a></li>
+      <li><a href="#loop">The shell's main loop</a></li>
+      <li><a href="#tokens">Tokens, quoting and why spaces matter</a></li>
+      <li><a href="#expansion">The seven expansions, in order</a></li>
+      <li><a href="#vars">Variables and the environment</a></li>
+      <li><a href="#lookup">How the shell finds a command</a></li>
+      <li><a href="#fork">fork, exec, wait and exit codes</a></li>
+      <li><a href="#fds">File descriptors and redirection</a></li>
+      <li><a href="#pipes">Pipes, for real</a></li>
+      <li><a href="#lists">Lists, groups and subshells</a></li>
+      <li><a href="#pro">Pro corner: startup files, set -x, strict mode</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="who">1. Terminal, shell, kernel: who does what</h2>
+  <p>People use "terminal", "shell" and "command line" as if they were one thing. They are three separate pieces of software, and knowing where one ends and the next begins explains a lot of odd behaviour later.</p>
+  <ul>
+    <li><strong>The terminal emulator</strong> (GNOME Terminal, Konsole, kitty, Windows Terminal over SSH) draws characters on screen and turns your key presses into bytes. It knows nothing about commands.</li>
+    <li><strong>The pseudo-terminal (pty)</strong> is a kernel device pair. The emulator holds the "master" side; the shell gets the "slave" side, which shows up as a file like <code>/dev/pts/0</code>. The kernel's terminal layer (the "line discipline") sits between them. It handles line editing in simple programs, echo, and turning <kbd>Ctrl</kbd>+<kbd>C</kbd> into a signal.</li>
+    <li><strong>The shell</strong> (bash, zsh, dash, fish) is an ordinary user program. It reads text from its standard input, interprets it as a little programming language, and asks the kernel to start other programs.</li>
+    <li><strong>The kernel</strong> does the real work: creating processes, opening files, building pipes. The shell only ever asks for these things through <em>system calls</em>.</li>
+  </ul>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="Keyboard bytes flow from terminal emulator through the pty master and line discipline to /dev/pts/0, which is bash's stdin, stdout and stderr; bash makes system calls into the kernel.">
+        <defs>
+          <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="m1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="20" width="150" height="70" rx="6" class="box"/>
+        <text x="85" y="50" text-anchor="middle" class="th">Terminal</text>
+        <text x="85" y="70" text-anchor="middle" class="ts">draws glyphs, reads keys</text>
+        <rect x="210" y="20" width="170" height="70" rx="6" class="box-a"/>
+        <text x="295" y="45" text-anchor="middle" class="th">pty</text>
+        <text x="295" y="64" text-anchor="middle" class="ts">master ⇄ line discipline</text>
+        <text x="295" y="79" text-anchor="middle" class="ts">⇄ slave /dev/pts/0</text>
+        <rect x="430" y="20" width="150" height="70" rx="6" class="box"/>
+        <text x="505" y="50" text-anchor="middle" class="th">bash</text>
+        <text x="505" y="70" text-anchor="middle" class="ts">fd 0,1,2 → /dev/pts/0</text>
+        <rect x="620" y="20" width="130" height="70" rx="6" class="box"/>
+        <text x="685" y="50" text-anchor="middle" class="th">ls, wc…</text>
+        <text x="685" y="70" text-anchor="middle" class="ts">child processes</text>
+        <line x1="160" y1="45" x2="208" y2="45" class="ln" marker-end="url(#m1)"/>
+        <line x1="208" y1="65" x2="162" y2="65" class="ln" marker-end="url(#m1)"/>
+        <line x1="380" y1="45" x2="428" y2="45" class="ln" marker-end="url(#m1)"/>
+        <line x1="428" y1="65" x2="382" y2="65" class="ln" marker-end="url(#m1)"/>
+        <line x1="580" y1="55" x2="618" y2="55" class="ln dash" marker-end="url(#m1)"/>
+        <text x="185" y="110" text-anchor="middle" class="ts">bytes</text>
+        <text x="405" y="110" text-anchor="middle" class="ts">bytes</text>
+        <text x="600" y="110" text-anchor="middle" class="ts">fork+exec</text>
+        <rect x="10" y="150" width="740" height="60" rx="6" class="box-w"/>
+        <text x="380" y="177" text-anchor="middle" class="th">Linux kernel</text>
+        <text x="380" y="197" text-anchor="middle" class="ts">processes · files · pipes · signals · the tty layer itself</text>
+        <line x1="505" y1="90" x2="505" y2="148" class="la" marker-end="url(#m1a)"/>
+        <text x="515" y="130" class="ts">system calls: read, write, clone, execve, pipe2, dup2, wait4</text>
+      </svg>
+    </div>
+    <figcaption>The shell never touches your screen directly. It reads and writes bytes on <code>/dev/pts/N</code>, and asks the kernel for everything else.</figcaption>
+  </figure>
+
+  <p>A quick way to feel this: when you SSH into a server, the terminal emulator stays on your laptop, but the pty and the shell live on the server. The bytes in between just travel over an encrypted TCP connection. Your shell has no idea it is remote.</p>
+
+  <div class="note">
+    <p><span class="tag">Which shell?</span> Login shells are listed in <code>/etc/passwd</code> (last field). On Ubuntu and Debian, <code>/bin/sh</code> is <strong>dash</strong>, a small fast POSIX shell, while your interactive shell is bash. On Fedora and RHEL, <code>/bin/sh</code> is bash itself. That difference is why a script that "works on my Fedora box" can fail on Ubuntu when it starts with <code>#!/bin/sh</code> but uses bash-only features. Everything below is bash, and most of it applies to any POSIX shell.</p>
+  </div>
+
+  <h2 id="loop">2. The shell's main loop</h2>
+  <p>Strip away the features and every shell is the same loop:</p>
+  <ol>
+    <li><strong>Read</strong> a line (or more, if the line is incomplete, like an open quote or a trailing <code>|</code>).</li>
+    <li><strong>Tokenize</strong> it into words and operators.</li>
+    <li><strong>Parse</strong> the tokens into a structure: simple commands, pipelines, lists, compound commands like <code>if</code> and <code>for</code>.</li>
+    <li><strong>Expand</strong> each word: variables, globs, command substitution and so on.</li>
+    <li><strong>Set up redirections</strong>: open files, duplicate file descriptors.</li>
+    <li><strong>Execute</strong>: run a builtin or function in-process, or fork and exec a program.</li>
+    <li><strong>Wait</strong> for it to finish (unless it was started with <code>&amp;</code>), record the exit status in <code>$?</code>, print a new prompt.</li>
+  </ol>
+  <p>The key mental model for the rest of this lesson: <em>by the time a program starts, the shell has already finished all of its text processing.</em> When you run <code>rm *.log</code>, <code>rm</code> never sees an asterisk. It receives a list of file names that bash already worked out. <code>rm</code> has no idea a wildcard was ever involved.</p>
+
+  <h2 id="tokens">3. Tokens, quoting and why spaces matter</h2>
+  <p>The first job is cutting the line into pieces. Bash splits on unquoted blanks (spaces and tabs) and also recognises <strong>operators</strong>, which are special even without spaces around them: <code>|</code> <code>||</code> <code>&amp;</code> <code>&amp;&amp;</code> <code>;</code> <code>(</code> <code>)</code> <code>&lt;</code> <code>&gt;</code> <code>&gt;&gt;</code> and friends.</p>
+<pre>echo hi&gt;out.txt      <span class="c"># three tokens: echo, hi, &gt;out.txt (operator + word)</span>
+echo hi &gt; out.txt    <span class="c"># exactly the same thing</span></pre>
+  <p><strong>Quoting</strong> is how you tell the shell "this character is just a character". There are four kinds, and each turns off a different amount of special meaning:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Form</th><th>What stays special inside</th><th>Example → what the program gets</th></tr></thead>
+    <tbody>
+      <tr><td><code>'single'</code></td><td>Nothing at all. Not even a backslash. You cannot put a <code>'</code> inside.</td><td><code>echo '$HOME *'</code> → <code>$HOME *</code></td></tr>
+      <tr><td><code>"double"</code></td><td><code>$</code>, <code>`</code>, <code>\</code> (before <code>$ ` " \</code> or newline). Globs and word splitting are off.</td><td><code>echo "$HOME *"</code> → <code>/home/you *</code></td></tr>
+      <tr><td><code>\x</code></td><td>The next single character loses its meaning.</td><td><code>echo \*</code> → <code>*</code></td></tr>
+      <tr><td><code>$'ansi'</code></td><td>C-style escapes: <code>\n</code>, <code>\t</code>, <code>\x41</code>, <code>\'</code>.</td><td><code>echo $'a\tb'</code> → <code>a⇥b</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Quotes can be glued together in one word. <code>'It'"'"'s'</code> is three quoted pieces that join into the single word <code>It's</code>. Ugly, but it is the only way to get a single quote into a single-quoted string.</p>
+  <div class="note warm">
+    <p><span class="tag">The rule that prevents most shell bugs</span> Always double-quote variable and command-substitution expansions: <code>"$file"</code>, <code>"$(pwd)"</code>, <code>"${array[@]}"</code>. Leave them unquoted only when you actually want word splitting and globbing, and you can say why.</p>
+  </div>
+
+  <h2 id="expansion">4. The seven expansions, in order</h2>
+  <p>After parsing, bash expands each word. The <em>order</em> is fixed, and most "why does the shell do that?" puzzles are answered by it.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="Expansion order: brace, then tilde, parameter, arithmetic and command substitution left to right, then word splitting, then pathname expansion, then quote removal.">
+        <defs>
+          <marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="20" width="120" height="70" rx="6" class="box"/>
+        <text x="70" y="48" text-anchor="middle" class="th">1 Brace</text>
+        <text x="70" y="70" text-anchor="middle" class="ts">a{1,2} → a1 a2</text>
+        <rect x="160" y="20" width="300" height="70" rx="6" class="box-a"/>
+        <text x="310" y="42" text-anchor="middle" class="th">2 Tilde · Parameter · Arithmetic · Command</text>
+        <text x="310" y="62" text-anchor="middle" class="ts">~  $var ${x:-d}  $((1+2))  $(cmd)</text>
+        <text x="310" y="79" text-anchor="middle" class="ts">one pass, left to right</text>
+        <rect x="490" y="20" width="120" height="70" rx="6" class="box-w"/>
+        <text x="550" y="48" text-anchor="middle" class="th">3 Word split</text>
+        <text x="550" y="70" text-anchor="middle" class="ts">on $IFS, unquoted</text>
+        <rect x="640" y="20" width="110" height="70" rx="6" class="box-w"/>
+        <text x="695" y="48" text-anchor="middle" class="th">4 Glob</text>
+        <text x="695" y="70" text-anchor="middle" class="ts">*.txt → files</text>
+        <line x1="130" y1="55" x2="158" y2="55" class="ln" marker-end="url(#m2)"/>
+        <line x1="460" y1="55" x2="488" y2="55" class="ln" marker-end="url(#m2)"/>
+        <line x1="610" y1="55" x2="638" y2="55" class="ln" marker-end="url(#m2)"/>
+        <rect x="560" y="130" width="190" height="56" rx="6" class="box"/>
+        <text x="655" y="155" text-anchor="middle" class="th">5 Quote removal</text>
+        <text x="655" y="174" text-anchor="middle" class="ts">strip the quotes you typed</text>
+        <line x1="695" y1="90" x2="695" y2="128" class="ln" marker-end="url(#m2)"/>
+        <text x="20" y="152" class="t">echo ~/{a,b}_$USER "$(date +%Y)" *.md</text>
+        <text x="20" y="180" class="ts">1 → echo ~/a_$USER ~/b_$USER "$(date +%Y)" *.md</text>
+        <text x="20" y="200" class="ts">2 → echo /home/sam/a_sam /home/sam/b_sam "2026" *.md</text>
+        <text x="20" y="220" class="ts">3 → (quoted "2026" is never split; nothing else has spaces)</text>
+        <text x="20" y="240" class="ts">4 → echo /home/sam/a_sam /home/sam/b_sam "2026" notes.md todo.md</text>
+        <text x="20" y="260" class="ts">5 → argv = [echo, /home/sam/a_sam, /home/sam/b_sam, 2026, notes.md, todo.md]</text>
+        <text x="20" y="288" class="ts">Words that came from quotes skip steps 3 and 4. That is the whole point of quoting.</text>
+      </svg>
+    </div>
+    <figcaption>Bash's manual lists seven expansions; tilde, parameter, arithmetic and command substitution happen together, left to right, so they are drawn as one stage here.</figcaption>
+  </figure>
+
+  <h3>4.1 Brace expansion</h3>
+  <p>Purely textual. It runs first and knows nothing about files or variables. <code>mkdir -p proj/{src,test,docs}</code> becomes three arguments. <code>echo {1..5}</code> gives <code>1 2 3 4 5</code>, and <code>{01..10..3}</code> gives <code>01 04 07 10</code>. Because it runs before parameter expansion, <code>{1..$n}</code> does <strong>not</strong> work; use <code>seq 1 "$n"</code> or a C-style <code>for ((i=1; i&lt;=n; i++))</code>.</p>
+
+  <h3>4.2 Tilde, parameter, arithmetic, command substitution</h3>
+  <ul>
+    <li><strong>Tilde:</strong> <code>~</code> → <code>$HOME</code>, <code>~alice</code> → alice's home from the user database. Only at the start of a word (or after <code>=</code> or <code>:</code> in assignments). <code>"~"</code> in quotes stays a literal tilde.</li>
+    <li><strong>Parameter:</strong> <code>$x</code>, <code>${x}</code>, plus a mini-language: <code>${x:-default}</code>, <code>${x:=default}</code>, <code>${#x}</code> (length), <code>${x%.txt}</code> (strip suffix), <code>${x##*/}</code> (basename), <code>${x/old/new}</code>, <code>${x^^}</code> (uppercase).</li>
+    <li><strong>Arithmetic:</strong> <code>$(( 2**10 ))</code> → <code>1024</code>. Integers only. Inside, variables don't need <code>$</code>.</li>
+    <li><strong>Command substitution:</strong> <code>$(cmd)</code> runs <code>cmd</code> in a subshell, captures its stdout, and <em>strips trailing newlines</em>. The older <code>`cmd`</code> form does the same but nests badly.</li>
+  </ul>
+
+  <h3>4.3 Word splitting</h3>
+  <p>The result of an <em>unquoted</em> parameter expansion, command substitution or arithmetic expansion is split into separate words on the characters in <code>$IFS</code> (space, tab, newline by default). This is where most bugs come from:</p>
+<pre>f="my report.pdf"
+rm $f        <span class="c"># rm receives TWO arguments: "my" and "report.pdf"</span>
+rm "$f"      <span class="c"># rm receives ONE argument: "my report.pdf"</span></pre>
+  <p>Note what is <em>not</em> split: text you typed literally. <code>echo a   b</code> was already split during tokenization; word splitting only applies to the results of expansions.</p>
+
+  <h3>4.4 Pathname expansion (globbing)</h3>
+  <p>Any unquoted word containing <code>*</code>, <code>?</code> or <code>[...]</code> is treated as a pattern and replaced by the matching file names, sorted. Three details matter:</p>
+  <ul>
+    <li><strong>No match means no change.</strong> If nothing matches <code>*.xyz</code>, bash passes the literal string <code>*.xyz</code>. That is why <code>ls *.xyz</code> says "cannot access '*.xyz'". <code>shopt -s nullglob</code> makes it expand to nothing; <code>shopt -s failglob</code> makes it an error.</li>
+    <li><strong>Dotfiles are hidden from <code>*</code>.</strong> <code>*</code> does not match a leading dot unless you set <code>shopt -s dotglob</code>.</li>
+    <li><strong>Globs are not regex.</strong> <code>*</code> means "any string", not "repeat the previous thing". <code>shopt -s globstar</code> enables <code>**</code> for recursive matching.</li>
+  </ul>
+  <p>Globbing is done by the shell, not by the kernel and not by the program. <code>find . -name *.c</code> is a classic trap: if the current directory has <code>main.c</code>, the shell turns it into <code>find . -name main.c</code> before find ever runs. Quote it: <code>find . -name '*.c'</code>.</p>
+
+  <h3>4.5 Quote removal</h3>
+  <p>Finally, the quote characters that were in the original text and did their job are removed. The program sees the content, never the quotes.</p>
+
+  <div class="note">
+    <p><span class="tag">See it yourself</span> <code>set -x</code> makes bash print each command <em>after</em> expansion, prefixed with <code>+</code>. It is the single most useful debugging tool for shell work. Turn it off with <code>set +x</code>. You will use it in the lab.</p>
+  </div>
+
+  <h2 id="vars">5. Variables and the environment</h2>
+  <p>Bash has two kinds of variables, and confusing them causes endless "but I set it!" moments.</p>
+  <ul>
+    <li><strong>Shell variables</strong> live only inside this bash process. <code>name=sam</code> (no spaces around <code>=</code>) creates one.</li>
+    <li><strong>Environment variables</strong> are shell variables marked for export. When bash starts a program, it builds an <em>environment</em> (an array of <code>NAME=value</code> strings) from exported variables and passes it to <code>execve</code>. <code>export name</code> marks a variable.</li>
+  </ul>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 200" role="img" aria-label="Parent bash has shell variables and exported variables; only exported variables are copied into the child's environment at exec time; changes in the child never flow back.">
+        <defs>
+          <marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="20" width="300" height="160" rx="6" class="box"/>
+        <text x="160" y="45" text-anchor="middle" class="th">parent bash</text>
+        <rect x="30" y="60" width="260" height="45" rx="4" class="box-w"/>
+        <text x="160" y="80" text-anchor="middle" class="t">color=blue   (shell var)</text>
+        <text x="160" y="97" text-anchor="middle" class="ts">stays here</text>
+        <rect x="30" y="115" width="260" height="50" rx="4" class="box-a"/>
+        <text x="160" y="137" text-anchor="middle" class="t">PATH=…  HOME=…  EDITOR=vim</text>
+        <text x="160" y="155" text-anchor="middle" class="ts">exported</text>
+        <rect x="450" y="20" width="300" height="160" rx="6" class="box"/>
+        <text x="600" y="45" text-anchor="middle" class="th">child (python, ls, bash…)</text>
+        <rect x="470" y="115" width="260" height="50" rx="4" class="box-a"/>
+        <text x="600" y="137" text-anchor="middle" class="t">PATH=…  HOME=…  EDITOR=vim</text>
+        <text x="600" y="155" text-anchor="middle" class="ts">a COPY, via execve(envp)</text>
+        <line x1="290" y1="140" x2="468" y2="140" class="la" marker-end="url(#m3)"/>
+        <text x="380" y="130" text-anchor="middle" class="ts">copied once</text>
+        <text x="600" y="85" text-anchor="middle" class="ts">changes here never go back</text>
+        <text x="600" y="100" text-anchor="middle" class="ts">to the parent</text>
+      </svg>
+    </div>
+    <figcaption>Environment flows one way, at process creation, as a copy. This is why a script can't change your current shell's directory or variables, and why you <code>source</code> a file when you want it to.</figcaption>
+  </figure>
+
+  <p>Three idioms worth knowing cold:</p>
+<pre>LANG=C sort file.txt     <span class="c"># set a variable ONLY in sort's environment, just for this command</span>
+export EDITOR=vim        <span class="c"># create + export in one step</span>
+source ./env.sh          <span class="c"># run env.sh in THIS shell (same as: . ./env.sh)</span></pre>
+  <p>Commands to inspect: <code>env</code> or <code>printenv</code> (exported only), <code>declare -p name</code> (shows attributes; <code>-x</code> means exported), <code>set</code> (everything, including functions). A running process's environment is readable in <code>/proc/&lt;pid&gt;/environ</code> as NUL-separated strings, frozen at the moment it was exec'd.</p>
+  <p>Special parameters you'll use daily: <code>$?</code> last exit status, <code>$$</code> PID of the shell, <code>$!</code> PID of the last background job, <code>$0</code> name of the shell or script, <code>$1</code>…<code>$9</code> and <code>${10}</code> positional arguments, <code>$#</code> argument count, <code>"$@"</code> all arguments as separate words (almost always what you want), <code>"$*"</code> all arguments joined into one string.</p>
+
+  <h2 id="lookup">6. How the shell finds a command</h2>
+  <p>After expansion the first word is the command name. Bash resolves it in a fixed order and stops at the first hit:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 210" role="img" aria-label="Lookup order: contains a slash then run that path; else alias, keyword, function, builtin, hash table, PATH search left to right, else error 127.">
+        <defs>
+          <marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <g>
+          <rect x="10" y="20" width="100" height="56" rx="6" class="box-w"/><text x="60" y="44" text-anchor="middle" class="t">has a "/"?</text><text x="60" y="62" text-anchor="middle" class="ts">./run, /bin/ls</text>
+          <rect x="135" y="20" width="85" height="56" rx="6" class="box"/><text x="177" y="52" text-anchor="middle" class="t">alias</text>
+          <rect x="245" y="20" width="85" height="56" rx="6" class="box"/><text x="287" y="52" text-anchor="middle" class="t">keyword</text>
+          <rect x="355" y="20" width="85" height="56" rx="6" class="box"/><text x="397" y="52" text-anchor="middle" class="t">function</text>
+          <rect x="465" y="20" width="85" height="56" rx="6" class="box"/><text x="507" y="52" text-anchor="middle" class="t">builtin</text>
+          <rect x="575" y="20" width="85" height="56" rx="6" class="box-a"/><text x="617" y="44" text-anchor="middle" class="t">hash</text><text x="617" y="62" text-anchor="middle" class="ts">cache</text>
+          <rect x="680" y="20" width="70" height="56" rx="6" class="box-a"/><text x="715" y="44" text-anchor="middle" class="t">$PATH</text><text x="715" y="62" text-anchor="middle" class="ts">L → R</text>
+        </g>
+        <line x1="110" y1="48" x2="133" y2="48" class="ln" marker-end="url(#m4)"/>
+        <line x1="220" y1="48" x2="243" y2="48" class="ln" marker-end="url(#m4)"/>
+        <line x1="330" y1="48" x2="353" y2="48" class="ln" marker-end="url(#m4)"/>
+        <line x1="440" y1="48" x2="463" y2="48" class="ln" marker-end="url(#m4)"/>
+        <line x1="550" y1="48" x2="573" y2="48" class="ln" marker-end="url(#m4)"/>
+        <line x1="660" y1="48" x2="678" y2="48" class="ln" marker-end="url(#m4)"/>
+        <line x1="60" y1="76" x2="60" y2="118" class="ln" marker-end="url(#m4)"/>
+        <text x="70" y="104" class="ts">yes: exec that path, no search</text>
+        <rect x="10" y="120" width="320" height="30" rx="4" class="box"/>
+        <text x="20" y="140" class="ts">alias…builtin: run inside bash, no new process</text>
+        <line x1="715" y1="76" x2="715" y2="148" class="ln" marker-end="url(#m4)"/>
+        <rect x="500" y="150" width="250" height="44" rx="4" class="box-w"/>
+        <text x="625" y="168" text-anchor="middle" class="t">not found → exit 127</text>
+        <text x="625" y="186" text-anchor="middle" class="ts">"bash: foo: command not found"</text>
+      </svg>
+    </div>
+    <figcaption>Aliases only apply in interactive shells (by default) and only to the first word. Keywords are syntax like <code>if</code>, <code>[[</code>, <code>time</code>.</figcaption>
+  </figure>
+
+  <h3>Why some commands must be builtins</h3>
+  <p>A child process can't change its parent's state (section 5). So anything that changes <em>the shell itself</em> has to run inside the shell: <code>cd</code> (current directory), <code>export</code>, <code>source</code>, <code>exit</code>, <code>read</code> (sets a variable), <code>ulimit</code>, <code>umask</code>. If <code>cd</code> were a separate program, it would change its own directory and then exit, and you'd be exactly where you started.</p>
+  <p>Other builtins exist purely for speed, like <code>echo</code>, <code>printf</code>, <code>test</code>/<code>[</code>, <code>true</code>. Many of them also exist as real files in <code>/usr/bin</code> for programs that don't go through a shell. <code>type -a echo</code> shows both.</p>
+
+  <h3>PATH and the hash table</h3>
+  <p><code>$PATH</code> is a colon-separated list of directories searched left to right. The first executable file with the right name wins. An empty entry (<code>::</code> or a leading/trailing <code>:</code>) means "current directory", which is a security risk; never put <code>.</code> in PATH.</p>
+  <p>Searching PATH means several <code>stat</code> calls, so bash remembers where it found each command in a <strong>hash table</strong>. Run <code>hash</code> to see it, with hit counts. If you install a new version of a tool earlier in PATH, or move a binary, bash may keep running the old location until you run <code>hash -r</code> (or <code>hash -d name</code>).</p>
+  <p>Useful tools: <code>type -a name</code> (every match, in order), <code>command -v name</code> (scripts: prints the path or nothing), <code>command name</code> (skip functions and aliases), <code>\name</code> (skip an alias), <code>builtin name</code> (force the builtin).</p>
+
+  <h2 id="fork">7. fork, exec, wait and exit codes</h2>
+  <p>Unix splits "start a program" into two steps, and the gap between them is where all the shell's plumbing happens.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="Timeline: bash forks; the child is a copy of bash, which sets up redirections, then calls execve to become ls; parent waits; child exits with status; parent stores it in $?.">
+        <defs>
+          <marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="m5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <text x="10" y="45" class="th">parent bash (pid 1000)</text>
+        <line x1="190" y1="40" x2="740" y2="40" class="ln"/>
+        <circle cx="230" cy="40" r="5" class="aa"/>
+        <text x="230" y="25" text-anchor="middle" class="ts">clone()</text>
+        <text x="480" y="30" text-anchor="middle" class="ts">wait4(1001) … blocked</text>
+        <circle cx="690" cy="40" r="5" class="aa"/>
+        <text x="690" y="25" text-anchor="middle" class="ts">$? = 0</text>
+        <text x="10" y="145" class="th">child (pid 1001)</text>
+        <line x1="230" y1="45" x2="230" y2="135" class="la" marker-end="url(#m5a)"/>
+        <rect x="230" y="120" width="170" height="40" rx="4" class="box-w"/>
+        <text x="315" y="138" text-anchor="middle" class="t">still bash</text>
+        <text x="315" y="153" text-anchor="middle" class="ts">open, dup2, close fds</text>
+        <rect x="400" y="120" width="250" height="40" rx="4" class="box-a"/>
+        <text x="525" y="138" text-anchor="middle" class="t">execve("/usr/bin/ls") → is ls</text>
+        <text x="525" y="153" text-anchor="middle" class="ts">same pid, same fds, new program</text>
+        <line x1="650" y1="140" x2="688" y2="48" class="ln" marker-end="url(#m5)"/>
+        <text x="655" y="100" class="ts">exit(0)</text>
+        <text x="240" y="200" class="ts">This gap between fork and exec is where redirections, pipes and env changes are applied.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <ol>
+    <li><strong>fork</strong> (on Linux, the <code>clone</code> system call): the kernel makes a near-identical copy of bash. Memory is shared copy-on-write, so this is cheap. Both processes continue from the same point; one gets the child's PID, the other gets 0, and that's how each knows which it is.</li>
+    <li><strong>In the child</strong>, bash is still running. It now applies redirections and pipe plumbing, resets signal handlers, and updates the environment, all affecting only the child.</li>
+    <li><strong>exec</strong> (<code>execve</code>): the kernel throws away the child's memory and loads the new program. The PID, open file descriptors, current directory and environment survive. That's how <code>ls</code> "inherits" the redirections bash set up.</li>
+    <li><strong>The parent waits</strong> (<code>wait4</code>/<code>waitpid</code>), gets the exit status, and stores it in <code>$?</code>.</li>
+  </ol>
+  <p>Exit status conventions: <code>0</code> means success, anything 1–255 means failure. Some values are reserved by the shell: <strong>126</strong> found but not executable, <strong>127</strong> command not found, <strong>128+N</strong> killed by signal N. So <kbd>Ctrl</kbd>+<kbd>C</kbd> (SIGINT, signal 2) gives <code>130</code>, and <code>kill -9</code> gives <code>137</code>. You'll see 137 a lot in containers that hit their memory limit.</p>
+  <p>The <code>exec</code> builtin skips the fork: <code>exec python app.py</code> replaces the shell itself. That's common at the end of container entry-point scripts, so the app becomes PID 1 and receives signals directly.</p>
+
+  <h2 id="fds">8. File descriptors and redirection</h2>
+  <p>Every process has a table of <strong>file descriptors</strong>: small integers that point to open files, pipes, sockets or terminals. By convention:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>fd</th><th>Name</th><th>Default in a terminal</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>stdin</td><td><code>/dev/pts/N</code> (your keyboard via the pty)</td></tr>
+      <tr><td>1</td><td>stdout</td><td><code>/dev/pts/N</code></td></tr>
+      <tr><td>2</td><td>stderr</td><td><code>/dev/pts/N</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Programs don't know or care what an fd points to. <code>ls</code> just writes to fd 1. Redirection is bash changing what fd 1 points to, in the child, before exec. The kernel calls involved are <code>open</code> (get a new fd for a file) and <code>dup2(old, new)</code> (make fd <em>new</em> point at whatever <em>old</em> points to).</p>
+
+  <div class="tbl"><table>
+    <thead><tr><th>Syntax</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>&gt; f</code></td><td>fd 1 → f, truncating it first</td></tr>
+      <tr><td><code>&gt;&gt; f</code></td><td>fd 1 → f, appending (O_APPEND)</td></tr>
+      <tr><td><code>&lt; f</code></td><td>fd 0 ← f</td></tr>
+      <tr><td><code>2&gt; f</code></td><td>fd 2 → f</td></tr>
+      <tr><td><code>2&gt;&amp;1</code></td><td>fd 2 → wherever fd 1 points <em>right now</em> (<code>dup2(1, 2)</code>)</td></tr>
+      <tr><td><code>&amp;&gt; f</code></td><td>bash shorthand for <code>&gt; f 2&gt;&amp;1</code></td></tr>
+      <tr><td><code>3&gt; f</code>, <code>exec 3&gt; f</code></td><td>open extra fds; with <code>exec</code> they stay open in the current shell</td></tr>
+      <tr><td><code>&lt;&lt;EOF</code> … <code>EOF</code></td><td>here-document: the lines become stdin</td></tr>
+      <tr><td><code>&lt;&lt;&lt; "text"</code></td><td>here-string: one string becomes stdin</td></tr>
+      <tr><td><code>&gt; /dev/null</code></td><td>discard</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Order matters</h3>
+  <p>Redirections are processed left to right, and <code>2&gt;&amp;1</code> copies fd 1's <em>current</em> target. It's not a permanent link. So these two lines do different things:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Case A: >file then 2>&1, both fd1 and fd2 point to file. Case B: 2>&1 then >file, fd2 points to terminal and fd1 to file.">
+        <defs>
+          <marker id="m6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+          <marker id="m6w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aw"/></marker>
+        </defs>
+        <text x="20" y="28" class="th">A: cmd &gt; out.txt 2&gt;&amp;1</text>
+        <rect x="20" y="50" width="60" height="30" rx="4" class="box"/><text x="50" y="70" text-anchor="middle" class="t">fd 1</text>
+        <rect x="20" y="95" width="60" height="30" rx="4" class="box"/><text x="50" y="115" text-anchor="middle" class="t">fd 2</text>
+        <rect x="220" y="70" width="110" height="34" rx="4" class="box-a"/><text x="275" y="92" text-anchor="middle" class="t">out.txt</text>
+        <line x1="80" y1="65" x2="218" y2="82" class="la" marker-end="url(#m6)"/>
+        <line x1="80" y1="110" x2="218" y2="94" class="la" marker-end="url(#m6)"/>
+        <text x="20" y="160" class="ts">step 1: open out.txt → dup2 onto fd 1</text>
+        <text x="20" y="178" class="ts">step 2: dup2(1, 2) → fd 2 copies fd 1</text>
+        <text x="20" y="206" class="ts">result: output AND errors in out.txt ✓</text>
+
+        <text x="400" y="28" class="th">B: cmd 2&gt;&amp;1 &gt; out.txt</text>
+        <rect x="400" y="50" width="60" height="30" rx="4" class="box"/><text x="430" y="70" text-anchor="middle" class="t">fd 1</text>
+        <rect x="400" y="95" width="60" height="30" rx="4" class="box"/><text x="430" y="115" text-anchor="middle" class="t">fd 2</text>
+        <rect x="600" y="40" width="110" height="34" rx="4" class="box-a"/><text x="655" y="62" text-anchor="middle" class="t">out.txt</text>
+        <rect x="600" y="100" width="140" height="34" rx="4" class="box-w"/><text x="670" y="122" text-anchor="middle" class="t">/dev/pts/0</text>
+        <line x1="460" y1="65" x2="598" y2="58" class="la" marker-end="url(#m6)"/>
+        <line x1="460" y1="110" x2="598" y2="116" class="lw" marker-end="url(#m6w)"/>
+        <text x="400" y="160" class="ts">step 1: dup2(1, 2) → fd 2 = terminal (fd 1's</text>
+        <text x="400" y="176" class="ts">        target at this moment)</text>
+        <text x="400" y="194" class="ts">step 2: fd 1 → out.txt (fd 2 is unaffected)</text>
+        <text x="400" y="222" class="ts">result: errors still on screen ✗</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Think of <code>2&gt;&amp;1</code> as an assignment, <code>fd2 = fd1</code>, not as "join these forever". Once you see it that way, the order rule is obvious.</p>
+  <p>One more trap: <code>sort data.txt &gt; data.txt</code> empties the file. Bash truncates <code>data.txt</code> while setting up the redirection, <em>before</em> <code>sort</code> starts reading it. Write to a temp file and rename, or use <code>sort -o data.txt data.txt</code>, which sort handles safely. <code>set -o noclobber</code> makes <code>&gt;</code> refuse to overwrite existing files (<code>&gt;|</code> forces it).</p>
+
+  <h3>Why stderr exists</h3>
+  <p>stdout is for <em>data</em> and stderr is for <em>messages about</em> the data. In <code>grep foo *.log | sort</code>, error messages like "Permission denied" go to stderr, which still points to your terminal, so they don't get mixed into what <code>sort</code> receives. Keep this split in your own scripts: <code>echo "warning: ..." &gt;&amp;2</code>.</p>
+
+  <h2 id="pipes">9. Pipes, for real</h2>
+  <p>A pipe is a small buffer inside the kernel with a write end and a read end, both exposed as file descriptors. For <code>ls -l | wc -l</code>, bash does roughly this:</p>
+  <ol>
+    <li><code>pipe2()</code> → the kernel returns two fds, say 3 (read end) and 4 (write end).</li>
+    <li>Fork child A. In A: <code>dup2(4, 1)</code> so stdout is the pipe's write end, close 3 and 4, exec <code>ls</code>.</li>
+    <li>Fork child B. In B: <code>dup2(3, 0)</code> so stdin is the pipe's read end, close 3 and 4, exec <code>wc</code>.</li>
+    <li>The parent closes 3 and 4 (important!) and waits for both.</li>
+  </ol>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 170" role="img" aria-label="ls writes to fd 1 which is the pipe write end; kernel pipe buffer of 64 KiB; wc reads fd 0 which is the pipe read end; both run at the same time.">
+        <defs>
+          <marker id="m7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="20" y="40" width="150" height="70" rx="6" class="box"/>
+        <text x="95" y="70" text-anchor="middle" class="th">ls -l</text>
+        <text x="95" y="92" text-anchor="middle" class="ts">pid 1001</text>
+        <rect x="270" y="45" width="220" height="60" rx="6" class="box-a"/>
+        <text x="380" y="70" text-anchor="middle" class="th">pipe buffer</text>
+        <text x="380" y="90" text-anchor="middle" class="ts">in kernel · 64 KiB default</text>
+        <rect x="590" y="40" width="150" height="70" rx="6" class="box"/>
+        <text x="665" y="70" text-anchor="middle" class="th">wc -l</text>
+        <text x="665" y="92" text-anchor="middle" class="ts">pid 1002</text>
+        <line x1="170" y1="75" x2="268" y2="75" class="la" marker-end="url(#m7)"/>
+        <line x1="490" y1="75" x2="588" y2="75" class="la" marker-end="url(#m7)"/>
+        <text x="220" y="65" text-anchor="middle" class="ts">fd 1</text>
+        <text x="540" y="65" text-anchor="middle" class="ts">fd 0</text>
+        <text x="95" y="135" text-anchor="middle" class="ts">blocks if buffer full</text>
+        <text x="665" y="135" text-anchor="middle" class="ts">blocks if buffer empty</text>
+        <text x="380" y="135" text-anchor="middle" class="ts">EOF when every write end is closed</text>
+        <text x="380" y="155" text-anchor="middle" class="ts">both processes run at the same time</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Consequences that follow directly from this design:</p>
+  <ul>
+    <li><strong>All stages run at once.</strong> A pipeline is not "run ls, save the output, then run wc". Data streams through. <code>yes | head -3</code> finishes instantly even though <code>yes</code> never stops on its own.</li>
+    <li><strong>Back-pressure is automatic.</strong> If the reader is slow, the buffer fills (64 KiB by default, adjustable per pipe up to <code>/proc/sys/fs/pipe-max-size</code>), and the writer is put to sleep by the kernel until there's room.</li>
+    <li><strong>SIGPIPE.</strong> When the reader exits (like <code>head</code> after 3 lines), the writer's next write fails and the kernel sends it SIGPIPE, which kills it silently. That's how <code>yes</code> stops. Its exit status is 141 (128+13).</li>
+    <li><strong>EOF only arrives when every write end is closed.</strong> If some process forgets to close its copy of the write end, the reader waits forever. That's why bash closes the extra fds in every process. It's also a classic bug in hand-written C or Python pipe code.</li>
+    <li><strong>Only stdout goes through the pipe.</strong> Use <code>2&gt;&amp;1 |</code> or bash's <code>|&amp;</code> to send stderr too.</li>
+  </ul>
+
+  <h3>Exit status of a pipeline</h3>
+  <p>By default, <code>$?</code> after a pipeline is the status of the <strong>last</strong> command. <code>false | true</code> succeeds. That hides failures: <code>curl https://bad.url | tar xz</code> may "succeed" while downloading nothing. Two fixes:</p>
+<pre>set -o pipefail               <span class="c"># pipeline fails if ANY stage fails (rightmost failure wins)</span>
+echo "${PIPESTATUS[@]}"       <span class="c"># array of every stage's status from the last pipeline</span></pre>
+
+  <h3>Each stage is a subshell</h3>
+  <p>Every stage of a pipeline runs in its own child process, including builtins. So this famously prints nothing:</p>
+<pre>echo hello | read word
+echo "$word"                  <span class="c"># empty! 'read' set $word in a child that already exited</span></pre>
+  <p>Fixes: <code>read word &lt;&lt;&lt; "hello"</code>, or <code>read word &lt; &lt;(echo hello)</code> (process substitution, below), or in a script, <code>shopt -s lastpipe</code>, which runs the last stage in the current shell when job control is off.</p>
+
+  <h3>Process substitution</h3>
+  <p><code>&lt;(cmd)</code> runs <code>cmd</code> with its stdout connected to a pipe, and expands to a file name for that pipe, like <code>/dev/fd/63</code>. It lets you hand command output to programs that want file names:</p>
+<pre>diff &lt;(sort a.txt) &lt;(sort b.txt)
+echo &lt;(true)                  <span class="c"># prints something like /dev/fd/63</span></pre>
+
+  <h2 id="lists">10. Lists, groups and subshells</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Operator</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>a ; b</code></td><td>run a, then b, regardless</td></tr>
+      <tr><td><code>a &amp;&amp; b</code></td><td>run b only if a succeeded (status 0)</td></tr>
+      <tr><td><code>a || b</code></td><td>run b only if a failed</td></tr>
+      <tr><td><code>a &amp;</code></td><td>run a in the background; don't wait; <code>$!</code> is its PID</td></tr>
+      <tr><td><code>{ a; b; }</code></td><td>group in the <em>current</em> shell (spaces and final <code>;</code> required)</td></tr>
+      <tr><td><code>( a; b )</code></td><td>group in a <em>subshell</em>: a forked copy; <code>cd</code> and variables don't leak out</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>a &amp;&amp; b || c</code> is <em>not</em> an if/else. If <code>b</code> fails, <code>c</code> runs too. Use a real <code>if</code> when it matters.</p>
+  <p>Groups are handy with redirection: <code>{ date; uname -a; df -h; } &gt; report.txt</code> sends all three outputs to one file. Subshells are handy for temporary changes: <code>(cd /tmp &amp;&amp; tar czf ~/backup.tgz work)</code> leaves you in your original directory.</p>
+  <p>The test command deserves a mention: <code>[ ... ]</code> is a builtin (and a file, <code>/usr/bin/[</code>) that takes normal arguments, so normal expansion and splitting apply: <code>[ $x = y ]</code> breaks if <code>$x</code> is empty or has spaces. <code>[[ ... ]]</code> is a bash <em>keyword</em>, parsed specially: no word splitting, no globbing on variables, and it adds <code>=~</code> regex matching. In bash scripts, prefer <code>[[ ]]</code>.</p>
+
+  <h2 id="pro">11. Pro corner</h2>
+
+  <h3>Startup files: which ones run when</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Shell type</th><th>Example</th><th>Reads</th></tr></thead>
+    <tbody>
+      <tr><td>Login, interactive</td><td>SSH login, console login, <code>bash -l</code></td><td><code>/etc/profile</code>, then the first of <code>~/.bash_profile</code>, <code>~/.bash_login</code>, <code>~/.profile</code></td></tr>
+      <tr><td>Non-login, interactive</td><td>a new terminal tab (on most desktops), typing <code>bash</code></td><td><code>~/.bashrc</code> (Debian/Ubuntu also <code>/etc/bash.bashrc</code>; Fedora's <code>~/.bashrc</code> sources <code>/etc/bashrc</code>)</td></tr>
+      <tr><td>Non-interactive</td><td><code>bash script.sh</code>, cron jobs</td><td>only the file named in <code>$BASH_ENV</code>, if set</td></tr>
+    </tbody>
+  </table></div>
+  <p>The usual setup: put environment (<code>export PATH=...</code>) in <code>~/.profile</code> or <code>~/.bash_profile</code>, put aliases, functions and prompt in <code>~/.bashrc</code>, and have <code>~/.bash_profile</code> source <code>~/.bashrc</code>. That's why "it works in my terminal but not in cron": cron runs a non-interactive shell with a minimal environment.</p>
+
+  <h3>Shebang lines</h3>
+  <p>When you run <code>./script.sh</code>, bash forks and calls <code>execve("./script.sh")</code>. The <em>kernel</em> reads the first two bytes; if they are <code>#!</code>, it runs the named interpreter with the script path as an argument. So <code>#!/usr/bin/env bash</code> becomes <code>/usr/bin/env bash ./script.sh</code>, and <code>env</code> finds bash on PATH. The file needs the execute bit (<code>chmod +x</code>), or you get exit code 126, "Permission denied".</p>
+
+  <h3>"Strict mode", and its limits</h3>
+  <p>Many scripts start with <code>set -euo pipefail</code>: exit on error (<code>-e</code>), error on unset variables (<code>-u</code>), and fail pipelines properly. It's a good default, but <code>-e</code> has many exceptions. It's ignored inside <code>if</code> conditions, on the left of <code>&amp;&amp;</code>/<code>||</code>, and in functions called from those places. Treat it as a safety net, not a substitute for checking the things that matter. Run <a href="https://www.shellcheck.net/">ShellCheck</a> on every script; it catches most quoting bugs automatically.</p>
+
+  <h3>Reading bash's mind</h3>
+  <ul>
+    <li><code>set -x</code> / <code>set +x</code>: trace after expansion. <code>PS4='+ ${BASH_SOURCE}:${LINENO}: '</code> adds file and line numbers.</li>
+    <li><code>declare -p var</code>: exactly what a variable holds, quoted.</li>
+    <li><code>printf '[%s]\n' "$@"</code>: shows each argument in brackets, so you can see how words were split.</li>
+    <li><code>strace -f</code>: the system calls behind it all (lab exercise 9, and all of Day 6).</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>Terminal, pty, shell and kernel are separate. The shell is a normal program that talks to a pty and makes system calls.</li>
+    <li>The shell tokenizes, parses, expands, redirects, then executes. Programs never see quotes, globs or <code>$var</code>; they see the final argument list.</li>
+    <li>Expansion order: brace → tilde/parameter/arithmetic/command → word splitting → globbing → quote removal. Quoting skips splitting and globbing.</li>
+    <li>Environment is copied from parent to child at exec, one way only. That's why <code>cd</code> and <code>export</code> are builtins.</li>
+    <li>Lookup order: path with <code>/</code> → alias → keyword → function → builtin → hash → PATH → 127.</li>
+    <li>fork, then set up fds in the child, then exec. Redirection is <code>open</code> + <code>dup2</code>, left to right.</li>
+    <li>Pipes are kernel buffers; stages run concurrently; the last stage's status wins unless you set <code>pipefail</code>.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. Why does <code>cd</code> have to be a shell builtin?</summary><p>Because the current directory is per-process state. A separate <code>cd</code> program would change its own directory, exit, and leave the shell unchanged.</p></details>
+  <details><summary>2. What does <code>echo "$HOME" '$HOME' $HOME*</code> print if your home is <code>/home/sam</code> and <code>/home</code> contains only <code>sam</code>?</summary><p><code>/home/sam $HOME /home/sam</code>. The first is double-quoted, so it's expanded. The second is single-quoted, so it stays literal. The third expands to <code>/home/sam*</code>, which is then globbed against <code>/home</code> and matches <code>/home/sam</code> itself.</p></details>
+  <details><summary>3. <code>cmd 2&gt;&amp;1 &gt;log.txt</code>: where do errors go?</summary><p>To the terminal. <code>2&gt;&amp;1</code> copied fd 1's target at that moment, which was the terminal. Only then was fd 1 moved to log.txt.</p></details>
+  <details><summary>4. A container exits with code 137. What happened?</summary><p>137 = 128 + 9, so the main process was killed by SIGKILL. In containers, the usual cause is the out-of-memory killer or a forced stop.</p></details>
+  <details><summary>5. Why does <code>yes | head -1</code> finish instead of running forever?</summary><p><code>head</code> exits after one line and closes the read end. <code>yes</code>'s next write to the pipe fails, the kernel sends it SIGPIPE, and it dies.</p></details>
+  <details><summary>6. You install a newer <code>node</code> in <code>/usr/local/bin</code>, but <code>node --version</code> still shows the old one in the same shell. Why, and what's the fix?</summary><p>Bash's hash table cached the old path. Run <code>hash -r</code> (or open a new shell). Also check with <code>type -a node</code> that <code>/usr/local/bin</code> comes before the old location in PATH.</p></details>
+  <details><summary>7. Is <code>{1..$n}</code> going to work in bash? Why?</summary><p>No. Brace expansion runs first, before <code>$n</code> is expanded, so it sees <code>{1..$n}</code>, which isn't a valid sequence, and leaves it alone.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: watch the shell work</h2>
+    <p>Do this on any Linux machine: a laptop, a VM, WSL2, or a cloud server over SSH. Everything stays inside a scratch folder in your home directory, needs no root (except installing <code>strace</code> in exercise 9), and is cleaned up at the end. Type the commands rather than pasting when you can. You'll remember them better.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 10 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day01 &amp;&amp; cd ~/linux-lab/day01
+<span class="p">$ </span>echo $BASH_VERSION</pre>
+    <p>If <code>$BASH_VERSION</code> prints nothing, you're in a different shell (zsh on some setups). Type <code>bash</code> to start one for this lab.</p>
+
+    <div class="ex"><h3>1. Who's who <label><input type="checkbox" id="ex1"> done</label></h3>
+      <p>Find your shell's PID, its parent, and the terminal it's attached to.</p>
+<pre><span class="p">$ </span>echo $$
+<span class="p">$ </span>ps -o pid,ppid,tty,comm -p $$
+<span class="p">$ </span>tty
+<span class="p">$ </span>ls -l /proc/$$/fd</pre>
+<pre class="out">    PID    PPID TT       COMMAND
+  48213   48190 pts/1    bash
+/dev/pts/1
+lrwx------ 1 sam sam 64 Oct 23 05:01 0 -&gt; /dev/pts/1
+lrwx------ 1 sam sam 64 Oct 23 05:01 1 -&gt; /dev/pts/1
+lrwx------ 1 sam sam 64 Oct 23 05:01 2 -&gt; /dev/pts/1
+lrwx------ 1 sam sam 64 Oct 23 05:01 255 -&gt; /dev/pts/1</pre>
+      <p><strong>Look for:</strong> fds 0, 1 and 2 all point to the same pty. Now run <code>ps -o pid,comm -p &lt;the PPID&gt;</code> to see who started bash: your terminal emulator, <code>sshd</code>, or <code>tmux</code>.</p>
+      <details><summary>What's fd 255?</summary><p>Interactive bash keeps a private extra copy of the terminal on a high fd number (255), so it can still reach the terminal even if you redirect fds 0–2 with <code>exec</code>. Programs it starts don't inherit it.</p></details>
+    </div>
+
+    <div class="ex"><h3>2. Watch expansion happen <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>touch notes.md todo.md "my file.txt"
+<span class="p">$ </span>set -x
+<span class="p">$ </span>echo ~/{a,b} $((6*7)) "$USER" *.md
+<span class="p">$ </span>echo *.nothing
+<span class="p">$ </span>set +x</pre>
+<pre class="out">+ echo /home/sam/a /home/sam/b 42 sam notes.md todo.md
+/home/sam/a /home/sam/b 42 sam notes.md todo.md
++ echo '*.nothing'
+*.nothing</pre>
+      <p><strong>Look for:</strong> the <code>+</code> line is the final argument list. The braces, tilde, arithmetic, variable and glob are all gone. <code>*.nothing</code> matched nothing, so bash passed it through unchanged (and <code>set -x</code> shows it quoted to make that clear).</p>
+      <p><strong>Try:</strong> <code>shopt -s nullglob; echo *.nothing; shopt -u nullglob</code>. What changed?</p>
+    </div>
+
+    <div class="ex"><h3>3. The word-splitting trap <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>f="my file.txt"
+<span class="p">$ </span>printf '[%s]\n' $f
+<span class="p">$ </span>printf '[%s]\n' "$f"
+<span class="p">$ </span>ls -l $f
+<span class="p">$ </span>ls -l "$f"</pre>
+<pre class="out">[my]
+[file.txt]
+[my file.txt]
+ls: cannot access 'my': No such file or directory
+ls: cannot access 'file.txt': No such file or directory
+-rw-r--r-- 1 sam sam 0 Oct 23 05:03 'my file.txt'</pre>
+      <p><strong>Look for:</strong> <code>printf '[%s]\n'</code> prints one bracketed line per argument. It's the best way to see how many words a program actually receives.</p>
+      <p><strong>Try:</strong> <code>IFS=,; v="a,b c"; printf '[%s]\n' $v; unset IFS</code>. Predict the output before you press Enter.</p>
+      <details><summary>Answer</summary><p><code>[a]</code> then <code>[b c]</code>. With <code>IFS</code> set to a comma, only commas split; the space is just a character. <code>unset IFS</code> restores the default behaviour.</p></details>
+    </div>
+
+    <div class="ex"><h3>4. How bash finds commands <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>type -a echo
+<span class="p">$ </span>type cd ls if
+<span class="p">$ </span>hash
+<span class="p">$ </span>echo "$PATH" | tr ':' '\n'</pre>
+<pre class="out">echo is a shell builtin
+echo is /usr/bin/echo
+cd is a shell builtin
+ls is aliased to `ls --color=auto'
+if is a shell keyword
+hits    command
+   1    /usr/bin/tr
+   ...</pre>
+      <p>On Ubuntu you may see <code>/bin/echo</code> listed as well, because <code>/bin</code> is a link to <code>/usr/bin</code> and both are in PATH. Your <code>hash</code> list depends on what you've run so far.</p>
+      <p>Now make your own command that shadows a real one, but only in this shell:</p>
+<pre><span class="p">$ </span>mkdir -p bin
+<span class="p">$ </span>printf '#!/bin/sh\necho "this is MY date, not the real one"\n' &gt; bin/date
+<span class="p">$ </span>chmod +x bin/date
+<span class="p">$ </span>PATH="$PWD/bin:$PATH"
+<span class="p">$ </span>date
+<span class="p">$ </span>type -a date
+<span class="p">$ </span>command -v date
+<span class="p">$ </span>/usr/bin/date</pre>
+<pre class="out">this is MY date, not the real one
+date is /home/sam/linux-lab/day01/bin/date
+date is /usr/bin/date
+/home/sam/linux-lab/day01/bin/date
+Thu Oct 23 05:06:12 IST 2026</pre>
+      <p><strong>Look for:</strong> the earlier PATH entry wins, and a path containing <code>/</code> bypasses the search entirely. This is exactly why putting <code>.</code> or a writable directory early in PATH is dangerous. Close this shell or open a new one later to get your normal PATH back. (If <code>date</code> still ran the real one, you ran it before changing PATH and bash hashed it. Run <code>hash -r</code>.)</p>
+    </div>
+
+    <div class="ex"><h3>5. Environment is a one-way copy <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>color=blue
+<span class="p">$ </span>bash -c 'echo "child sees: [$color]"'
+<span class="p">$ </span>export color
+<span class="p">$ </span>bash -c 'echo "child sees: [$color]"'
+<span class="p">$ </span>bash -c 'color=red; echo "child set: [$color]"'
+<span class="p">$ </span>echo "parent still: [$color]"
+<span class="p">$ </span>color=green bash -c 'echo "one-off: [$color]"'
+<span class="p">$ </span>tr '\0' '\n' &lt; /proc/$$/environ | grep -c .</pre>
+<pre class="out">child sees: []
+child sees: [blue]
+child set: [red]
+parent still: [blue]
+one-off: [green]
+27</pre>
+      <p>The last number varies. <strong>Look for:</strong> <code>/proc/$$/environ</code> is the environment bash was <em>started</em> with. It doesn't include <code>color</code>, even though you exported it, because exporting changes what bash passes to <em>future</em> children, not its own frozen startup environment. Check: <code>tr '\0' '\n' &lt; /proc/$$/environ | grep color</code> prints nothing.</p>
+    </div>
+
+    <div class="ex"><h3>6. Redirection order <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>ls /etc/hostname /nope &gt; a.txt 2&gt;&amp;1
+<span class="p">$ </span>cat a.txt
+<span class="p">$ </span>ls /etc/hostname /nope 2&gt;&amp;1 &gt; b.txt
+<span class="p">$ </span>cat b.txt</pre>
+<pre class="out">ls: cannot access '/nope': No such file or directory
+/etc/hostname
+ls: cannot access '/nope': No such file or directory
+/etc/hostname</pre>
+      <p>Lines 1–2 are the contents of <code>a.txt</code> (both streams). Line 3 is printed on your <em>screen</em> by the second <code>ls</code>, and line 4 is the only thing in <code>b.txt</code>. Confirm with <code>wc -l a.txt b.txt</code>: 2 and 1.</p>
+      <p><strong>Now separate them:</strong> <code>ls /etc/hostname /nope &gt;out.txt 2&gt;err.txt</code>, then <code>cat out.txt err.txt</code>. Then try the destructive-redirect trap safely:</p>
+<pre><span class="p">$ </span>printf 'c\na\nb\n' &gt; letters.txt
+<span class="p">$ </span>sort letters.txt &gt; letters.txt
+<span class="p">$ </span>wc -c letters.txt</pre>
+<pre class="out">0 letters.txt</pre>
+      <p>Empty, because bash truncated the file before <code>sort</code> read it. Recreate it and use <code>sort -o letters.txt letters.txt</code> instead.</p>
+    </div>
+
+    <div class="ex"><h3>7. See a pipe from the inside <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>ls -l /proc/self/fd
+<span class="p">$ </span>ls -l /proc/self/fd | cat
+<span class="p">$ </span>cat /proc/sys/fs/pipe-max-size</pre>
+<pre class="out">... 0 -&gt; /dev/pts/1
+... 1 -&gt; /dev/pts/1
+... 2 -&gt; /dev/pts/1
+... 3 -&gt; /proc/48731/fd
+... 0 -&gt; /dev/pts/1
+... 1 -&gt; pipe:[734211]
+... 2 -&gt; /dev/pts/1
+... 3 -&gt; /proc/48733/fd
+1048576</pre>
+      <p><strong>Look for:</strong> <code>/proc/self</code> is "the process reading this", which here is <code>ls</code> itself. In the second run, <code>ls</code>'s fd 1 is a pipe (the number is the pipe's inode), while stderr is still your terminal. fd 3 is just <code>ls</code> reading the directory.</p>
+      <p><strong>Watch two ends of one pipe:</strong></p>
+<pre><span class="p">$ </span>sleep 300 | sleep 301 &amp;
+<span class="p">$ </span>ls -l /proc/$(pgrep -nx sleep)/fd /proc/$(pgrep -ox sleep)/fd
+<span class="p">$ </span>kill %1</pre>
+      <p>One <code>sleep</code> has fd 1 → <code>pipe:[N]</code>, the other has fd 0 → the <em>same</em> <code>pipe:[N]</code>. (<code>pgrep -n</code>/<code>-o</code> pick the newest and oldest match; if you have other <code>sleep</code> processes running, use <code>jobs -l</code> to get the PIDs.)</p>
+    </div>
+
+    <div class="ex"><h3>8. Pipeline exit status and the subshell trap <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>false | true; echo "status=$? stages=${PIPESTATUS[*]}"
+<span class="p">$ </span>set -o pipefail
+<span class="p">$ </span>false | true; echo "status=$?"
+<span class="p">$ </span>set +o pipefail
+<span class="p">$ </span>yes | head -2; echo "${PIPESTATUS[@]}"
+<span class="p">$ </span>echo hello | read word; echo "word=[$word]"
+<span class="p">$ </span>read word &lt; &lt;(echo hello); echo "word=[$word]"</pre>
+<pre class="out">status=0 stages=1 0
+status=1
+y
+y
+141 0
+word=[]
+word=[hello]</pre>
+      <p><strong>Look for:</strong> 141 = 128 + 13 (SIGPIPE): <code>yes</code> was killed when <code>head</code> stopped reading. And <code>read</code> in a pipeline ran in a subshell, so the variable vanished.</p>
+    </div>
+
+    <div class="ex"><h3>9. strace: the system calls behind a pipeline <label><input type="checkbox" id="ex9"> done</label></h3>
+      <p>Install strace if you don't have it: <code>sudo apt install strace</code> (Debian/Ubuntu) or <code>sudo dnf install strace</code> (Fedora/RHEL).</p>
+<pre><span class="p">$ </span>strace -f -e trace='%process,/^pipe,/^dup' bash -c 'ls / | wc -l' 2&gt;&amp;1 | grep -Ev 'SIGCHLD|exited|resumed' | head -20</pre>
+<pre class="out">execve("/usr/bin/bash", ["bash", "-c", "ls / | wc -l"], 0x7ffd... /* 27 vars */) = 0
+pipe2([3, 4], 0)                        = 0
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|...) = 49010
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|...) = 49011
+[pid 49010] dup2(4, 1)                  = 1
+[pid 49010] execve("/usr/bin/ls", ["ls", "/"], 0x5581... /* 27 vars */) = 0
+[pid 49011] dup2(3, 0)                  = 0
+[pid 49011] execve("/usr/bin/wc", ["wc", "-l"], 0x5581... /* 27 vars */) = 0
+[pid 49010] exit_group(0)               = ?
+[pid 49011] exit_group(0)               = ?
+wait4(-1, [{WIFEXITED(s) &amp;&amp; WEXITSTATUS(s) == 0}], 0, NULL) = 49010
+...</pre>
+      <p>Your exact lines, flags, PIDs and order will differ (you may see <code>pipe</code> instead of <code>pipe2</code>, <code>clone3</code> instead of <code>clone</code>, and the two children race). <strong>Look for:</strong> one <code>pipe2</code> (or <code>pipe</code>) returning two fds; two forks; one child doing <code>dup2(4, 1)</code> (write end → stdout) then exec'ing <code>ls</code>; the other doing <code>dup2(3, 0)</code> (read end → stdin) then exec'ing <code>wc</code>; the parent waiting. That is section 9, line for line.</p>
+      <p>The <code>/^pipe</code> and <code>/^dup</code> parts are regular expressions, so the same command works whether your system uses <code>pipe</code> or <code>pipe2</code>, and <code>dup2</code> or <code>dup3</code> (ARM64 machines like a Raspberry Pi or Graviton have no <code>dup2</code>).</p>
+      <p><strong>Try:</strong> <code>strace -f -e trace='openat,/^dup' bash -c 'echo hi &gt; x.txt 2&gt;&amp;1'</code> and find the <code>openat(..."x.txt", O_WRONLY|O_CREAT|O_TRUNC...)</code> followed by the two <code>dup2</code> calls.</p>
+    </div>
+
+    <div class="ex"><h3>10. Break it and fix it <label><input type="checkbox" id="ex10"> done</label></h3>
+      <h4>Challenge A: a shell with no PATH</h4>
+      <p>Start a throwaway shell so your real one stays safe, then break it:</p>
+<pre><span class="p">$ </span>bash
+<span class="p">$ </span>PATH=
+<span class="p">$ </span>ls
+<span class="p">$ </span>echo "status=$?"
+<span class="p">$ </span>cd /tmp &amp;&amp; pwd
+<span class="p">$ </span>echo *</pre>
+<pre class="out">bash: ls: No such file or directory
+status=127
+/tmp
+...files in /tmp...</pre>
+      <p>Before you open the hints: why do <code>cd</code>, <code>pwd</code>, <code>echo</code> and even <code>echo *</code> (a poor man's <code>ls</code>) still work? And how do you get <code>ls</code> back <em>without</em> retyping your whole PATH from memory?</p>
+      <details><summary>Hint</summary><p><code>cd</code>, <code>pwd</code> and <code>echo</code> are builtins, and globbing is done by bash itself, so none of them need PATH. A path with a slash also skips the search.</p></details>
+      <details><summary>Fix</summary><p>Any of these works: <code>/usr/bin/ls</code> to run it once; <code>PATH=$(/usr/bin/getconf PATH)</code> to restore a minimal standard PATH; or just <code>exit</code>, since the parent shell's PATH was never touched. That last one is the real lesson: the break was contained to one process.</p></details>
+
+      <h4>Challenge B: the script that miscounts</h4>
+      <p>Create this script exactly as written. It is supposed to print each <code>.txt</code> file and its line count.</p>
+<pre><span class="p">$ </span>mkdir -p data &amp;&amp; printf '1\n2\n' &gt; "data/q3 sales.txt" &amp;&amp; printf '1\n' &gt; data/costs.txt
+<span class="p">$ </span>cat &gt; count.sh &lt;&lt;'EOF'
+#!/usr/bin/env bash
+dir=$1
+for f in $(ls $dir/*.txt); do
+  echo "$f: $(wc -l &lt; $f)"
+done
+EOF
+<span class="p">$ </span>chmod +x count.sh
+<span class="p">$ </span>./count.sh data</pre>
+      <p>It produces errors about <code>data/q3</code> and <code>sales.txt</code>. Find every quoting problem (there are three places that need fixing), then fix the script so it prints two clean lines. If you have <code>shellcheck</code> installed (<code>apt install shellcheck</code> / <code>dnf install ShellCheck</code>), run <code>shellcheck count.sh</code> after your own attempt and compare.</p>
+      <details><summary>Fixed script</summary>
+<pre>#!/usr/bin/env bash
+dir=$1
+for f in "$dir"/*.txt; do       <span class="c"># let the shell glob; never loop over $(ls)</span>
+  echo "$f: $(wc -l &lt; "$f")"   <span class="c"># quote $f inside the substitution too</span>
+done</pre>
+<pre class="out">data/costs.txt: 1
+data/q3 sales.txt: 2</pre>
+        <p>The three problems: <code>$(ls ...)</code> output is word-split on the space in "q3 sales"; <code>$dir</code> is unquoted (breaks if the directory name has a space); <code>$f</code> is unquoted in the redirection. Bash glob results are never word-split, which is why <code>for f in "$dir"/*.txt</code> is safe.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>exit                      <span class="c"># if you are still inside the throwaway bash from 10A</span>
+<span class="p">$ </span>cd ~ &amp;&amp; rm -r ~/linux-lab/day01</pre>
+    <p>Open a new terminal tab to be sure you're back to your normal PATH.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Write <code>~/bin/argv</code>, a two-line script that runs <code>printf '[%s]\n' "$@"</code>. Use it whenever you're unsure how bash will split something.</li>
+      <li>Read <code>man bash</code>, section "EXPANSION". You'll now recognise every step.</li>
+      <li>Run <code>bash --norc --noprofile</code> and notice what disappears (aliases, prompt, colours). Which file was providing each?</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 2:</strong> the filesystem hierarchy and "everything is a file": what lives in <code>/etc</code>, <code>/var</code>, <code>/usr</code>, and the virtual worlds of <code>/proc</code>, <code>/sys</code> and <code>/dev</code>.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day01-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

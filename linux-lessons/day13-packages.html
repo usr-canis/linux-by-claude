@@ -1,0 +1,753 @@
+<title>Linux Day 13: Packages and Libraries</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 13 of 30</div>
+  <h1>Packages and shared libraries: how software gets on your system and runs</h1>
+  <p class="lede">Every program on your machine arrived inside a package and depends on libraries that other packages provide. When you type <code>ls</code>, a small program you've probably never heard of, <code>ld.so</code>, quietly finds and loads three or four shared libraries before <code>ls</code> runs a single line of its own code. Today you'll learn both halves: how dpkg/apt (Debian, Ubuntu) and rpm/dnf (Fedora, RHEL) install, track, verify and remove software, and how the dynamic loader finds the libraries that software needs. In the lab you'll take a package apart without installing it, build your own shared library, watch the loader search for it, and fix the two library errors everyone eventually meets.</p>
+  <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 2 (filesystem layout), Day 3 (root, permissions), Day 6 (execve, syscalls)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#why">What a package manager is for</a></li>
+      <li><a href="#layers">Two layers: dpkg/rpm and apt/dnf</a></li>
+      <li><a href="#inside">Inside a package</a></li>
+      <li><a href="#repos">Repositories and trust</a></li>
+      <li><a href="#deps">Versions and dependencies</a></li>
+      <li><a href="#lifecycle">Install, upgrade, remove</a></li>
+      <li><a href="#query">Asking the package database</a></li>
+      <li><a href="#libs">Shared libraries and sonames</a></li>
+      <li><a href="#ldso">ld.so: the dynamic loader</a></li>
+      <li><a href="#errors">The four classic library errors</a></li>
+      <li><a href="#beyond">Beyond distro packages</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="why">1. What a package manager is for</h2>
+  <p>Imagine installing software by hand: download a tarball, copy files into <code>/usr</code>, hope you got every library it needs, and remember forever which files belonged to it. Now repeat for the ~1,500–3,000 packages on a typical install, and keep them all patched. A package manager solves six problems at once:</p>
+  <ol>
+    <li><strong>Ownership:</strong> every installed file is recorded as belonging to exactly one package, so removal is clean and conflicts are caught.</li>
+    <li><strong>Dependencies:</strong> installing <code>vlc</code> pulls in the dozens of libraries it needs, at compatible versions.</li>
+    <li><strong>Updates:</strong> one command upgrades everything, including security fixes to a library used by hundreds of programs.</li>
+    <li><strong>Trust:</strong> packages are cryptographically signed by the distribution.</li>
+    <li><strong>Verification:</strong> checksums of every file let you detect tampering or corruption.</li>
+    <li><strong>Configuration:</strong> scripts run at install time (create users, enable services), and your edits to config files are preserved across upgrades.</li>
+  </ol>
+
+  <h2 id="layers">2. Two layers: dpkg/rpm and apt/dnf</h2>
+  <p>Both families split the job the same way. A <strong>low-level</strong> tool installs a package file that you hand it, and maintains the database of what's installed. A <strong>high-level</strong> tool knows about remote repositories, resolves dependencies, downloads, checks signatures, and then calls the low-level tool.</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 330" role="img" aria-label="Layers from top to bottom for both families. You run apt (Debian, Ubuntu) or dnf (Fedora, RHEL). It reads repository metadata from mirrors, resolves dependencies, downloads package files and verifies signatures. It then calls dpkg or rpm, which unpacks files into the filesystem, runs maintainer scripts and records everything in its database: /var/lib/dpkg on Debian systems, /var/lib/rpm or /usr/lib/sysimage/rpm on RPM systems.">
+        <defs>
+          <marker id="k1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="k1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="20" width="200" height="60" rx="6" class="box-w"/><text x="110" y="46" text-anchor="middle" class="th">repositories</text><text x="110" y="66" text-anchor="middle" class="ts">mirrors over HTTP(S)</text>
+        <line x1="212" y1="50" x2="266" y2="50" class="ln" marker-end="url(#k1a)"/><text x="239" y="42" text-anchor="middle" class="ts">metadata</text>
+        <rect x="270" y="14" width="300" height="76" rx="8" class="box-a"/><text x="420" y="40" text-anchor="middle" class="th">apt  ·  dnf</text><text x="420" y="60" text-anchor="middle" class="ts">resolve deps · download · verify signatures</text><text x="420" y="78" text-anchor="middle" class="ts">(high level)</text>
+        <rect x="600" y="14" width="150" height="76" rx="6" class="box"/><text x="675" y="44" text-anchor="middle" class="ts">you:</text><text x="675" y="64" text-anchor="middle" class="ts">apt install vlc</text>
+        <line x1="596" y1="52" x2="574" y2="52" class="ln" marker-end="url(#k1a)"/>
+        <line x1="420" y1="94" x2="420" y2="130" class="la" marker-end="url(#k1b)"/><text x="430" y="118" class="ts">.deb / .rpm files</text>
+        <rect x="270" y="134" width="300" height="76" rx="8" class="box-a"/><text x="420" y="160" text-anchor="middle" class="th">dpkg  ·  rpm</text><text x="420" y="180" text-anchor="middle" class="ts">unpack · run scripts · record</text><text x="420" y="198" text-anchor="middle" class="ts">(low level)</text>
+        <line x1="340" y1="214" x2="250" y2="254" class="ln" marker-end="url(#k1a)"/>
+        <line x1="500" y1="214" x2="590" y2="254" class="ln" marker-end="url(#k1a)"/>
+        <rect x="90" y="258" width="260" height="56" rx="6" class="box"/><text x="220" y="282" text-anchor="middle" class="th">filesystem</text><text x="220" y="302" text-anchor="middle" class="ts">/usr/bin, /usr/lib, /etc …</text>
+        <rect x="480" y="258" width="270" height="56" rx="6" class="box-w"/><text x="615" y="282" text-anchor="middle" class="th">package database</text><text x="615" y="302" text-anchor="middle" class="ts">/var/lib/dpkg · /var/lib/rpm</text>
+      </svg>
+    </div>
+    <figcaption>On recent Fedora the RPM database lives in <code>/usr/lib/sysimage/rpm</code>, with <code>/var/lib/rpm</code> as a symlink. Fedora 41+ ships <strong>dnf5</strong>, a rewrite with nearly the same commands.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <thead><tr><th>Job</th><th>Debian / Ubuntu</th><th>Fedora / RHEL</th></tr></thead>
+    <tbody>
+      <tr><td>Refresh repository metadata</td><td><code>sudo apt update</code></td><td>automatic (or <code>dnf makecache</code>)</td></tr>
+      <tr><td>Install / remove</td><td><code>sudo apt install x</code> / <code>remove x</code> / <code>purge x</code></td><td><code>sudo dnf install x</code> / <code>remove x</code></td></tr>
+      <tr><td>Upgrade everything</td><td><code>sudo apt update &amp;&amp; sudo apt upgrade</code></td><td><code>sudo dnf upgrade</code></td></tr>
+      <tr><td>Install a local file</td><td><code>sudo apt install ./x.deb</code> (resolves deps)</td><td><code>sudo dnf install ./x.rpm</code></td></tr>
+      <tr><td>Search / details</td><td><code>apt search</code>, <code>apt show x</code></td><td><code>dnf search</code>, <code>dnf info x</code></td></tr>
+      <tr><td>Remove unneeded deps</td><td><code>sudo apt autoremove</code></td><td><code>sudo dnf autoremove</code></td></tr>
+      <tr><td>History / undo</td><td><code>/var/log/apt/history.log</code></td><td><code>dnf history</code>, <code>dnf history undo N</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Avoid calling the low-level tool to <em>install</em> things: <code>dpkg -i</code> and <code>rpm -i</code> don't fetch dependencies and can leave the system half-configured. They are excellent for <em>querying</em>, as you'll see.</p>
+
+  <h2 id="inside">3. Inside a package</h2>
+  <p>A package is an archive of files plus metadata and scripts. The two formats look different but carry the same things:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Left: a .deb file is an ar archive containing three members: debian-binary (format version 2.0), control.tar (the control file with name, version and dependencies, md5sums, conffiles, and maintainer scripts preinst, postinst, prerm, postrm) and data.tar (the files to install, with paths like ./usr/bin/hello). Right: an .rpm file has a lead, a signature section, a header with name, version, dependencies, file list with digests, and scriptlets pre, post, preun, postun, followed by a compressed cpio payload with the files.">
+        <text x="190" y="22" text-anchor="middle" class="th">.deb (an "ar" archive)</text>
+        <rect x="20" y="34" width="340" height="34" rx="4" class="box"/><text x="32" y="56" class="ts">debian-binary: "2.0"</text>
+        <rect x="20" y="72" width="340" height="80" rx="4" class="box-a"/><text x="32" y="94" class="ts">control.tar.*: control (name, version, Depends…),</text><text x="32" y="114" class="ts">md5sums, conffiles,</text><text x="32" y="134" class="ts">preinst · postinst · prerm · postrm</text>
+        <rect x="20" y="156" width="340" height="56" rx="4" class="box-w"/><text x="32" y="178" class="ts">data.tar.*: ./usr/bin/hello</text><text x="32" y="198" class="ts">./usr/share/doc/hello/… (the payload)</text>
+        <text x="570" y="22" text-anchor="middle" class="th">.rpm</text>
+        <rect x="400" y="34" width="340" height="34" rx="4" class="box"/><text x="412" y="56" class="ts">lead + signature (GPG, digests)</text>
+        <rect x="400" y="72" width="340" height="80" rx="4" class="box-a"/><text x="412" y="94" class="ts">header: name, version, Requires/Provides,</text><text x="412" y="114" class="ts">file list with digests and modes,</text><text x="412" y="134" class="ts">%pre · %post · %preun · %postun</text>
+        <rect x="400" y="156" width="340" height="56" rx="4" class="box-w"/><text x="412" y="178" class="ts">payload: compressed cpio archive</text><text x="412" y="198" class="ts">of the files</text>
+        <text x="380" y="240" text-anchor="middle" class="ts">Same three ingredients either way: metadata, scripts, files.</text>
+      </svg>
+    </div>
+  </figure>
+  <p>The <strong>maintainer scripts</strong> (Debian) or <strong>scriptlets</strong> (RPM) run as root during install, upgrade and removal. They create system users, run <code>systemctl daemon-reload</code>, update caches. That's power: installing a package from an untrusted source is the same as running a script it supplies as root. Hold that thought for section 4.</p>
+  <p>Package <em>names</em> follow conventions: <code>name_version-revision_arch.deb</code> (e.g. <code>hello_2.10-3build1_amd64.deb</code>) and <code>name-version-release.dist.arch.rpm</code> (e.g. <code>hello-2.12.1-5.fc41.x86_64.rpm</code>). The revision/release part is the distro's own build number: same upstream code, different patches or rebuilds.</p>
+
+  <h2 id="repos">4. Repositories and trust</h2>
+  <p>A repository is just a web directory of package files plus <strong>signed metadata</strong> describing them. Debian publishes a <code>Release</code>/<code>InRelease</code> file signed with the archive key, which lists checksums of the <code>Packages</code> indexes, which list checksums of every <code>.deb</code>. Fedora publishes <code>repomd.xml</code>, and each RPM is itself signed. One trusted key at the top therefore covers every byte you download, even over plain HTTP from an untrusted mirror.</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Debian / Ubuntu</th><th>Fedora / RHEL</th></tr></thead>
+    <tbody>
+      <tr><td>Repo definitions</td><td><code>/etc/apt/sources.list.d/*.sources</code> (deb822, Ubuntu 24.04+) or <code>*.list</code></td><td><code>/etc/yum.repos.d/*.repo</code></td></tr>
+      <tr><td>Keys</td><td>File named by <code>Signed-By:</code>, e.g. <code>/usr/share/keyrings/…</code>, <code>/etc/apt/keyrings/</code></td><td><code>gpgkey=</code> in the .repo file; imported into the RPM database</td></tr>
+      <tr><td>Sections</td><td>Components: <code>main</code>, <code>universe</code>, <code>restricted</code>, <code>multiverse</code></td><td>Repos: <code>fedora</code>, <code>updates</code>, <code>updates-testing</code> (off)</td></tr>
+      <tr><td>Third-party</td><td>PPAs, vendor repos (Docker, Google, VS Code)</td><td>COPR, RPM Fusion, vendor repos</td></tr>
+      <tr><td>List enabled repos</td><td><code>apt policy</code></td><td><code>dnf repolist</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Here's Ubuntu 24.04's default definition, in the newer deb822 format:</p>
+<pre>Types: deb
+URIs: http://archive.ubuntu.com/ubuntu/
+Suites: noble noble-updates noble-backports
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg</pre>
+  <p>The <code>Signed-By</code> line limits that repo to that one key. The old practice of dumping vendor keys into a global keyring (<code>apt-key add</code>, now deprecated) meant any added key could sign packages for <em>any</em> repo.</p>
+  <div class="note warm">
+    <p><span class="tag">Every repo you add is root on your machine</span> Its maintainers can ship a package that replaces any file, or a postinst script that runs as root at your next upgrade. Add only repos you'd trust with root, prefer the distro's own packages, and remove third-party repos you no longer use.</p>
+  </div>
+  <p>When several repos offer the same package, <strong>priorities</strong> decide. <code>apt policy hello</code> shows each candidate with a priority (500 for normal repos, 100 for installed and backports, 990 for a pinned target release). <code>dnf</code> uses <code>priority=</code> in the .repo file (lower wins), and picks the highest version among equal priorities.</p>
+
+  <h2 id="deps">5. Versions and dependencies</h2>
+  <h3>Versions</h3>
+  <p>A Debian version is <code>[epoch:]upstream[-revision]</code>, e.g. <code>1:2.4.48-4</code>. RPM uses the same three ideas: epoch, version, release. Comparison isn't plain string or number comparison; there are rules. The <strong>epoch</strong> exists for when upstream's numbering goes backwards (a project renumbers from 2024.1 to 3.0): bump the epoch and the new scheme always wins. In Debian, <code>~</code> sorts <em>before</em> everything, so <code>2.0~rc1 &lt; 2.0</code>. Check any comparison: <code>dpkg --compare-versions 2.0~rc1 lt 2.0 &amp;&amp; echo yes</code>, or <code>rpmdev-vercmp</code> on Fedora.</p>
+  <h3>Relationships</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Debian field</th><th>RPM tag</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>Depends</code>, <code>Pre-Depends</code></td><td><code>Requires</code>, <code>Requires(pre)</code></td><td>Must be installed (before configuring / before unpacking)</td></tr>
+      <tr><td><code>Recommends</code></td><td><code>Recommends</code></td><td>Installed by default (apt; dnf with <code>install_weak_deps=True</code>, the default), skippable</td></tr>
+      <tr><td><code>Suggests</code></td><td><code>Suggests</code></td><td>Just a hint</td></tr>
+      <tr><td><code>Conflicts</code>, <code>Breaks</code></td><td><code>Conflicts</code></td><td>Can't coexist / would break the other</td></tr>
+      <tr><td><code>Replaces</code></td><td><code>Obsoletes</code></td><td>This package takes over files or the name of another</td></tr>
+      <tr><td><code>Provides</code></td><td><code>Provides</code></td><td>Satisfies a <em>virtual</em> name, e.g. <code>mail-transport-agent</code> or <code>libc.so.6()(64bit)</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Library dependencies are mostly <strong>generated automatically</strong> at build time. Debian's tools scan the binaries and look up which package version first provided each symbol used, giving lines like <code>Depends: libc6 (&gt;= 2.38)</code>. RPM generates dependencies on the libraries themselves, like <code>libc.so.6(GLIBC_2.34)(64bit)</code>, which any package can <code>Provide</code>. Either way, the dependency comes from what the binary actually links against. That's why section 8 matters for packaging too.</p>
+  <p>Resolving all of this is a hard problem in general (it's equivalent to boolean satisfiability). apt uses its own solver and dnf uses <strong>libsolv</strong>, a SAT solver. When you see "The following packages have unmet dependencies" or "conflicting requests", the solver found no assignment satisfying every constraint, usually because of a mixed-up third-party repo.</p>
+
+  <h2 id="lifecycle">6. Install, upgrade, remove</h2>
+  <p>What happens during <code>apt install x</code> (dnf is analogous):</p>
+  <ol>
+    <li>Resolve: compute the full set of packages to install, upgrade or remove, and show it to you.</li>
+    <li>Download to <code>/var/cache/apt/archives/</code> (or <code>/var/cache/libdnf5</code>, <code>/var/cache/dnf</code>) and verify the checksums against the signed metadata.</li>
+    <li>For each package, in dependency order: run <code>preinst</code>, unpack the files (each written as a temporary file and renamed into place, the Day 12 pattern), then run <code>postinst</code> ("configure").</li>
+    <li>Run <strong>triggers</strong>: deferred actions that many packages share, done once at the end: <code>ldconfig</code>, <code>man-db</code> index updates, icon caches, <code>systemctl daemon-reload</code>.</li>
+  </ol>
+  <h3>Config files are special</h3>
+  <p>Files listed as <strong>conffiles</strong> (Debian) or marked <code>%config</code> (RPM), mostly under <code>/etc</code>, are never silently overwritten if you edited them. dpkg asks interactively whether to keep yours or take the new one, saving the other as <code>.dpkg-old</code> or <code>.dpkg-dist</code>. RPM never asks: <code>%config(noreplace)</code> files keep your version and put the new one beside it as <code>.rpmnew</code>; plain <code>%config</code> files take the new version and save yours as <code>.rpmsave</code>. After a big upgrade, look for these: <code>sudo find /etc -name '*.rpmnew' -o -name '*.dpkg-dist'</code>.</p>
+  <h3>Remove vs purge</h3>
+  <p>On Debian systems <code>apt remove</code> deletes the files but <em>keeps conffiles</em>, so the package shows as <code>rc</code> ("removed, config remains") in <code>dpkg -l</code>. <code>apt purge</code> removes those too. RPM has no purge: removal deletes unmodified config files and keeps edited ones as <code>.rpmsave</code>.</p>
+  <h3>Manual vs automatic</h3>
+  <p>Both tools remember <em>why</em> a package is installed: because you asked (manual) or as a dependency (auto). <code>autoremove</code> deletes auto packages nothing depends on anymore. <code>apt-mark showmanual</code> / <code>dnf repoquery --userinstalled</code> list what you asked for; <code>apt-mark auto x</code> / <code>dnf mark dependency x</code> (dnf5) change the mark. To freeze a version: <code>apt-mark hold x</code>, or the <code>versionlock</code> plugin on dnf.</p>
+
+  <h2 id="query">7. Asking the package database</h2>
+  <p>The most useful half of package management for an admin is <em>querying</em>. These work offline, need no root, and change nothing:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Question</th><th>Debian / Ubuntu</th><th>Fedora / RHEL</th></tr></thead>
+    <tbody>
+      <tr><td>Which package owns this file?</td><td><code>dpkg -S /usr/bin/ls</code></td><td><code>rpm -qf /usr/bin/ls</code></td></tr>
+      <tr><td>Which package <em>would</em> provide it?</td><td><code>apt-file search bin/htop</code> (install apt-file)</td><td><code>dnf provides '*/bin/htop'</code></td></tr>
+      <tr><td>What files are in a package?</td><td><code>dpkg -L coreutils</code></td><td><code>rpm -ql coreutils</code></td></tr>
+      <tr><td>Is it installed? What version?</td><td><code>dpkg -l 'coreutils'</code>, <code>dpkg -s</code></td><td><code>rpm -q coreutils</code>, <code>rpm -qi</code></td></tr>
+      <tr><td>What does it need / who needs it?</td><td><code>apt-cache depends</code> / <code>rdepends --installed</code></td><td><code>rpm -qR</code> / <code>dnf repoquery --whatrequires</code></td></tr>
+      <tr><td>Have files been changed?</td><td><code>dpkg --verify pkg</code></td><td><code>rpm -V pkg</code></td></tr>
+      <tr><td>Install scripts?</td><td><code>/var/lib/dpkg/info/pkg.postinst</code></td><td><code>rpm -q --scripts pkg</code></td></tr>
+      <tr><td>What changed recently?</td><td><code>/var/log/dpkg.log</code>, <code>/var/log/apt/history.log</code></td><td><code>dnf history</code>, <code>rpm -qa --last | head</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Verification output uses one column per check, with a <code>.</code> or <code>?</code> where the check passed or couldn't run: <code>S</code> size, <code>M</code> mode, <code>5</code> checksum, <code>D</code> device, <code>L</code> symlink, <code>U</code> user, <code>G</code> group, <code>T</code> mtime, and a <code>c</code> before the path for config files. <code>??5?????? c /etc/ssh/sshd_config</code> just means you edited a config file, which is normal. A changed checksum on <code>/usr/bin/sudo</code> is not. Package verification isn't tamper-proof against a root attacker (who can edit the database too), but it's a fast first check, and it finds files damaged by disk errors.</p>
+  <div class="note">
+    <p><span class="tag">Merged /usr gotcha</span> On Ubuntu 24.04 the package database lists <code>/usr/bin/ls</code>, so <code>dpkg -S /bin/ls</code> fails with "no path found", even though <code>/bin/ls</code> works (<code>/bin</code> is a symlink to <code>usr/bin</code>). Resolve the path first: <code>dpkg -S "$(readlink -f /bin/ls)"</code>.</p>
+  </div>
+
+  <h2 id="libs">8. Shared libraries and sonames</h2>
+  <p>Most programs don't contain the code for <code>printf</code>, TLS or regular expressions. They reference <strong>shared libraries</strong> (<code>.so</code>, "shared object"), which are loaded at run time and mapped into every process that uses them. That gives two big wins: one copy in RAM shared by hundreds of processes (the page cache from Day 12, mapped read-only), and one place to patch. When OpenSSL has a vulnerability, updating one package fixes every program, after they restart.</p>
+  <p>The catch is compatibility: a program built against a library expects certain functions with certain signatures and data layouts, which together make up its <strong>ABI</strong> (application binary interface). Linux handles that with three names per library:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Three names for one library. The real file, libz.so.1.3, contains the code and carries the full version. The soname, libz.so.1, is a symlink to it created by ldconfig; programs record this name in their NEEDED list and the loader looks for it at run time; it changes only when the ABI breaks. The linker name, libz.so, is a symlink used only when compiling with -lz, and is shipped in the -dev or -devel package. A program built yesterday records libz.so.1, so a compatible update from 1.3 to 1.3.1 just moves the soname symlink.">
+        <defs>
+          <marker id="k2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+          <marker id="k2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="20" y="30" width="200" height="70" rx="6" class="box"/><text x="120" y="56" text-anchor="middle" class="th">libz.so</text><text x="120" y="78" text-anchor="middle" class="ts">linker name (-lz)</text><text x="120" y="94" text-anchor="middle" class="ts">in zlib1g-dev / zlib-devel</text>
+        <line x1="222" y1="65" x2="276" y2="65" class="la" marker-end="url(#k2a)"/>
+        <rect x="280" y="30" width="200" height="70" rx="6" class="box-a"/><text x="380" y="56" text-anchor="middle" class="th">libz.so.1</text><text x="380" y="78" text-anchor="middle" class="ts">soname: changes on</text><text x="380" y="94" text-anchor="middle" class="ts">ABI break only</text>
+        <line x1="482" y1="65" x2="536" y2="65" class="la" marker-end="url(#k2a)"/>
+        <rect x="540" y="30" width="200" height="70" rx="6" class="box-w"/><text x="640" y="56" text-anchor="middle" class="th">libz.so.1.3</text><text x="640" y="78" text-anchor="middle" class="ts">real file: the code</text><text x="640" y="94" text-anchor="middle" class="ts">full version</text>
+        <rect x="280" y="150" width="200" height="60" rx="6" class="box"/><text x="380" y="174" text-anchor="middle" class="th">a program</text><text x="380" y="196" text-anchor="middle" class="ts">NEEDED: libz.so.1</text>
+        <line x1="380" y1="146" x2="380" y2="104" class="ln" marker-end="url(#k2b)"/><text x="390" y="130" class="ts">run time</text>
+        <line x1="120" y1="104" x2="120" y2="150" class="ln dash"/><text x="128" y="132" class="ts">build time only</text>
+        <text x="640" y="180" text-anchor="middle" class="ts">symlinks are</text><text x="640" y="198" text-anchor="middle" class="ts">"→ points to"</text>
+      </svg>
+    </div>
+  </figure>
+  <ul>
+    <li>The <strong>real name</strong> (<code>libz.so.1.3</code>) is the file with the code.</li>
+    <li>The <strong>soname</strong> (<code>libz.so.1</code>) is written <em>inside</em> the library (<code>readelf -d</code> shows <code>SONAME</code>), and copied into every program linked against it as a <code>NEEDED</code> entry. A compatible update ships <code>libz.so.1.3.1</code>, and the soname symlink moves. When the ABI breaks, upstream bumps the soname to <code>libz.so.2</code>, and old programs keep using <code>.so.1</code>, which can stay installed side by side.</li>
+    <li>The <strong>linker name</strong> (<code>libz.so</code>) is only for compiling (<code>gcc … -lz</code>), so it lives in the development package with the headers: <code>zlib1g-dev</code> on Debian, <code>zlib-devel</code> on Fedora.</li>
+  </ul>
+  <p>Distros name library packages after the soname so two ABIs can coexist: <code>libssl3</code>, <code>libicu74</code>. (Ubuntu 24.04's <code>t64</code> suffixes, as in <code>libssl3t64</code>, come from a 2024 transition to 64-bit <code>time_t</code> on 32-bit architectures, which changed the ABI.) glibc goes further with <strong>symbol versioning</strong>: one <code>libc.so.6</code> carries several versions of some functions (<code>memcpy@GLIBC_2.2.5</code>, <code>memcpy@GLIBC_2.14</code>), so it can fix a function without breaking old binaries. That's why glibc's soname has been <code>.6</code> since 1997.</p>
+
+  <h2 id="ldso">9. ld.so: the dynamic loader</h2>
+  <p>When you <code>execve()</code> a dynamically linked program (Day 6), the kernel reads its ELF header, finds a <code>PT_INTERP</code> entry naming the <strong>dynamic loader</strong> (<code>/lib64/ld-linux-x86-64.so.2</code> on x86-64, <code>/lib/ld-linux-aarch64.so.1</code> on ARM64), maps <em>it</em>, and starts running there. The loader then:</p>
+  <ol>
+    <li>reads the program's <code>NEEDED</code> list (e.g. <code>libselinux.so.1</code>, <code>libc.so.6</code>),</li>
+    <li>finds each file, maps it, and does the same for <em>their</em> NEEDED entries (breadth-first, each library loaded once),</li>
+    <li>resolves symbols: fills in the addresses of functions and variables the program uses (Day 14 covers the PLT/GOT mechanics),</li>
+    <li>runs each library's initialisers, then jumps to the program's entry point.</li>
+  </ol>
+  <h3>Where it looks, in order</h3>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="The loader's search order for a NEEDED name without a slash. First, DT_RPATH from the binary, but only if it has no DT_RUNPATH. Second, the LD_LIBRARY_PATH environment variable, ignored for setuid programs. Third, DT_RUNPATH from the binary. Fourth, the cache file /etc/ld.so.cache, built by ldconfig from the directories in /etc/ld.so.conf and /etc/ld.so.conf.d. Fifth, the default directories /lib and /usr/lib (lib64 on Fedora). If none matches: error while loading shared libraries, cannot open shared object file.">
+        <defs>
+          <marker id="k3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="20" y="14" width="520" height="38" rx="5" class="box dash"/><text x="34" y="38" class="ts">1. DT_RPATH in the binary (legacy; only if there's no RUNPATH)</text>
+        <rect x="20" y="62" width="520" height="38" rx="5" class="box-w"/><text x="34" y="86" class="ts">2. LD_LIBRARY_PATH (ignored for setuid/setgid programs)</text>
+        <rect x="20" y="110" width="520" height="38" rx="5" class="box"/><text x="34" y="134" class="ts">3. DT_RUNPATH in the binary (e.g. $ORIGIN/../lib)</text>
+        <rect x="20" y="158" width="520" height="38" rx="5" class="box-a"/><text x="34" y="182" class="ts">4. /etc/ld.so.cache (built by ldconfig from /etc/ld.so.conf.d/*)</text>
+        <rect x="20" y="206" width="520" height="38" rx="5" class="box-a"/><text x="34" y="230" class="ts">5. default dirs: /lib, /usr/lib (/lib64, /usr/lib64 on Fedora)</text>
+        <line x1="560" y1="30" x2="560" y2="230" class="ln" marker-end="url(#k3a)"/>
+        <text x="575" y="110" class="ts">first match</text><text x="575" y="128" class="ts">wins</text>
+        <text x="20" y="276" class="ts">None matched → "error while loading shared libraries: X: cannot open shared object file"</text>
+      </svg>
+    </div>
+    <figcaption>A NEEDED name containing a slash is used as a path directly. <code>$ORIGIN</code> in a RUNPATH means "the directory containing this binary", which makes relocatable apps possible.</figcaption>
+  </figure>
+  <p><strong>ldconfig</strong> scans the configured directories, creates the soname symlinks, and writes <code>/etc/ld.so.cache</code>, a fast lookup table. Packages run it via a trigger after installing libraries. If you install a library by hand into <code>/usr/local/lib</code>, you need to run <code>sudo ldconfig</code> yourself (and on Fedora, add <code>/usr/local/lib</code> to a file in <code>/etc/ld.so.conf.d/</code>, since it's not configured by default there). <code>ldconfig -p</code> prints the cache. Debian and Ubuntu use <strong>multiarch</strong> directories like <code>/usr/lib/x86_64-linux-gnu</code>, which is how 32- and 64-bit libraries coexist; Fedora uses <code>/usr/lib64</code> for 64-bit and <code>/usr/lib</code> for 32-bit.</p>
+  <h3>Environment knobs</h3>
+  <ul>
+    <li><code>LD_LIBRARY_PATH=dir</code>: search here first. Handy for testing, fragile as a permanent fix (see Challenge B).</li>
+    <li><code>LD_PRELOAD=lib.so</code>: load this library before all others. Its symbols win, so you can <em>interpose</em> functions: used for debugging allocators, <code>faketime</code>, and, by malware, for hiding. Ignored for setuid programs (except from trusted dirs).</li>
+    <li><code>LD_DEBUG=libs</code> (or <code>symbols</code>, <code>bindings</code>, <code>all</code>; <code>LD_DEBUG=help</code> lists them): narrate the loader's work to stderr.</li>
+    <li><code>LD_BIND_NOW=1</code>: resolve every symbol at startup instead of lazily on first call.</li>
+  </ul>
+  <p><code>ldd prog</code> prints the libraries a program would load. It works by running the loader in a special listing mode, so <strong>never run <code>ldd</code> on an untrusted binary</strong>, since a crafted one can execute code. For untrusted files, use <code>readelf -d prog | grep NEEDED</code> (direct dependencies only) or <code>objdump -p</code>, which only read the file.</p>
+
+  <h2 id="errors">10. The four classic library errors</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Message</th><th>Means</th><th>Typical fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>error while loading shared libraries: libfoo.so.2: cannot open shared object file: No such file or directory</code></td><td>The soname isn't found anywhere on the search path</td><td>Install the package that provides it (<code>apt-file search</code> / <code>dnf provides</code>); or set RUNPATH; or add the dir to <code>/etc/ld.so.conf.d</code> + <code>ldconfig</code></td></tr>
+      <tr><td><code>symbol lookup error: ./app: undefined symbol: foo</code></td><td>A library with the right soname was found, but lacks a function the program uses: an ABI break without a soname bump, or the wrong copy of the library</td><td>Find which file was loaded (<code>LD_DEBUG=libs</code>, <code>ldd</code>) and which symbols it exports (<code>nm -D</code>); install the right version</td></tr>
+      <tr><td><code>version `GLIBC_2.38' not found (required by ./app)</code></td><td>Built on a newer distro than it's running on</td><td>Build on the oldest system you target, use the distro's package, or a container/Flatpak</td></tr>
+      <tr><td><code>wrong ELF class: ELFCLASS32</code></td><td>A 32-bit library where 64-bit was needed (or vice versa)</td><td>Install the right architecture's library (<code>:i386</code> packages, <code>.i686</code> RPMs)</td></tr>
+    </tbody>
+  </table></div>
+  <p>A fifth, sneakier one isn't an error message at all: after a library upgrade, long-running processes keep using the <em>old</em>, deleted copy they mapped at startup. They're still vulnerable until restarted. Ubuntu's <code>needrestart</code> and Fedora's <code>dnf needs-restarting</code> find them; you can too, with <code>sudo grep -l '(deleted)' /proc/*/maps</code> after an upgrade.</p>
+
+  <h2 id="beyond">11. Beyond distro packages</h2>
+  <p>Distro packages are tested together and patched centrally, but versions are frozen for the release's lifetime. Several systems trade some of that for freshness or isolation:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>System</th><th>Idea</th><th>Trade-off</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Flatpak</strong></td><td>Desktop apps bundled with a shared "runtime", sandboxed, from Flathub</td><td>Bigger downloads; sandbox permissions to manage. Fedora's preferred route for desktop apps.</td></tr>
+      <tr><td><strong>Snap</strong></td><td>Canonical's format: squashfs images on loop devices (Day 10), auto-updating</td><td>Single store; startup overhead; Ubuntu installs Firefox this way</td></tr>
+      <tr><td><strong>AppImage</strong></td><td>One self-contained executable file</td><td>No automatic updates or integration</td></tr>
+      <tr><td><strong>Containers</strong></td><td>Ship a whole userspace (Day 22)</td><td>You now patch images, not hosts</td></tr>
+      <tr><td><strong>Static binaries</strong></td><td>No shared libraries at all (Go, Rust with musl)</td><td>A library bug means rebuilding every program</td></tr>
+      <tr><td><strong>pip / npm / cargo</strong></td><td>Language-level packages</td><td>Unaware of the system's package database</td></tr>
+    </tbody>
+  </table></div>
+  <p>Never mix language package managers into system directories: <code>sudo pip install</code> can overwrite files the distro's packages own, which breaks tools like apt or dnf that are themselves written in Python. Modern distros mark their Python "externally managed" (PEP 668), so pip refuses and tells you to use a virtual environment (<code>python3 -m venv</code>) or <code>pipx</code>.</p>
+
+  <h2 id="pro">12. Pro corner</h2>
+  <h3>Alternatives</h3>
+  <p>When several packages provide the same command (<code>editor</code>, <code>java</code>, <code>python</code>), a symlink farm picks one: <code>/usr/bin/editor → /etc/alternatives/editor → /usr/bin/vim.basic</code>. Manage it with <code>update-alternatives --config editor</code> (Debian) or <code>alternatives --config</code> (Fedora).</p>
+  <h3>Diversions and overrides</h3>
+  <p>To replace a packaged file permanently without the next upgrade clobbering it, Debian has <code>dpkg-divert</code>, which tells dpkg to install the package's version under another name. Usually a better answer is a drop-in (Day 9) or a file in <code>/etc</code> that overrides <code>/usr</code>.</p>
+  <h3>Automatic security updates</h3>
+  <p>Ubuntu ships <code>unattended-upgrades</code> (security updates daily via a systemd timer, Day 9); Fedora has <code>dnf-automatic</code> (and <code>dnf5-automatic</code>). Pair them with a way to restart services that hold old libraries.</p>
+  <h3>Image-based and atomic systems</h3>
+  <p>Fedora Silverblue/CoreOS (rpm-ostree, bootc) and Ubuntu Core replace package-by-package upgrades with whole-system images that switch atomically at reboot and can roll back. You still use rpm metadata, but layered on an immutable <code>/usr</code>. Desktop apps come from Flatpak, development tools from containers (<code>toolbox</code>, <code>distrobox</code>).</p>
+  <h3>Reproducible builds</h3>
+  <p>Debian, Arch, NixOS and others work toward builds where anyone can recompile a source package and get bit-identical binaries. That lets you check that a published binary really came from the published source, a defence against compromised build machines.</p>
+
+  <h2 id="recap">13. Recap and quiz</h2>
+  <ul>
+    <li>Low level (dpkg, rpm) installs files and keeps the database; high level (apt, dnf) handles repos, dependencies, downloads and signatures.</li>
+    <li>A package is metadata + maintainer scripts (run as root) + files. Every repo you add can run code as root.</li>
+    <li>Signed metadata chains trust from one key to every downloaded byte; <code>Signed-By</code> scopes a key to one repo.</li>
+    <li>Dependencies are mostly generated from what binaries link against. Recommends are installed by default.</li>
+    <li>Conffiles survive upgrades (<code>.dpkg-dist</code>, <code>.rpmnew</code>); <code>remove</code> vs <code>purge</code>; manual vs auto marks drive autoremove.</li>
+    <li>Query with <code>dpkg -S/-L/-s</code>, <code>rpm -qf/-ql/-qi</code>; verify with <code>dpkg --verify</code>, <code>rpm -V</code>.</li>
+    <li>Libraries have a real name, a soname (in NEEDED, changes on ABI break) and a linker name (in -dev/-devel).</li>
+    <li>ld.so search: RPATH (legacy) → LD_LIBRARY_PATH → RUNPATH → ld.so.cache → default dirs. <code>LD_DEBUG</code> shows it, <code>LD_PRELOAD</code> interposes.</li>
+    <li>Know the four errors: not found, undefined symbol, GLIBC version, wrong ELF class. And restart services after library updates.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. You downloaded <code>tool.deb</code> and ran <code>sudo dpkg -i tool.deb</code>. It failed with "dependency problems — leaving unconfigured". What should you have run, and how do you fix the current state?</summary><p><code>sudo apt install ./tool.deb</code>, which resolves and installs dependencies. To repair now: <code>sudo apt -f install</code> ("fix broken"), which installs the missing dependencies and finishes configuring the package.</p></details>
+  <details><summary>2. A blog tells you to run <code>curl https://example.com/key | sudo apt-key add -</code> and add their repo. What's the risk, and what's the modern equivalent?</summary><p><code>apt-key add</code> puts the key in a global keyring trusted for <em>every</em> repo, so that vendor could sign replacement packages for anything. Modern practice: save the key to <code>/etc/apt/keyrings/example.gpg</code> and reference it with <code>Signed-By:</code> in that repo's .sources file only. Either way, you're still giving that vendor root via maintainer scripts.</p></details>
+  <details><summary>3. <code>rpm -V openssh-server</code> prints <code>S.5....T.  c /etc/ssh/sshd_config</code>. Should you worry?</summary><p>No: the size, checksum and mtime differ on a config file (<code>c</code>), which just means someone edited it. Changes to a binary like <code>/usr/sbin/sshd</code> without a package update would be a real red flag.</p></details>
+  <details><summary>4. Why does a program record <code>libz.so.1</code> rather than <code>libz.so</code> or <code>libz.so.1.3</code>?</summary><p>At link time, the linker copies the library's SONAME into the program's NEEDED list. <code>libz.so.1</code> pins the ABI generation without pinning the exact release, so compatible updates (1.3 → 1.3.1) apply automatically while an incompatible <code>libz.so.2</code> never gets loaded by mistake.</p></details>
+  <details><summary>5. After <code>sudo apt upgrade</code> patched OpenSSL, is your running nginx protected?</summary><p>Not until it restarts: it still has the old <code>libssl</code> mapped in memory (the file is deleted on disk, but the mapping stays). <code>sudo needrestart</code>, <code>dnf needs-restarting -s</code>, or <code>grep '(deleted)' /proc/PID/maps</code> show this. Restart the service.</p></details>
+  <details><summary>6. A program works when you run it, but fails under a systemd service with "cannot open shared object file". Your <code>~/.bashrc</code> sets <code>LD_LIBRARY_PATH</code>. What's going on?</summary><p>systemd services don't read your shell's startup files, so the variable isn't set there. Fix it properly: give the binary a RUNPATH (<code>-Wl,-rpath,'$ORIGIN/../lib'</code>), install the library somewhere ldconfig knows, or as a last resort set <code>Environment=LD_LIBRARY_PATH=…</code> in the unit. Challenge B practises exactly this.</p></details>
+  <details><summary>7. Why shouldn't you run <code>ldd</code> on a binary someone emailed you?</summary><p><code>ldd</code> invokes the dynamic loader on it, and a crafted binary (for example one with a malicious interpreter path or constructor) can run code during that process. Use <code>readelf -d</code> or <code>objdump -p</code>, which only parse the file.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: packages apart, libraries loaded</h2>
+    <p>Exercises 1–7 only <strong>query</strong> your system: no root, nothing installed. Exercises 8, 9 and 11 build a tiny library in <code>~/linux-lab/day13</code> and need <code>gcc</code> (<code>sudo apt install gcc</code> or <code>sudo dnf install gcc</code>; you'll need it tomorrow too). Exercise 10 installs and removes the harmless GNU <code>hello</code> package, and is optional. Most commands come in an Ubuntu/Debian version and a Fedora version: run the one for your system.</p>
+    <p>Outputs marked "verified" were captured on Ubuntu 24.04 (x86-64). Counts, versions and addresses on your machine will differ; on ARM64, paths contain <code>aarch64</code> instead of <code>x86_64</code>.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day13 &amp;&amp; cd ~/linux-lab/day13</pre>
+
+    <div class="ex"><h3>1. Inventory <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="c"># Ubuntu / Debian</span>
+<span class="p">$ </span>dpkg -l | grep -c '^ii'
+<span class="p">$ </span>apt-mark showmanual | wc -l
+<span class="p">$ </span>dpkg-query -Wf '${Installed-Size}\t${Package}\n' | sort -n | tail -3
+<span class="c"># Fedora</span>
+<span class="p">$ </span>rpm -qa | wc -l
+<span class="p">$ </span>dnf repoquery --userinstalled 2&gt;/dev/null | wc -l
+<span class="p">$ </span>rpm -qa --qf '%{SIZE}\t%{NAME}\n' | sort -n | tail -3</pre>
+<pre class="out">1923
+212
+147835	libreoffice-core
+194555	pandoc
+198271	openjdk-21-jre-headless</pre>
+      <p>(Counts are an example.) <strong>Look for:</strong> the number of packages compared with how many you (or the installer) asked for explicitly: the rest arrived as dependencies. dpkg's Installed-Size is in KiB, RPM's SIZE in bytes. The biggest packages are often language runtimes, office suites and firmware (<code>linux-firmware</code>).</p>
+    </div>
+
+    <div class="ex"><h3>2. Who owns this file? <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="c"># Ubuntu / Debian</span>
+<span class="p">$ </span>dpkg -S /bin/ls
+<span class="p">$ </span>dpkg -S "$(readlink -f /bin/ls)"
+<span class="p">$ </span>dpkg -L coreutils | grep -c /usr/bin/
+<span class="p">$ </span>ls /var/lib/dpkg/info/coreutils.*
+<span class="p">$ </span>dpkg -S /etc/hostname
+<span class="c"># Fedora</span>
+<span class="p">$ </span>rpm -qf /usr/bin/ls; rpm -ql coreutils | grep -c /usr/bin/; rpm -qf /etc/hostname</pre>
+<pre class="out">dpkg-query: no path found matching pattern /bin/ls
+coreutils: /usr/bin/ls
+105
+/var/lib/dpkg/info/coreutils.list
+/var/lib/dpkg/info/coreutils.md5sums
+dpkg-query: no path found matching pattern /etc/hostname</pre>
+      <p>(Verified on Ubuntu 24.04.) <strong>Look for:</strong> the merged-<code>/usr</code> gotcha from section 7. dpkg's database is just text files: <code>.list</code> holds every path, <code>.md5sums</code> every checksum, and packages with scripts have <code>.postinst</code> etc. alongside. <code>/etc/hostname</code> belongs to no package: the installer created it. On Fedora, <code>rpm -qf /etc/hostname</code> may name the <code>setup</code> package instead. Your <code>/usr/bin</code> count may differ slightly.</p>
+    </div>
+
+    <div class="ex"><h3>3. Metadata and dependencies <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="c"># Ubuntu / Debian</span>
+<span class="p">$ </span>dpkg -s coreutils | grep -E '^(Status|Version|Pre-Depends|Installed-Size)'
+<span class="p">$ </span>apt-cache policy coreutils | head -6
+<span class="p">$ </span>apt-cache rdepends --installed libc6 | tail -n +3 | wc -l
+<span class="c"># Fedora</span>
+<span class="p">$ </span>rpm -qi coreutils | grep -E '^(Version|Release|Signature)'
+<span class="p">$ </span>rpm -qR coreutils | head
+<span class="p">$ </span>dnf repoquery --installed --whatrequires glibc 2&gt;/dev/null | wc -l</pre>
+<pre class="out">Status: install ok installed
+Installed-Size: 6944
+Version: 9.4-3ubuntu6.3
+Pre-Depends: libacl1 (&gt;= 2.2.23), libattr1 (&gt;= 1:2.4.48), libc6 (&gt;= 2.38), libgmp10 (&gt;= 2:6.3.0+dfsg), libselinux1 (&gt;= 3.1~), libssl3t64 (&gt;= 3.0.0)
+coreutils:
+  Installed: 9.4-3ubuntu6.3
+  Candidate: 9.4-3ubuntu6.3
+  Version table:
+ *** 9.4-3ubuntu6.3 500
+        500 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 Packages
+1151</pre>
+      <p>(Verified.) <strong>Look for:</strong> coreutils uses <code>Pre-Depends</code> (libraries must be fully installed <em>before</em> it's even unpacked), because if <code>ls</code> or <code>cp</code> broke mid-upgrade, the upgrade itself would break. Spot the epochs (<code>1:2.4.48</code>), the <code>~</code> in <code>3.1~</code>, and the <code>t64</code> library name from section 8. <code>***</code> marks the installed version, and 500 is the normal priority. Over a thousand installed packages depend on libc. On Fedora, <code>rpm -qR</code> lists generated dependencies like <code>libc.so.6(GLIBC_2.34)(64bit)</code>, and <code>Signature</code> shows which key signed the package.</p>
+    </div>
+
+    <div class="ex"><h3>4. Where packages come from <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="c"># Ubuntu / Debian</span>
+<span class="p">$ </span>ls /etc/apt/sources.list.d/
+<span class="p">$ </span>grep -vhE '^\s*(#|$)' /etc/apt/sources.list.d/*.sources 2&gt;/dev/null | head -12
+<span class="p">$ </span>grep -v '^#' /etc/apt/sources.list 2&gt;/dev/null | grep . | head
+<span class="c"># Fedora</span>
+<span class="p">$ </span>dnf repolist
+<span class="p">$ </span>grep -E '^\[|^(enabled|gpgcheck|gpgkey)' /etc/yum.repos.d/fedora.repo</pre>
+<pre class="out">ubuntu.sources
+Types: deb
+URIs: http://archive.ubuntu.com/ubuntu/
+Suites: noble noble-updates noble-backports
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+Types: deb
+URIs: http://security.ubuntu.com/ubuntu/
+Suites: noble-security
+…</pre>
+      <p><strong>Look for:</strong> every source has a <code>Signed-By</code> (or, on Fedora, <code>gpgcheck=1</code> and a <code>gpgkey=</code>). Repositories are plain HTTP on Ubuntu by default; that's fine, because the signatures protect integrity (though not privacy: a network observer sees which packages you fetch). Any extra file in <code>sources.list.d</code> or <code>yum.repos.d</code> is a third party you're trusting with root; do you recognise them all? On older Ubuntu releases, the main sources are in <code>/etc/apt/sources.list</code> instead.</p>
+    </div>
+
+    <div class="ex"><h3>5. Take a package apart without installing it <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="c"># Ubuntu / Debian (no root needed)</span>
+<span class="p">$ </span>apt download hello
+<span class="p">$ </span>ar t hello_*.deb
+<span class="p">$ </span>dpkg-deb -I hello_*.deb | sed -n '1,14p'
+<span class="p">$ </span>dpkg-deb -c hello_*.deb 2&gt;/dev/null | head -4
+<span class="p">$ </span>dpkg-deb -x hello_*.deb root &amp;&amp; ./root/usr/bin/hello
+<span class="c"># Fedora (dnf5 has "download" built in; on dnf4 install dnf-plugins-core)</span>
+<span class="p">$ </span>dnf download hello
+<span class="p">$ </span>rpm -qip hello-*.rpm | head -12; rpm -qlp hello-*.rpm | head -4; rpm -q --scripts -p hello-*.rpm
+<span class="p">$ </span>mkdir root &amp;&amp; (cd root &amp;&amp; rpm2cpio ../hello-*.rpm | cpio -idm 2&gt;/dev/null) &amp;&amp; ./root/usr/bin/hello</pre>
+<pre class="out">debian-binary
+control.tar.zst
+data.tar.zst
+ new Debian package, version 2.0.
+ size 26006 bytes: control archive=856 bytes.
+     842 bytes,    21 lines      control
+     375 bytes,     6 lines      md5sums
+ Package: hello
+ Version: 2.10-3build1
+ Architecture: amd64
+ Maintainer: Ubuntu Developers &lt;ubuntu-devel-discuss@lists.ubuntu.com&gt;
+ Installed-Size: 104
+ Depends: libc6 (&gt;= 2.38)
+ Conflicts: hello-traditional
+ Breaks: hello-debhelper (&lt;&lt; 2.9)
+ Replaces: hello-debhelper (&lt;&lt; 2.9), hello-traditional
+drwxr-xr-x root/root         0 2024-04-08 15:58 ./
+drwxr-xr-x root/root         0 2024-04-08 15:58 ./usr/
+drwxr-xr-x root/root         0 2024-04-08 15:58 ./usr/bin/
+-rwxr-xr-x root/root     26856 2024-04-08 15:58 ./usr/bin/hello
+Hello, world!</pre>
+      <p>(Verified.) <strong>Look for:</strong> exactly the three members from the section 3 diagram. This package's control archive has only <code>control</code> and <code>md5sums</code>: no maintainer scripts, so installing it runs no code as root. Packages that create users or services do have scripts: compare <code>ls /var/lib/dpkg/info/*.postinst | wc -l</code>, or on Fedora <code>rpm -q --scripts openssh-server</code>. You just ran a program straight out of an unpacked package, with no install and no database entry. That's essentially what AppImage does.</p>
+    </div>
+
+    <div class="ex"><h3>6. Verify and read history <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="c"># Ubuntu / Debian</span>
+<span class="p">$ </span>dpkg --verify 2&gt;/dev/null | head
+<span class="p">$ </span>grep -E ' (install|upgrade|remove) ' /var/log/dpkg.log | tail -5
+<span class="p">$ </span>dpkg -l | awk '$1=="rc"{print $2}' | head
+<span class="c"># Fedora</span>
+<span class="p">$ </span>rpm -V coreutils openssh-server sudo
+<span class="p">$ </span>dnf history list | head -6
+<span class="p">$ </span>sudo find /etc -name '*.rpmnew' -o -name '*.rpmsave'</pre>
+<pre class="out">??5?????? c /etc/sudoers.d/README
+??5??????   /usr/share/…
+2026-10-29 06:12:40 upgrade libssl3t64:amd64 3.0.13-0ubuntu3.5 3.0.13-0ubuntu3.6
+…
+linux-image-6.8.0-45-generic
+…</pre>
+      <p><code>dpkg --verify</code> (no package name = everything) takes a minute and prints only <em>differences</em>; silence is good. Reading some root-only files fails without <code>sudo</code>; that's why stderr is hidden. <strong>Look for:</strong> config files (<code>c</code>) you edited are normal. <code>??5</code> on a binary deserves a look: reinstall it with <code>sudo apt install --reinstall pkg</code> and check again. The <code>rc</code> list shows removed packages whose configs remain (old kernels are typical); <code>sudo apt purge</code> them if you like. On Fedora, <code>dnf history info N</code> shows exactly what transaction N did, and <code>dnf history undo N</code> reverses it.</p>
+    </div>
+
+    <div class="ex"><h3>7. What does ls really load? <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>readelf -l /usr/bin/ls | grep interpreter
+<span class="p">$ </span>readelf -d /usr/bin/ls | grep NEEDED
+<span class="p">$ </span>ldd /usr/bin/ls
+<span class="p">$ </span>ls -l /usr/lib/x86_64-linux-gnu/libz.so*      <span class="c"># Fedora: ls -l /usr/lib64/libz.so*</span>
+<span class="p">$ </span>ldconfig -p | head -1; ldconfig -p | grep 'libz\.so'
+<span class="p">$ </span>cat /proc/self/maps | awk '/\.so/{print $6}' | sort -u</pre>
+<pre class="out">      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [libselinux.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+	linux-vdso.so.1 (0x00007fa5073fa000)
+	libselinux.so.1 =&gt; /lib/x86_64-linux-gnu/libselinux.so.1 (0x00007fa507395000)
+	libc.so.6 =&gt; /lib/x86_64-linux-gnu/libc.so.6 (0x00007fa507000000)
+	libpcre2-8.so.0 =&gt; /lib/x86_64-linux-gnu/libpcre2-8.so.0 (0x00007fa5072fb000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007fa5073fc000)
+lrwxrwxrwx 1 root root      11 Aug 25 10:41 /usr/lib/x86_64-linux-gnu/libz.so -&gt; libz.so.1.3
+lrwxrwxrwx 1 root root      11 Aug 25 10:41 /usr/lib/x86_64-linux-gnu/libz.so.1 -&gt; libz.so.1.3
+-rw-r--r-- 1 root root  113000 Aug 25 10:41 /usr/lib/x86_64-linux-gnu/libz.so.1.3
+686 libs found in cache `/etc/ld.so.cache'
+	libz.so.1 (libc6,x86-64) =&gt; /lib/x86_64-linux-gnu/libz.so.1
+	libz.so (libc6,x86-64) =&gt; /lib/x86_64-linux-gnu/libz.so
+/usr/lib/x86_64-linux-gnu/libc.so.6
+/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+…</pre>
+      <p>(Verified, except the last command.) <strong>Look for:</strong> <code>readelf</code> shows only <em>direct</em> needs (2); <code>ldd</code> shows the whole tree, including <code>libpcre2</code>, pulled in by libselinux. <code>linux-vdso.so.1</code> has no file: it's a tiny library the kernel maps into every process so calls like <code>clock_gettime</code> avoid a real syscall (Day 6). The three library names from section 8 are visible in the <code>libz</code> listing. If <code>libz.so</code> (no number) is missing for you, the -dev package isn't installed, which is normal. The last command lists the libraries mapped into <code>cat</code> itself, read from its own memory map.</p>
+    </div>
+
+    <div class="ex"><h3>8. Build a shared library and break the loader <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>mkdir -p v1 lib
+<span class="p">$ </span>cat &gt; v1/greet.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+void greet(const char *name) { printf("Hello, %s! (libgreet v1)\n", name); }
+EOF
+<span class="p">$ </span>cat &gt; app.c &lt;&lt;'EOF'
+void greet(const char *name);
+int main(void) { greet("Linux"); return 0; }
+EOF
+<span class="p">$ </span>gcc -shared -fPIC -Wl,-soname,libgreet.so.1 -o lib/libgreet.so.1.0 v1/greet.c
+<span class="p">$ </span>ln -sf libgreet.so.1.0 lib/libgreet.so.1; ln -sf libgreet.so.1 lib/libgreet.so
+<span class="p">$ </span>gcc -o app app.c -Llib -lgreet
+<span class="p">$ </span>readelf -d lib/libgreet.so.1.0 | grep SONAME; readelf -d app | grep NEEDED
+<span class="p">$ </span>./app; echo "exit=$?"; ldd app | grep greet</pre>
+<pre class="out"> 0x000000000000000e (SONAME)             Library soname: [libgreet.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgreet.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+./app: error while loading shared libraries: libgreet.so.1: cannot open shared object file: No such file or directory
+exit=127
+	libgreet.so.1 =&gt; not found</pre>
+      <p>(Verified.) You gave the linker <code>-lgreet</code>, which found the linker name <code>lib/libgreet.so</code>, but the program recorded the <strong>soname</strong> <code>libgreet.so.1</code>. At run time the loader searches only the standard places (section 9), and <code>./lib</code> isn't one. Two fixes:</p>
+<pre><span class="p">$ </span>LD_LIBRARY_PATH=$PWD/lib ./app
+<span class="p">$ </span>gcc -o app2 app.c -Llib -lgreet -Wl,-rpath,'$ORIGIN/lib'
+<span class="p">$ </span>readelf -d app2 | grep RUNPATH; ./app2</pre>
+<pre class="out">Hello, Linux! (libgreet v1)
+ 0x000000000000001d (RUNPATH)            Library runpath: [$ORIGIN/lib]
+Hello, Linux! (libgreet v1)</pre>
+      <p>(Verified.) <strong>Look for:</strong> the single quotes around <code>'$ORIGIN/lib'</code>: they stop your shell from expanding it, so the literal text <code>$ORIGIN</code> lands in the binary and the loader expands it at run time to "the directory where app2 is". Move <code>app2</code> and <code>lib/</code> together anywhere, and it still works.</p>
+    </div>
+
+    <div class="ex"><h3>9. Watch the loader search, then hijack it <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>LD_DEBUG=libs ./app2 2&gt;&amp;1 | grep greet | head -5
+<span class="p">$ </span>cat &gt; shout.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+void greet(const char *name) { printf("HELLO, %s!!! (preloaded)\n", name); }
+EOF
+<span class="p">$ </span>gcc -shared -fPIC -o shout.so shout.c
+<span class="p">$ </span>LD_PRELOAD=$PWD/shout.so ./app2</pre>
+<pre class="out">       317:	find library=libgreet.so.1 [0]; searching
+       317:	  trying file=/home/you/linux-lab/day13/lib/glibc-hwcaps/x86-64-v4/libgreet.so.1
+       317:	  trying file=/home/you/linux-lab/day13/lib/glibc-hwcaps/x86-64-v3/libgreet.so.1
+       317:	  trying file=/home/you/linux-lab/day13/lib/glibc-hwcaps/x86-64-v2/libgreet.so.1
+       317:	  trying file=/home/you/linux-lab/day13/lib/libgreet.so.1
+HELLO, Linux!!! (preloaded)</pre>
+      <p>(Verified.) <strong>Look for:</strong> the loader tries CPU-optimised subdirectories first (<code>glibc-hwcaps/x86-64-v4</code>… where distros can install builds tuned for newer CPUs), then the plain directory from the RUNPATH. The number is the PID. With <code>LD_PRELOAD</code>, your <code>greet</code> was found first and won, without touching <code>app2</code> or the real library. That's interposition, and it's why the loader ignores <code>LD_PRELOAD</code> for setuid programs. Try <code>LD_DEBUG=bindings ./app2 2&gt;&amp;1 | grep greet</code> to see the symbol being bound.</p>
+    </div>
+
+    <div class="ex"><h3>10. (Optional, root) Install and remove a package properly <label><input type="checkbox" id="ex10"> done</label></h3>
+<pre><span class="c"># Ubuntu / Debian</span>
+<span class="p">$ </span>sudo apt install hello
+<span class="p">$ </span>hello; dpkg -S "$(command -v hello)"; apt-mark showmanual | grep -x hello
+<span class="p">$ </span>sudo apt purge hello
+<span class="p">$ </span>tail -3 /var/log/apt/history.log
+<span class="c"># Fedora</span>
+<span class="p">$ </span>sudo dnf install hello
+<span class="p">$ </span>hello; rpm -qf "$(command -v hello)"
+<span class="p">$ </span>sudo dnf remove hello; dnf history list | head -3</pre>
+<pre class="out">…
+Setting up hello (2.10-3build1) ...
+Processing triggers for man-db (2.12.0-4build2) ...
+Hello, world!
+hello: /usr/bin/hello
+hello
+…
+Start-Date: 2026-11-04  05:20:31
+Commandline: apt purge hello
+Purge: hello:amd64 (2.10-3build1)</pre>
+      <p><strong>Look for:</strong> "Processing triggers for man-db": the shared, deferred step from section 6, which updated the man page index once. The package is marked manual because you asked for it by name. The history log records exactly what each command did. This leaves your system as it was.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the "compatible" upgrade</h4>
+      <p>A teammate "improved" libgreet: <code>greet</code> now takes a repeat count, and they renamed it. They kept the soname, and installed it over the old file:</p>
+<pre><span class="p">$ </span>mkdir -p v2 &amp;&amp; cat &gt; v2/greet.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+void greet_person(const char *name, int times) { for (int i = 0; i &lt; times; i++) printf("Hi, %s! (libgreet v2)\n", name); }
+EOF
+<span class="p">$ </span>gcc -shared -fPIC -Wl,-soname,libgreet.so.1 -o lib/libgreet.so.1.0 v2/greet.c
+<span class="p">$ </span>./app2; echo "exit=$?"</pre>
+      <p>Explain the error, prove which symbols the old and new library export, and fix it so that <code>app2</code> works <em>unchanged</em> while new programs can use v2.</p>
+      <details><summary>Hint</summary><p><code>nm -D --defined-only lib/libgreet.so.1.0</code> lists exported functions. What is a soname supposed to promise? How many sonames can coexist in <code>lib/</code>?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">./app2: symbol lookup error: ./app2: undefined symbol: greet
+exit=127
+0000000000001119 T greet_person</pre>
+        <p>(Verified.) The loader found <code>libgreet.so.1</code>, since the soname still matched, but that file no longer exports <code>greet</code>: an ABI break shipped under an unchanged soname. Note that the program <em>started</em>; the error comes when the symbol is resolved. The fix is what distros do: a new soname for the new ABI, and keep the old library installed beside it:</p>
+<pre><span class="p">$ </span>gcc -shared -fPIC -Wl,-soname,libgreet.so.1 -o lib/libgreet.so.1.0 v1/greet.c
+<span class="p">$ </span>gcc -shared -fPIC -Wl,-soname,libgreet.so.2 -o lib/libgreet.so.2.0 v2/greet.c
+<span class="p">$ </span>ln -sf libgreet.so.2.0 lib/libgreet.so.2; ln -sf libgreet.so.2 lib/libgreet.so
+<span class="p">$ </span>./app2
+<span class="p">$ </span>printf 'void greet_person(const char*, int);\nint main(void){ greet_person("v2", 2); return 0; }\n' &gt; app3.c
+<span class="p">$ </span>gcc -o app3 app3.c -Llib -lgreet -Wl,-rpath,'$ORIGIN/lib' &amp;&amp; ./app3; readelf -d app3 | grep NEEDED</pre>
+<pre class="out">Hello, Linux! (libgreet v1)
+Hi, v2! (libgreet v2)
+Hi, v2! (libgreet v2)
+ 0x0000000000000001 (NEEDED)             Shared library: [libgreet.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]</pre>
+        <p>The linker name now points to v2, so new builds get v2, while <code>app2</code> keeps loading <code>libgreet.so.1</code>. In a distro, that's two packages, <code>libgreet1</code> and <code>libgreet2</code>, installable together. A silent ABI break is worse than this error: had the function kept its name but changed its arguments, <code>app2</code> would have run with garbage values instead of failing.</p>
+      </details>
+
+      <h4>Challenge B: works for me, fails in production</h4>
+      <p>Simulate a program started by systemd or cron, which gets a minimal environment and none of your shell's variables:</p>
+<pre><span class="p">$ </span>export LD_LIBRARY_PATH=$PWD/lib
+<span class="p">$ </span>./app; env -i ./app; echo "exit=$?"
+<span class="p">$ </span>unset LD_LIBRARY_PATH</pre>
+      <p><code>./app</code> works in your shell but fails under <code>env -i</code>. Why? Give three ways to make <code>app</code> (the build <em>without</em> RUNPATH) work everywhere, and say which you'd choose for software you ship, and which for a library you install system-wide.</p>
+      <details><summary>Hint</summary><p>What does <code>env -i</code> remove? Revisit the search order in section 9: which steps come from the binary itself, which from the environment, and which from system configuration?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">Hello, Linux! (libgreet v1)
+./app: error while loading shared libraries: libgreet.so.1: cannot open shared object file: No such file or directory
+exit=127</pre>
+        <p>(Verified.) <code>env -i</code> starts with an empty environment, as service managers and cron do. Without <code>LD_LIBRARY_PATH</code>, nothing points at <code>./lib</code>. Fixes:</p>
+        <ol>
+          <li><strong>RUNPATH in the binary</strong> (relink with <code>-Wl,-rpath,'$ORIGIN/lib'</code>, or patch an existing binary with <code>patchelf --set-rpath '$ORIGIN/lib' app</code>). Best for software you ship: self-contained and independent of the environment.</li>
+          <li><strong>System-wide:</strong> install the library to <code>/usr/local/lib</code> (or list its directory in a file under <code>/etc/ld.so.conf.d/</code>) and run <code>sudo ldconfig</code>. Right for a library many programs share; ideally done by a package.</li>
+          <li><strong>Set the variable where the program starts:</strong> <code>Environment=LD_LIBRARY_PATH=…</code> in the systemd unit, or a wrapper script. Works, but is fragile and leaks into child processes.</li>
+        </ol>
+        <p>Not on the list: copying the library into <code>/usr/lib</code> by hand, where it's owned by no package and the package manager may overwrite or conflict with it.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day13</pre>
+    <p>Everything you built lived in that directory. If you did exercise 10, <code>hello</code> is already purged. Keep <code>gcc</code> for tomorrow.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Run <code>apt-cache showpkg libc6 | head -20</code> or <code>dnf repoquery --provides glibc | head</code> and find the virtual names and sonames the C library package provides.</li>
+      <li>After your next system update, run <code>sudo needrestart -r l</code> (Ubuntu) or <code>sudo dnf needs-restarting -s</code> (Fedora) and see which services still use replaced libraries.</li>
+      <li>Read <code>man 8 ld.so</code> (every environment variable and the exact search rules) and <code>man 8 ldconfig</code>.</li>
+      <li>Install <code>flatpak</code>, then compare <code>flatpak info --show-runtime</code> for an app with what <code>ldd</code> shows for a native program.</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 14:</strong> building software: from C source to ELF binary. Preprocessor, compiler, assembler and linker; object files, symbols, relocations, the PLT and GOT; static vs dynamic linking; and Makefiles that rebuild only what changed.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day13-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

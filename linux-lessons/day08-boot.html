@@ -1,0 +1,730 @@
+<title>Linux Day 8: Boot</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 8 of 30</div>
+  <h1>Boot: from power button to login prompt</h1>
+  <p class="lede">For the first moments after you press the power button, there is no Linux. There's firmware on a chip, a tiny program on a special partition, a compressed kernel, a miniature filesystem held only in memory, and finally a process with PID 1. Each stage loads the next one and hands over control. Today you'll follow that relay race baton by baton, learn where each piece lives on your disk, measure how long each stage took on your machine, and learn which stage is broken when a machine won't boot.</p>
+  <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 2 (/boot, mounts), Day 4 (PID 1), Day 6 (kernel vs user mode)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#overview">The relay race</a></li>
+      <li><a href="#firmware">Firmware: UEFI and BIOS</a></li>
+      <li><a href="#secure">Secure Boot: a chain of signatures</a></li>
+      <li><a href="#grub">The bootloader: GRUB</a></li>
+      <li><a href="#cmdline">The kernel command line</a></li>
+      <li><a href="#kernel">The kernel wakes up</a></li>
+      <li><a href="#initramfs">initramfs: a root before the root</a></li>
+      <li><a href="#pid1">PID 1 takes over</a></li>
+      <li><a href="#measure">Measuring boot</a></li>
+      <li><a href="#fail">When boot fails: which stage?</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="overview">1. The relay race</h2>
+  <p>Booting is a chain of increasingly capable programs. Each one knows just enough to find, load and start the next, then disappears or steps aside.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Boot stages left to right: firmware (UEFI or BIOS, on a flash chip) finds the bootloader on the EFI System Partition; the bootloader (shim and GRUB) loads the kernel and initramfs from /boot; the kernel initialises hardware and runs /init from the initramfs in RAM; the initramfs finds and mounts the real root filesystem and switches to it; systemd as PID 1 starts services until the default target, ending at a login screen.">
+        <defs>
+          <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="40" width="130" height="80" rx="6" class="box-w"/><text x="75" y="66" text-anchor="middle" class="th">Firmware</text><text x="75" y="86" text-anchor="middle" class="ts">UEFI / BIOS</text><text x="75" y="102" text-anchor="middle" class="ts">flash chip</text>
+        <rect x="160" y="40" width="130" height="80" rx="6" class="box"/><text x="225" y="66" text-anchor="middle" class="th">Bootloader</text><text x="225" y="86" text-anchor="middle" class="ts">shim + GRUB</text><text x="225" y="102" text-anchor="middle" class="ts">ESP partition</text>
+        <rect x="310" y="40" width="130" height="80" rx="6" class="box-a"/><text x="375" y="66" text-anchor="middle" class="th">Kernel</text><text x="375" y="86" text-anchor="middle" class="ts">vmlinuz</text><text x="375" y="102" text-anchor="middle" class="ts">/boot</text>
+        <rect x="460" y="40" width="130" height="80" rx="6" class="box-a"/><text x="525" y="66" text-anchor="middle" class="th">initramfs</text><text x="525" y="86" text-anchor="middle" class="ts">/init in RAM</text><text x="525" y="102" text-anchor="middle" class="ts">/boot</text>
+        <rect x="610" y="40" width="140" height="80" rx="6" class="box"/><text x="680" y="66" text-anchor="middle" class="th">systemd</text><text x="680" y="86" text-anchor="middle" class="ts">PID 1 on real /</text><text x="680" y="102" text-anchor="middle" class="ts">→ login</text>
+        <line x1="140" y1="80" x2="158" y2="80" class="la" marker-end="url(#b1)"/>
+        <line x1="290" y1="80" x2="308" y2="80" class="la" marker-end="url(#b1)"/>
+        <line x1="440" y1="80" x2="458" y2="80" class="la" marker-end="url(#b1)"/>
+        <line x1="590" y1="80" x2="608" y2="80" class="la" marker-end="url(#b1)"/>
+        <text x="75" y="150" text-anchor="middle" class="ts">test hardware,</text><text x="75" y="166" text-anchor="middle" class="ts">pick boot entry</text>
+        <text x="225" y="150" text-anchor="middle" class="ts">menu, load kernel</text><text x="225" y="166" text-anchor="middle" class="ts">+ initramfs + cmdline</text>
+        <text x="375" y="150" text-anchor="middle" class="ts">memory, CPUs,</text><text x="375" y="166" text-anchor="middle" class="ts">built-in drivers</text>
+        <text x="525" y="150" text-anchor="middle" class="ts">load modules, unlock,</text><text x="525" y="166" text-anchor="middle" class="ts">mount real root</text>
+        <text x="680" y="150" text-anchor="middle" class="ts">mount, start services,</text><text x="680" y="166" text-anchor="middle" class="ts">reach default.target</text>
+        <rect x="10" y="190" width="430" height="26" rx="4" class="box"/><text x="225" y="208" text-anchor="middle" class="ts">systemd-analyze: "firmware" + "loader" + "kernel"</text>
+        <rect x="460" y="190" width="290" height="26" rx="4" class="box"/><text x="605" y="208" text-anchor="middle" class="ts">"initrd" + "userspace"</text>
+        <text x="380" y="240" text-anchor="middle" class="ts">CPU starts in a primitive mode; by the kernel stage it's in full 64-bit mode with paging (memory guide).</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>A useful way to remember it: each stage answers one question. <strong>Firmware</strong>: "which disk and which program?" <strong>Bootloader</strong>: "which kernel, with which options?" <strong>Kernel</strong>: "what hardware is here?" <strong>initramfs</strong>: "where is the real root filesystem, and what do I need to reach it?" <strong>PID 1</strong>: "what should this machine be running?"</p>
+
+  <h2 id="firmware">2. Firmware: UEFI and BIOS</h2>
+  <p>When power stabilises, the CPU starts executing code from a fixed address that maps to a flash chip on the motherboard: the <strong>firmware</strong>. It initialises the memory controller (until then, there's no usable RAM!), runs the power-on self-test, sets up basic devices, and then looks for something to boot.</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Legacy BIOS (1981–)</th><th>UEFI (today's default)</th></tr></thead>
+    <tbody>
+      <tr><td>How it finds the bootloader</td><td>Reads the first 512-byte sector of a disk (the MBR) and jumps to it. 446 bytes of code: room only for a tiny "stage 1" that loads more.</td><td>Reads <strong>boot entries</strong> stored in firmware NVRAM, each pointing to a <code>.efi</code> file on the <strong>EFI System Partition</strong> (ESP).</td></tr>
+      <tr><td>Partition table</td><td>MBR: max 4 primary partitions, 2 TiB disks</td><td>GPT: 128 partitions, huge disks</td></tr>
+      <tr><td>Bootloader format</td><td>raw code in fixed disk sectors</td><td>ordinary files (PE executables) on a FAT32 partition</td></tr>
+      <tr><td>Secure Boot</td><td>no</td><td>yes</td></tr>
+      <tr><td>Detect from Linux</td><td colspan="2"><code>/sys/firmware/efi</code> exists only on a UEFI boot (Day 2 quiz)</td></tr>
+    </tbody>
+  </table></div>
+  <p>The <strong>ESP</strong> is just a small (100 MB to 1 GB) FAT32 partition with a special type ID. Linux mounts it at <code>/boot/efi</code> on Ubuntu and Fedora (some distros use <code>/efi</code> or <code>/boot</code>). Every installed OS puts its bootloader in its own folder there: <code>EFI/ubuntu/</code>, <code>EFI/fedora/</code>, <code>EFI/Microsoft/</code>, plus a fallback <code>EFI/BOOT/BOOTX64.EFI</code> that firmware tries when no entry works (that's how USB sticks boot).</p>
+  <p>You can list and change the NVRAM entries from Linux with <code>efibootmgr</code>. This is how dual-boot ordering is fixed when Windows updates "steal" first place.</p>
+
+  <h2 id="secure">3. Secure Boot: a chain of signatures</h2>
+  <p>With Secure Boot on, firmware runs an <code>.efi</code> program only if it's signed by a key in the firmware's database, and in practice that database holds Microsoft's keys. Linux distros fit into this with a small first-stage loader called <strong>shim</strong>:</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 200" role="img" aria-label="Signature chain: UEFI firmware trusts Microsoft's UEFI CA key and verifies shimx64.efi, which Microsoft signed. Shim contains the distribution's own key and verifies grubx64.efi signed by the distro. GRUB, via shim, verifies the kernel vmlinuz signed by the distro. The kernel then only loads modules signed with the distro key, or keys enrolled by the user in MOK.">
+        <defs>
+          <marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="50" width="140" height="70" rx="6" class="box-w"/><text x="80" y="76" text-anchor="middle" class="t">UEFI firmware</text><text x="80" y="96" text-anchor="middle" class="ts">trusts Microsoft</text><text x="80" y="110" text-anchor="middle" class="ts">UEFI CA key</text>
+        <rect x="190" y="50" width="130" height="70" rx="6" class="box"/><text x="255" y="76" text-anchor="middle" class="t">shimx64.efi</text><text x="255" y="96" text-anchor="middle" class="ts">signed by MS,</text><text x="255" y="110" text-anchor="middle" class="ts">holds distro key</text>
+        <rect x="360" y="50" width="130" height="70" rx="6" class="box"/><text x="425" y="76" text-anchor="middle" class="t">grubx64.efi</text><text x="425" y="96" text-anchor="middle" class="ts">signed by</text><text x="425" y="110" text-anchor="middle" class="ts">Ubuntu / Fedora</text>
+        <rect x="530" y="50" width="100" height="70" rx="6" class="box-a"/><text x="580" y="76" text-anchor="middle" class="t">vmlinuz</text><text x="580" y="96" text-anchor="middle" class="ts">signed by</text><text x="580" y="110" text-anchor="middle" class="ts">distro</text>
+        <rect x="660" y="50" width="90" height="70" rx="6" class="box-a"/><text x="705" y="76" text-anchor="middle" class="t">modules</text><text x="705" y="96" text-anchor="middle" class="ts">distro or</text><text x="705" y="110" text-anchor="middle" class="ts">MOK key</text>
+        <line x1="150" y1="85" x2="188" y2="85" class="la" marker-end="url(#b2)"/>
+        <line x1="320" y1="85" x2="358" y2="85" class="la" marker-end="url(#b2)"/>
+        <line x1="490" y1="85" x2="528" y2="85" class="la" marker-end="url(#b2)"/>
+        <line x1="630" y1="85" x2="658" y2="85" class="la" marker-end="url(#b2)"/>
+        <text x="380" y="30" text-anchor="middle" class="ts">each arrow = "verify signature, then run"</text>
+        <text x="380" y="160" text-anchor="middle" class="ts">MOK = Machine Owner Key: your own key, enrolled via the blue MokManager screen at boot.</text>
+        <text x="380" y="178" text-anchor="middle" class="ts">That's why NVIDIA/VirtualBox drivers on Secure Boot ask you to "enroll a key" and set a password.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Secure Boot protects against malware that replaces the bootloader or kernel ("bootkits"). It doesn't encrypt anything, and it doesn't stop someone with physical access from changing the kernel command line (section 10's lab shows why that matters). With Secure Boot on, the kernel also enters <strong>lockdown</strong> mode, which blocks things like loading unsigned modules and writing to <code>/dev/mem</code> (Day 18).</p>
+
+  <h2 id="grub">4. The bootloader: GRUB</h2>
+  <p><strong>GRUB 2</strong> is the default bootloader on Ubuntu and Fedora. It's a small operating system of its own: it has drivers for disks and filesystems (it can read ext4, btrfs, XFS, LVM), a scripting language, and a menu. Its job:</p>
+  <ol>
+    <li>Read its configuration, <code>grub.cfg</code>.</li>
+    <li>Show a menu (often hidden unless you hold <kbd>Shift</kbd> on BIOS or tap <kbd>Esc</kbd> on UEFI during boot), with the newest kernel as default and older kernels under "Advanced options".</li>
+    <li>Load the chosen <strong>kernel image</strong> (<code>vmlinuz-…</code>) and <strong>initramfs</strong> (<code>initrd.img-…</code> on Ubuntu, <code>initramfs-….img</code> on Fedora) from <code>/boot</code> into RAM.</li>
+    <li>Pass the <strong>kernel command line</strong> and jump into the kernel. GRUB is then gone; no part of it stays running.</li>
+  </ol>
+  <p><strong>Never edit <code>grub.cfg</code> directly</strong>; it's generated. You edit inputs and regenerate:</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Ubuntu / Debian</th><th>Fedora / RHEL</th></tr></thead>
+    <tbody>
+      <tr><td>Settings you edit</td><td><code>/etc/default/grub</code>, <code>/etc/default/grub.d/*.cfg</code></td><td><code>/etc/default/grub</code></td></tr>
+      <tr><td>Per-kernel entries</td><td>generated by scripts in <code>/etc/grub.d/</code></td><td>Boot Loader Spec files in <code>/boot/loader/entries/*.conf</code>, one per kernel</td></tr>
+      <tr><td>Regenerate</td><td><code>sudo update-grub</code></td><td><code>sudo grub2-mkconfig -o /boot/grub2/grub.cfg</code>, or change entries with <code>grubby</code></td></tr>
+      <tr><td>Generated file</td><td><code>/boot/grub/grub.cfg</code></td><td><code>/boot/grub2/grub.cfg</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Kernel packages run these hooks automatically when you install or remove a kernel, which is why a kernel update adds a menu entry. Distros keep a couple of older kernels installed for exactly one reason: if the new one fails, you pick the previous one in the menu.</p>
+  <p>Alternatives exist: <strong>systemd-boot</strong> (simple, UEFI-only, menu entries are plain text files) and booting the kernel directly from firmware via its <strong>EFI stub</strong>. Pro corner covers <strong>Unified Kernel Images</strong>.</p>
+
+  <h2 id="cmdline">5. The kernel command line</h2>
+  <p>The bootloader passes the kernel a single line of text: its <strong>command line</strong>, readable afterwards in <code>/proc/cmdline</code>. Typical values:</p>
+<pre><span class="c"># Ubuntu</span>
+BOOT_IMAGE=/boot/vmlinuz-6.8.0-47-generic root=UUID=3f1c…9a ro quiet splash vt.handoff=7
+<span class="c"># Fedora (btrfs root in a subvolume)</span>
+BOOT_IMAGE=(hd0,gpt2)/vmlinuz-6.11.4-301.fc41.x86_64 root=UUID=7d2e…41 ro rootflags=subvol=root rhgb quiet</pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Parameter</th><th>Read by</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>root=UUID=…</code></td><td>initramfs</td><td>which filesystem is the real root (Day 2: UUIDs survive device renames)</td></tr>
+      <tr><td><code>ro</code></td><td>kernel/initramfs</td><td>mount root read-only first, so it can be checked (fsck); systemd remounts it read-write later</td></tr>
+      <tr><td><code>quiet</code>, <code>loglevel=3</code></td><td>kernel</td><td>fewer kernel messages on screen</td></tr>
+      <tr><td><code>splash</code>, <code>rhgb</code></td><td>Plymouth</td><td>graphical boot animation instead of text</td></tr>
+      <tr><td><code>init=/bin/bash</code></td><td>kernel</td><td>run this as PID 1 instead of <code>/sbin/init</code></td></tr>
+      <tr><td><code>systemd.unit=rescue.target</code></td><td>systemd</td><td>boot to a different target (section 8); also <code>emergency.target</code>, or just <code>single</code>/<code>1</code></td></tr>
+      <tr><td><code>nomodeset</code></td><td>kernel</td><td>don't load graphics drivers' modesetting: the classic fix for a black screen with a new GPU</td></tr>
+      <tr><td><code>mem=4G</code>, <code>maxcpus=2</code>, <code>isolcpus=</code></td><td>kernel</td><td>limit RAM, CPUs; isolate cores (Day 7)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Unknown parameters with a dot are passed to kernel modules (<code>i915.enable_psr=0</code>); unknown ones without a dot are passed to PID 1 as arguments or environment variables. Everyone downstream can read the line, so it's the universal "tell the boot process something" channel. You can edit it for <strong>one boot</strong> from the GRUB menu by pressing <kbd>e</kbd>, changing the <code>linux</code> line, and pressing <kbd>Ctrl</kbd>+<kbd>X</kbd>. Nothing is saved.</p>
+
+  <h2 id="kernel">6. The kernel wakes up</h2>
+  <p><code>vmlinuz</code> is the kernel, compressed ("z"). A small stub decompresses it in memory, then the real kernel starts in <code>start_kernel()</code> and does roughly this, in order. You can follow it in the first few hundred lines of <code>dmesg</code>:</p>
+  <ol>
+    <li>Print the version banner and command line (<code>Linux version 6.8.0-47-generic …</code>, <code>Command line: …</code>).</li>
+    <li>Read the firmware's memory map (which physical RAM is usable), set up its own page tables and memory allocators (the memory guide's territory).</li>
+    <li>Parse ACPI tables to discover CPUs, interrupt controllers and devices; set up timers and interrupts.</li>
+    <li>Start the scheduler (Day 7) and bring up the other CPU cores ("smpboot: Brought up 1 node, 8 CPUs").</li>
+    <li>Create PID 2, <code>kthreadd</code>, and start kernel threads (Day 4).</li>
+    <li>Run all built-in driver initialisation ("initcalls"): PCI enumeration, USB, built-in filesystems.</li>
+    <li>Unpack the initramfs into an in-memory filesystem (a tmpfs called <code>rootfs</code>): "Trying to unpack rootfs image as initramfs…".</li>
+    <li>Free memory used only during init, then <strong>start the first user-space process</strong>: "Run /init as init process". This becomes PID 1, and the kernel's boot work is done. From now on, the kernel only responds to syscalls, interrupts and faults (Day 6).</li>
+  </ol>
+  <p>If the kernel can't start an init at all, it stops with <code>Kernel panic - not syncing: No working init found</code>; if no initramfs can mount a root, <code>VFS: Unable to mount root fs on unknown-block(0,0)</code>. Both mean the problem is at or before this stage.</p>
+
+  <h2 id="initramfs">7. initramfs: a root before the root</h2>
+  <p>Here's the chicken-and-egg problem. To mount your root filesystem, the kernel might need: the NVMe or RAID driver, the LVM tools, the btrfs module, the code to ask you for a LUKS disk-encryption passphrase, network drivers for a root on iSCSI or NFS. Distro kernels build most of these as <strong>loadable modules</strong> (Day 18), stored as files… on the root filesystem. Which isn't mounted yet.</p>
+  <p>The solution is the <strong>initramfs</strong> ("initial RAM filesystem"): a compressed <code>cpio</code> archive, loaded into RAM by the bootloader next to the kernel, containing a minimal Linux userspace with exactly the modules and tools needed to find and mount the real root.</p>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 270" role="img" aria-label="Kernel unpacks initramfs into a RAM filesystem and runs its /init as PID 1. /init loads drivers (nvme, dm-crypt, btrfs), waits for udev to find the disk, asks for a LUKS passphrase if needed, runs fsck, and mounts the real root at /sysroot or /root. Then switch_root deletes the initramfs contents, makes the real root become /, and execs /sbin/init, which is systemd, keeping PID 1.">
+        <defs>
+          <marker id="b3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="b3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="10" y="15" width="740" height="150" rx="8" class="box"/>
+        <text x="25" y="38" class="th">in RAM: initramfs as /</text>
+        <rect x="25" y="52" width="130" height="96" rx="6" class="box-a"/><text x="90" y="74" text-anchor="middle" class="t">/init</text><text x="90" y="94" text-anchor="middle" class="ts">PID 1</text><text x="90" y="110" text-anchor="middle" class="ts">sh script or</text><text x="90" y="126" text-anchor="middle" class="ts">systemd</text>
+        <rect x="175" y="52" width="130" height="96" rx="6" class="box"/><text x="240" y="74" text-anchor="middle" class="t">load modules</text><text x="240" y="94" text-anchor="middle" class="ts">nvme, ahci,</text><text x="240" y="110" text-anchor="middle" class="ts">dm-crypt,</text><text x="240" y="126" text-anchor="middle" class="ts">btrfs, ext4…</text>
+        <rect x="325" y="52" width="130" height="96" rx="6" class="box"/><text x="390" y="74" text-anchor="middle" class="t">find root</text><text x="390" y="94" text-anchor="middle" class="ts">udev, UUID=,</text><text x="390" y="110" text-anchor="middle" class="ts">LUKS prompt,</text><text x="390" y="126" text-anchor="middle" class="ts">LVM, RAID</text>
+        <rect x="475" y="52" width="130" height="96" rx="6" class="box"/><text x="540" y="74" text-anchor="middle" class="t">mount it</text><text x="540" y="94" text-anchor="middle" class="ts">fsck, then</text><text x="540" y="110" text-anchor="middle" class="ts">mount at</text><text x="540" y="126" text-anchor="middle" class="ts">/root or /sysroot</text>
+        <rect x="625" y="52" width="110" height="96" rx="6" class="box-w"/><text x="680" y="74" text-anchor="middle" class="t">switch_root</text><text x="680" y="94" text-anchor="middle" class="ts">free RAM fs,</text><text x="680" y="110" text-anchor="middle" class="ts">new / ,</text><text x="680" y="126" text-anchor="middle" class="ts">exec init</text>
+        <line x1="155" y1="100" x2="173" y2="100" class="ln" marker-end="url(#b3)"/>
+        <line x1="305" y1="100" x2="323" y2="100" class="ln" marker-end="url(#b3)"/>
+        <line x1="455" y1="100" x2="473" y2="100" class="ln" marker-end="url(#b3)"/>
+        <line x1="605" y1="100" x2="623" y2="100" class="ln" marker-end="url(#b3)"/>
+        <line x1="680" y1="165" x2="680" y2="198" class="la" marker-end="url(#b3a)"/>
+        <rect x="430" y="200" width="320" height="56" rx="6" class="box-a"/>
+        <text x="590" y="224" text-anchor="middle" class="t">/sbin/init → systemd (still PID 1)</text>
+        <text x="590" y="243" text-anchor="middle" class="ts">running from the real root filesystem</text>
+        <text x="25" y="225" class="ts">exec keeps the PID (Day 4), so the handover</text>
+        <text x="25" y="243" class="ts">from initramfs to the real system is seamless.</text>
+      </svg>
+    </div>
+  </figure>
+
+  <p>Two families of tools build it:</p>
+  <ul>
+    <li><strong>initramfs-tools</strong> (Debian, Ubuntu 24.04): <code>/init</code> is a BusyBox shell script. Rebuild with <code>sudo update-initramfs -u</code>; list with <code>lsinitramfs</code>; unpack with <code>unmkinitramfs</code>. If something goes wrong you land at an <code>(initramfs)</code> BusyBox prompt.</li>
+    <li><strong>dracut</strong> (Fedora, RHEL, openSUSE, and newer Ubuntu releases): <code>/init</code> is systemd itself, running a special <code>initrd.target</code>. Rebuild with <code>sudo dracut -f</code>; list with <code>lsinitrd</code>. On failure you get a "dracut emergency shell".</li>
+  </ul>
+  <p>The initramfs is rebuilt automatically when you install a kernel or when packages that need early boot change (cryptsetup, LVM, some drivers). One extra detail: the file usually starts with an uncompressed "early" cpio holding <strong>CPU microcode</strong> updates, which the kernel applies first thing to fix CPU bugs.</p>
+  <p>Not every system needs an initramfs. A kernel with the root disk driver and filesystem built in, on an unencrypted plain partition, can mount root directly. Many embedded systems and some VMs boot that way.</p>
+
+  <h2 id="pid1">8. PID 1 takes over</h2>
+  <p><code>/sbin/init</code> is a symlink to <code>systemd</code> on Ubuntu, Fedora, Debian, Arch and most others. As PID 1 it now does in seconds what used to take long shell scripts (Day 9 is all about systemd; here's the boot-relevant part):</p>
+  <ol>
+    <li>Set the hostname, mount API filesystems (<code>/proc</code>, <code>/sys</code>, <code>/dev</code>, <code>/run</code>: Day 2), and set up cgroups (Day 21).</li>
+    <li>Run <strong>generators</strong>: small programs that translate other config into units. The important one turns each line of <code>/etc/fstab</code> into a <code>.mount</code> unit.</li>
+    <li>Determine the goal: <code>default.target</code>, a symlink to <code>graphical.target</code> on desktops or <code>multi-user.target</code> on servers (unless the command line said <code>systemd.unit=…</code>).</li>
+    <li>Pull in everything that target needs, and start it all <strong>in parallel</strong> as far as dependencies allow: udev, journald, fsck and filesystem mounts, swap, network, logging, SSH, the display manager (GDM, SDDM).</li>
+    <li>Once the target is reached, you see a login prompt or screen.</li>
+  </ol>
+
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 230" role="img" aria-label="Targets as milestones: sysinit.target (udev, journald, mounts, swap, fsck) then basic.target (sockets, timers, paths), then multi-user.target (sshd, cron, NetworkManager, containers), then graphical.target (display manager). rescue.target is basic system plus a root shell; emergency.target is just a root shell with root mounted read-only.">
+        <defs>
+          <marker id="b4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="40" width="160" height="70" rx="6" class="box"/><text x="90" y="64" text-anchor="middle" class="t">sysinit.target</text><text x="90" y="84" text-anchor="middle" class="ts">udev, journald,</text><text x="90" y="98" text-anchor="middle" class="ts">fstab mounts, swap</text>
+        <rect x="200" y="40" width="160" height="70" rx="6" class="box"/><text x="280" y="64" text-anchor="middle" class="t">basic.target</text><text x="280" y="84" text-anchor="middle" class="ts">sockets, timers,</text><text x="280" y="98" text-anchor="middle" class="ts">paths</text>
+        <rect x="390" y="40" width="170" height="70" rx="6" class="box-a"/><text x="475" y="64" text-anchor="middle" class="t">multi-user.target</text><text x="475" y="84" text-anchor="middle" class="ts">sshd, cron, network,</text><text x="475" y="98" text-anchor="middle" class="ts">text logins (servers)</text>
+        <rect x="590" y="40" width="160" height="70" rx="6" class="box-a"/><text x="670" y="64" text-anchor="middle" class="t">graphical.target</text><text x="670" y="84" text-anchor="middle" class="ts">display manager</text><text x="670" y="98" text-anchor="middle" class="ts">(desktops)</text>
+        <line x1="170" y1="75" x2="198" y2="75" class="ln" marker-end="url(#b4)"/>
+        <line x1="360" y1="75" x2="388" y2="75" class="ln" marker-end="url(#b4)"/>
+        <line x1="560" y1="75" x2="588" y2="75" class="ln" marker-end="url(#b4)"/>
+        <rect x="200" y="150" width="250" height="56" rx="6" class="box-w"/><text x="325" y="172" text-anchor="middle" class="t">rescue.target</text><text x="325" y="191" text-anchor="middle" class="ts">basic system + root shell (≈ old runlevel 1)</text>
+        <rect x="470" y="150" width="280" height="56" rx="6" class="box-w"/><text x="610" y="172" text-anchor="middle" class="t">emergency.target</text><text x="610" y="191" text-anchor="middle" class="ts">root shell only, / read-only, nothing else</text>
+        <text x="10" y="172" class="ts">repair modes:</text>
+        <text x="10" y="190" class="ts">ask for root's password</text>
+      </svg>
+    </div>
+    <figcaption>Old SysV "runlevels" map onto targets: 1 → rescue, 3 → multi-user, 5 → graphical. <code>runlevel</code> and <code>init 3</code> still work as compatibility shims.</figcaption>
+  </figure>
+
+  <p>Note that "boot finished" for systemd means "the target's units started", not "everything is idle". Services can keep initialising afterwards, and <code>systemd-analyze</code> reports the time to reach the target.</p>
+
+  <h2 id="measure">9. Measuring boot</h2>
+<pre>systemd-analyze                     <span class="c"># total, split by stage</span>
+systemd-analyze blame | head        <span class="c"># slowest units (not necessarily on the critical path!)</span>
+systemd-analyze critical-chain      <span class="c"># the chain of units that actually determined the finish time</span>
+systemd-analyze plot &gt; boot.svg     <span class="c"># a Gantt chart of the whole boot, open in a browser</span>
+journalctl -b                       <span class="c"># everything logged during this boot (-b -1: previous boot)</span>
+journalctl -b -k                    <span class="c"># kernel messages only, = dmesg for this boot</span></pre>
+  <p>On UEFI systems, <code>systemd-analyze</code> includes the <code>firmware</code> and <code>loader</code> times too, reported by systemd-boot or GRUB through EFI variables (when supported). Firmware time is often the largest piece on desktops, and nothing in Linux can fix it; check your firmware settings for "fast boot".</p>
+  <p><code>blame</code> is often misread: a unit that took 20 s but ran in parallel with everything else didn't delay boot. <code>critical-chain</code> shows what actually did. The usual suspect is <code>NetworkManager-wait-online.service</code> or <code>systemd-networkd-wait-online.service</code>, which waits for a network connection and is only needed if a service requires the network to be up before starting.</p>
+
+  <h2 id="fail">10. When boot fails: which stage?</h2>
+  <p>The single most useful debugging skill for boot problems is matching the <em>symptom</em> to the <em>stage</em>. Once you know the stage, you know which files and tools are involved.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Symptom</th><th>Stage</th><th>Typical cause → fix</th></tr></thead>
+    <tbody>
+      <tr><td>Firmware says "No bootable device", or boots straight into Windows</td><td>firmware</td><td>missing/reordered NVRAM entry, wrong boot mode (UEFI vs legacy) → firmware boot menu (F12/F11/Esc), <code>efibootmgr</code> from a live USB</td></tr>
+      <tr><td><code>grub rescue&gt;</code> or <code>error: unknown filesystem</code></td><td>bootloader</td><td>GRUB can't find its files: partition moved or deleted → live USB, reinstall GRUB</td></tr>
+      <tr><td><code>error: file '/boot/vmlinuz-…' not found</code></td><td>bootloader</td><td>stale menu entry → pick another kernel, regenerate grub.cfg</td></tr>
+      <tr><td>Blank screen right after GRUB</td><td>kernel (graphics)</td><td>GPU driver modesetting → add <code>nomodeset</code> for one boot, fix drivers</td></tr>
+      <tr><td><code>Kernel panic … VFS: Unable to mount root fs on unknown-block(0,0)</code></td><td>kernel</td><td>initramfs missing or broken for this kernel → boot an older kernel, <code>update-initramfs -u -k &lt;version&gt;</code> / <code>dracut -f --kver &lt;version&gt;</code></td></tr>
+      <tr><td><code>ALERT! UUID=… does not exist. Dropping to a shell!</code> → <code>(initramfs)</code> prompt</td><td>initramfs</td><td>root device not found: wrong <code>root=</code>, missing storage driver, changed disk → check <code>blkid</code> in that shell</td></tr>
+      <tr><td><code>You are in emergency mode…</code></td><td>systemd (early)</td><td>usually a bad <code>/etc/fstab</code> line (typo, removed disk) → fix fstab, add <code>nofail</code> for optional disks</td></tr>
+      <tr><td>Boots to text console, no desktop</td><td>systemd (late)</td><td>display manager or GPU driver failed → <code>systemctl status gdm</code>, <code>journalctl -b -p err</code></td></tr>
+      <tr><td>Long pause with "A start job is running for…"</td><td>systemd</td><td>a unit waiting on a device or network (90 s default timeout) → see the unit name, fix or add <code>nofail</code>/timeouts</td></tr>
+    </tbody>
+  </table></div>
+  <p>Universal first moves: pick an <strong>older kernel</strong> from GRUB's "Advanced options"; if you get any shell at all, read <code>journalctl -b -1 -p err</code> (errors from the failed previous boot, if the journal is persistent); and keep a <strong>live USB</strong> around for problems before the kernel stage.</p>
+  <div class="note warm">
+    <p><span class="tag">Physical access = root</span> Anyone at the keyboard can add <code>init=/bin/bash</code> to the kernel command line in GRUB and get a root shell without any password, because no login program ever runs. Defences: full-disk encryption (LUKS, asked for in the initramfs) and/or a GRUB password. Secure Boot alone doesn't stop this. You'll try it, safely, in the optional lab exercise 10.</p>
+  </div>
+
+  <h2 id="pro">11. Pro corner</h2>
+  <ul>
+    <li><strong>Unified Kernel Images (UKI).</strong> One signed <code>.efi</code> file containing the kernel, the initramfs, the command line and an EFI stub. Firmware or systemd-boot runs it directly; since the command line is inside the signed image, it can't be edited at boot. Fedora and Arch support them; it's where secure Linux boot is heading.</li>
+    <li><strong>Measured boot and TPM.</strong> Each stage can record a hash of the next stage into the TPM chip's PCR registers. A disk encryption key can be "sealed" to those values (<code>systemd-cryptenroll --tpm2-device=auto</code>), so the disk unlocks automatically only if the boot chain is unmodified. This is how BitLocker works on Windows, too.</li>
+    <li><strong>The kernel's EFI stub.</strong> Every modern x86 and ARM64 kernel is itself a valid EFI program. Firmware can start it with no bootloader at all; the bootloader is a convenience (menu, multiple kernels), not a requirement.</li>
+    <li><strong>kexec.</strong> <code>kexec</code> loads a new kernel from a running one and jumps into it, skipping firmware and bootloader entirely. Used for fast reboots on servers with slow firmware, and by <code>kdump</code>, which keeps a spare kernel in reserved memory to capture a crash dump when the main kernel panics.</li>
+    <li><strong>Boot in a VM, in seconds.</strong> With QEMU you can boot a kernel and an initramfs directly, no disk at all: <code>qemu-system-x86_64 -kernel vmlinuz -initrd initrd.img -append "console=ttyS0" -nographic</code>. Kernel developers live this loop. Day 29 uses it.</li>
+    <li><strong>Early console.</strong> If a machine dies before graphics, add <code>console=ttyS0,115200</code> (serial) or use <code>netconsole</code> to send kernel messages elsewhere; <code>earlyprintk</code> shows messages even before the console driver exists.</li>
+  </ul>
+
+  <h2 id="recap">12. Recap and quiz</h2>
+  <ul>
+    <li>Firmware → bootloader → kernel → initramfs → PID 1. Each stage loads the next.</li>
+    <li>UEFI boots <code>.efi</code> files on the FAT32 ESP via NVRAM entries (<code>efibootmgr</code>); legacy BIOS boots the MBR.</li>
+    <li>Secure Boot: firmware → shim (signed by Microsoft) → GRUB → kernel → modules, each verifying the next.</li>
+    <li>GRUB loads <code>vmlinuz</code> + initramfs and passes the command line (<code>/proc/cmdline</code>). Edit <code>/etc/default/grub</code>, then regenerate; edit at boot with <kbd>e</kbd> for one-time changes.</li>
+    <li>The initramfs holds the drivers and tools needed to mount the real root (NVMe, LUKS, LVM, btrfs), then switch_root execs systemd as PID 1.</li>
+    <li>systemd reaches <code>default.target</code> through sysinit → basic → multi-user → graphical. <code>systemd-analyze</code> measures it.</li>
+    <li>Match symptom to stage: <code>grub rescue&gt;</code>, kernel panic, <code>(initramfs)</code> prompt, emergency mode.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. Why does a Linux system need an initramfs at all if the kernel has drivers?</summary><p>Distro kernels ship most drivers as loadable modules on the root filesystem. The modules needed to <em>reach</em> the root filesystem (storage controller, filesystem, LVM, decryption) can't come from it. The initramfs carries them, plus the tools and logic (passphrase prompt, fsck) to mount root.</p></details>
+  <details><summary>2. You changed <code>GRUB_CMDLINE_LINUX_DEFAULT</code> in <code>/etc/default/grub</code> and rebooted, but <code>/proc/cmdline</code> is unchanged. What did you forget?</summary><p>Regenerating <code>grub.cfg</code>: <code>sudo update-grub</code> on Ubuntu or <code>sudo grub2-mkconfig -o /boot/grub2/grub.cfg</code> on Fedora (or <code>grubby --update-kernel=ALL --args=…</code>). GRUB only reads the generated file.</p></details>
+  <details><summary>3. After adding a USB disk to <code>/etc/fstab</code>, the machine boots into "emergency mode" whenever the disk is unplugged. Which stage, and what's the fix?</summary><p>systemd's early boot: the fstab-generated mount unit fails, and local-fs.target requires it. Add <code>nofail</code> (and optionally <code>x-systemd.device-timeout=5s</code>) to that line.</p></details>
+  <details><summary>4. What does <code>systemd.unit=rescue.target</code> on the kernel command line do, and who reads it?</summary><p>systemd (PID 1) reads it from the command line and boots to rescue.target (basic system and a root shell) instead of default.target. The kernel itself ignores it and passes it along.</p></details>
+  <details><summary>5. A machine shows <code>grub rescue&gt;</code>. Has the Linux kernel started?</summary><p>No. GRUB itself started but couldn't find its modules or configuration (often because a partition changed). The problem is in the bootloader stage; the kernel was never loaded.</p></details>
+  <details><summary>6. <code>systemd-analyze blame</code> shows <code>snapd.service</code> took 12 s, but boot only takes 8 s in userspace. How can both be true?</summary><p>Units start in parallel, and blame lists each unit's own start time, not its effect on the total. snapd's start may have overlapped with others, or continued after the target was reached. Use <code>critical-chain</code> to see what actually delayed boot.</p></details>
+  <details><summary>7. Secure Boot is enabled. Can someone at the keyboard still get a root shell without a password? How do you prevent it?</summary><p>Yes, via GRUB's editor and <code>init=/bin/bash</code> (or by booting a live USB and mounting the disk). Secure Boot verifies code, not who is at the keyboard. Prevent it with full-disk encryption, a GRUB password, a firmware password and disabled USB boot; UKIs with an embedded command line also close the GRUB-editor route.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: dissect your own boot</h2>
+    <p>Exercises 1–9 and both challenges are <strong>read-only</strong>: you'll inspect the boot chain, but nothing here changes your bootloader, kernel, initramfs or <code>/etc/fstab</code>. Some files are root-only, so a few commands use <code>sudo</code> to <em>read</em>. Exercise 10 is optional, involves a reboot, and is best done in a virtual machine. Sample outputs come from an Ubuntu 24.04 laptop booted with UEFI and Secure Boot; Fedora differences are noted. On a VM without UEFI, some firmware exercises will say "BIOS"; that's a valid result.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day08 &amp;&amp; cd ~/linux-lab/day08</pre>
+
+    <div class="ex"><h3>1. Which firmware booted you? <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>[ -d /sys/firmware/efi ] &amp;&amp; echo "UEFI ($(cat /sys/firmware/efi/fw_platform_size)-bit)" || echo "legacy BIOS"
+<span class="p">$ </span>mokutil --sb-state
+<span class="p">$ </span>efibootmgr</pre>
+<pre class="out">UEFI (64-bit)
+SecureBoot enabled
+BootCurrent: 0001
+Timeout: 0 seconds
+BootOrder: 0001,0000,2001
+Boot0000* Windows Boot Manager	HD(1,GPT,6a1e…,0x800,0x82000)/File(\EFI\Microsoft\Boot\bootmgfw.efi)
+Boot0001* ubuntu	HD(1,GPT,6a1e…,0x800,0x82000)/File(\EFI\ubuntu\shimx64.efi)
+Boot2001* EFI USB Device	RC</pre>
+      <p>If <code>mokutil</code> or <code>efibootmgr</code> is missing, install the package of the same name. <strong>Look for:</strong> <code>BootCurrent</code> is the entry used for <em>this</em> boot; follow it to the file path. On Fedora it's <code>\EFI\fedora\shimx64.efi</code>. Both entries share one ESP partition (same <code>HD(1,GPT,…)</code>).</p>
+    </div>
+
+    <div class="ex"><h3>2. Walk the EFI System Partition <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>findmnt /boot/efi
+<span class="p">$ </span>lsblk -o NAME,SIZE,FSTYPE,PARTTYPENAME,MOUNTPOINTS
+<span class="p">$ </span>sudo find /boot/efi/EFI -maxdepth 2 | sort</pre>
+<pre class="out">TARGET    SOURCE         FSTYPE OPTIONS
+/boot/efi /dev/nvme0n1p1 vfat   rw,relatime,fmask=0077,dmask=0077,codepage=437,…
+NAME          SIZE FSTYPE PARTTYPENAME     MOUNTPOINTS
+nvme0n1     476.9G
+├─nvme0n1p1     1G vfat   EFI System       /boot/efi
+└─nvme0n1p2 475.9G ext4   Linux filesystem /
+/boot/efi/EFI
+/boot/efi/EFI/BOOT
+/boot/efi/EFI/BOOT/BOOTX64.EFI
+/boot/efi/EFI/BOOT/fbx64.efi
+/boot/efi/EFI/ubuntu
+/boot/efi/EFI/ubuntu/BOOTX64.CSV
+/boot/efi/EFI/ubuntu/grub.cfg
+/boot/efi/EFI/ubuntu/grubx64.efi
+/boot/efi/EFI/ubuntu/mmx64.efi
+/boot/efi/EFI/ubuntu/shimx64.efi</pre>
+      <p><strong>Look for:</strong> a small <code>vfat</code> partition with type "EFI System". The masks <code>0077</code> make it root-only (that's why <code>sudo</code>). <code>shimx64.efi</code> (stage 1), <code>grubx64.efi</code> (stage 2), <code>mmx64.efi</code> (MokManager). The <code>grub.cfg</code> here is tiny: it just points GRUB at the real config in <code>/boot/grub</code>. Try <code>sudo cat /boot/efi/EFI/ubuntu/grub.cfg</code>.</p>
+    </div>
+
+    <div class="ex"><h3>3. Kernels, initramfs and the command line <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>uname -r
+<span class="p">$ </span>ls -lh /boot | grep -E 'vmlinuz|initrd|initramfs'
+<span class="p">$ </span>cat /proc/cmdline
+<span class="p">$ </span>grep -vE '^\s*(#|$)' /etc/default/grub</pre>
+<pre class="out">6.8.0-47-generic
+lrwxrwxrwx 1 root root   27 Oct 20 06:10 initrd.img -&gt; initrd.img-6.8.0-47-generic
+-rw-r--r-- 1 root root  71M Oct 20 06:12 initrd.img-6.8.0-45-generic
+-rw-r--r-- 1 root root  71M Oct 20 06:12 initrd.img-6.8.0-47-generic
+lrwxrwxrwx 1 root root   24 Oct 20 06:10 vmlinuz -&gt; vmlinuz-6.8.0-47-generic
+-rw------- 1 root root  15M Sep 27 22:01 vmlinuz-6.8.0-45-generic
+-rw------- 1 root root  15M Sep 27 22:01 vmlinuz-6.8.0-47-generic
+BOOT_IMAGE=/boot/vmlinuz-6.8.0-47-generic root=UUID=3f1c…9a ro quiet splash vt.handoff=7
+GRUB_DEFAULT=0
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_TIMEOUT=0
+GRUB_DISTRIBUTOR=`( . /etc/os-release; echo ${NAME:-Ubuntu} ) 2&gt;/dev/null || echo Ubuntu`
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+GRUB_CMDLINE_LINUX=""</pre>
+      <p><strong>Look for:</strong> two kernel versions (the fallback is kept on purpose), the initramfs being ~5× larger than the kernel, and where each word of <code>/proc/cmdline</code> came from in <code>/etc/default/grub</code>. Compare <code>root=UUID=…</code> with <code>findmnt -no UUID /</code>: they match. On Fedora, also run <code>sudo grubby --info=DEFAULT</code> and <code>sudo ls /boot/loader/entries/</code>.</p>
+    </div>
+
+    <div class="ex"><h3>4. The kernel's first second, from its own log <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>sudo dmesg | head -5
+<span class="p">$ </span>sudo dmesg | grep -E 'Command line|Memory:|smpboot: (Allowing|Total)|Brought up|initramfs|Freeing initrd|Run /init|Freeing unused kernel'</pre>
+<pre class="out">[    0.000000] Linux version 6.8.0-47-generic (buildd@lcy02-amd64-…) (x86_64-linux-gnu-gcc-13 …) #47-Ubuntu SMP PREEMPT_DYNAMIC …
+[    0.000000] Command line: BOOT_IMAGE=/boot/vmlinuz-6.8.0-47-generic root=UUID=3f1c…9a ro quiet splash vt.handoff=7
+[    0.000000] KERNEL supported cpus:
+[    0.000000]   Intel GenuineIntel
+[    0.000000]   AMD AuthenticAMD
+[    0.000000] Command line: BOOT_IMAGE=/boot/vmlinuz-6.8.0-47-generic root=UUID=3f1c…9a ro quiet splash vt.handoff=7
+[    0.071318] Memory: 15893212K/16594952K available (22528K kernel code, …)
+[    0.181404] smp: Brought up 1 node, 8 CPUs
+[    0.512893] Trying to unpack rootfs image as initramfs...
+[    0.993120] Freeing initrd memory: 72408K
+[    1.121954] Freeing unused kernel image (initmem) memory: 4900K
+[    1.122437] Run /init as init process</pre>
+      <p>On Ubuntu, <code>dmesg</code> needs root (<code>kernel.dmesg_restrict=1</code>); <code>journalctl -k -b</code> also works if you're in the <code>adm</code> group. <strong>Look for:</strong> the timestamps (seconds since the kernel started). Here the kernel reached "Run /init" in about 1.1 seconds. Everything after that is user space.</p>
+    </div>
+
+    <div class="ex"><h3>5. Open up the initramfs <label><input type="checkbox" id="ex5"> done</label></h3>
+      <p><strong>Ubuntu/Debian (initramfs-tools):</strong></p>
+<pre><span class="p">$ </span>lsinitramfs /boot/initrd.img-$(uname -r) | wc -l
+<span class="p">$ </span>lsinitramfs /boot/initrd.img-$(uname -r) | grep -E '/(nvme|ahci|dm-crypt|ext4|btrfs)\.ko'
+<span class="p">$ </span>unmkinitramfs /boot/initrd.img-$(uname -r) initrd; ls initrd
+<span class="p">$ </span>ls initrd/main; head -20 initrd/main/init</pre>
+<pre class="out">2381
+usr/lib/modules/6.8.0-47-generic/kernel/drivers/md/dm-crypt.ko.zst
+usr/lib/modules/6.8.0-47-generic/kernel/fs/btrfs/btrfs.ko.zst
+early  early2  main
+bin  conf  etc  init  lib  lib64  run  sbin  scripts  usr  var
+#!/bin/sh
+
+# Default PATH differs between shells, and is not automatically exported
+# by klibc dash.  Make it consistent.
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin
+
+[ -d /dev ] || mkdir -m 0755 /dev
+[ -d /root ] || mkdir -m 0700 /root
+[ -d /sys ] || mkdir /sys
+[ -d /proc ] || mkdir /proc
+[ -d /tmp ] || mkdir /tmp
+mkdir -p /var/lock
+mount -t sysfs -o nodev,noexec,nosuid sysfs /sys
+mount -t proc -o nodev,noexec,nosuid proc /proc
+…</pre>
+      <p>If <code>lsinitramfs</code> or <code>unmkinitramfs</code> says permission denied, prefix them with <code>sudo</code>. Your module list depends on what your kernel builds in: here <code>nvme</code> and <code>ext4</code> are built into the kernel, so they don't appear as <code>.ko</code> files. <code>early</code>/<code>early2</code> hold CPU microcode (AMD/Intel). <strong>Look for:</strong> <code>/init</code> is an ordinary shell script that mounts <code>/proc</code> and <code>/sys</code> just like Day 2. Read further with <code>grep -n 'switch_root\|run-init\|exec' initrd/main/init | tail</code> to find the handover.</p>
+      <p><strong>Fedora (dracut):</strong></p>
+<pre><span class="p">$ </span>sudo lsinitrd | head -30
+<span class="p">$ </span>sudo lsinitrd | grep -E 'nvme|crypt|btrfs' | head
+<span class="p">$ </span>sudo lsinitrd -f /usr/lib/systemd/system/initrd.target</pre>
+      <p>On Fedora, <code>/init</code> in the initramfs is systemd, and the work is done by units such as <code>initrd-root-fs.target</code> and <code>initrd-switch-root.service</code>.</p>
+    </div>
+
+    <div class="ex"><h3>6. Meet PID 1 and its goal <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>ps -o pid,comm,args -p 1
+<span class="p">$ </span>readlink -f /sbin/init
+<span class="p">$ </span>systemctl get-default
+<span class="p">$ </span>systemctl list-units --type=target --state=active --no-legend | awk '{print $1}' | head -20
+<span class="p">$ </span>systemctl list-dependencies graphical.target --no-pager | head -15</pre>
+<pre class="out">    PID COMMAND         COMMAND
+      1 systemd         /sbin/init splash
+/usr/lib/systemd/systemd
+graphical.target
+basic.target
+cryptsetup.target
+getty.target
+graphical.target
+local-fs-pre.target
+local-fs.target
+multi-user.target
+network-online.target
+network.target
+…
+graphical.target
+● ├─accounts-daemon.service
+● ├─gdm.service
+● ├─udisks2.service
+● └─multi-user.target
+●   ├─apport.service
+●   ├─cron.service
+…</pre>
+      <p><strong>Look for:</strong> PID 1's arguments include <code>splash</code>: an unknown kernel parameter passed on to init (section 5). A server shows <code>multi-user.target</code> as default. Fedora's argument list typically shows <code>/usr/lib/systemd/systemd rhgb --switched-root --system --deserialize=…</code>, the visible trace of switch_root from dracut's systemd.</p>
+    </div>
+
+    <div class="ex"><h3>7. Time your boot <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>systemd-analyze
+<span class="p">$ </span>systemd-analyze blame --no-pager | head -6
+<span class="p">$ </span>systemd-analyze critical-chain --no-pager
+<span class="p">$ </span>systemd-analyze plot &gt; boot.svg &amp;&amp; echo "open ~/linux-lab/day08/boot.svg in a browser"</pre>
+<pre class="out">Startup finished in 6.802s (firmware) + 2.913s (loader) + 2.476s (kernel) + 6.410s (userspace) = 18.603s
+graphical.target reached after 6.379s in userspace.
+6.104s NetworkManager-wait-online.service
+2.812s snapd.seeded.service
+1.906s plymouth-quit-wait.service
+ 980ms snapd.service
+ 812ms dev-nvme0n1p2.device
+ 640ms systemd-journal-flush.service
+graphical.target @6.379s
+└─multi-user.target @6.378s
+  └─snapd.seeded.service @3.552s +2.812s
+    └─snapd.service @2.551s +980ms
+      └─basic.target @2.530s
+        └─sockets.target @2.529s
+          …</pre>
+      <p>Fedora reports an extra <code>(initrd)</code> term because its initramfs runs systemd. <strong>Look for:</strong> the biggest item in <code>blame</code> (wait-online, 6.1 s) is <em>not</em> in the critical chain, so it didn't delay the desktop. What's left to optimise is on the chain. Firmware + loader = nearly 10 s here, which is all before Linux even starts.</p>
+    </div>
+
+    <div class="ex"><h3>8. Look back at previous boots <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>journalctl --list-boots --no-pager | tail -3
+<span class="p">$ </span>journalctl -b -1 -p err --no-pager | head
+<span class="p">$ </span>journalctl -b -1 -n 5 --no-pager
+<span class="p">$ </span>last -x reboot shutdown 2&gt;/dev/null | head -4</pre>
+<pre class="out">IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
+ -2 9c1d0e…                          Mon 2026-10-26 08:14:02 IST Mon 2026-10-26 23:40:11 IST
+ -1 1a77fe…                          Tue 2026-10-27 07:55:48 IST Thu 2026-10-29 23:58:20 IST
+  0 4be2c9…                          Fri 2026-10-30 04:40:12 IST Fri 2026-10-30 05:10:44 IST
+Oct 27 07:55:51 laptop kernel: ACPI BIOS Error (bug): Could not resolve symbol [\_SB.PC00.LPCB.HEC.ECAV] …
+…
+Oct 29 23:58:20 laptop systemd-shutdown[1]: Syncing filesystems and block devices.
+Oct 29 23:58:20 laptop systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+…</pre>
+      <p>If <code>--list-boots</code> shows only one boot, your journal isn't persistent (no <code>/var/log/journal</code>); Day 24 shows how to enable it. <strong>Look for:</strong> a clean shutdown ends with systemd-shutdown's SIGTERM/SIGKILL sequence (Day 5!). A previous boot whose log simply <em>stops</em> mid-sentence crashed or lost power. ACPI "BIOS Error" lines are common firmware table bugs and usually harmless.</p>
+    </div>
+
+    <div class="ex"><h3>9. Read GRUB's menu without rebooting <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>sudo grep -E "^\s*(menuentry|submenu) " /boot/grub/grub.cfg | cut -d"'" -f2</pre>
+<pre class="out">Ubuntu
+Advanced options for Ubuntu
+Ubuntu, with Linux 6.8.0-47-generic
+Ubuntu, with Linux 6.8.0-47-generic (recovery mode)
+Ubuntu, with Linux 6.8.0-45-generic
+Ubuntu, with Linux 6.8.0-45-generic (recovery mode)
+UEFI Firmware Settings</pre>
+      <p>On Fedora, the menu is built from Boot Loader Spec files: <code>sudo grep -h ^title /boot/loader/entries/*.conf</code>. <strong>Look for:</strong> the "(recovery mode)" entries just add parameters to the same kernel. Find what they add: <code>sudo grep -A4 "recovery mode" /boot/grub/grub.cfg | grep linux | head -1</code> (look for <code>recovery nomodeset</code> or <code>single</code>). That's all "recovery mode" is.</p>
+    </div>
+
+    <div class="ex"><h3>10. Optional: become PID 1 yourself (VM strongly recommended) <label><input type="checkbox" id="ex10"> done</label></h3>
+      <p>This edits the kernel command line for <strong>one boot only</strong>; nothing is saved. Do it in a VM (GNOME Boxes, virt-manager, VirtualBox) if you have one. On a real machine, save your work first and don't type anything in the root shell other than the commands below.</p>
+      <ol>
+        <li>Reboot. Show the GRUB menu: hold <kbd>Shift</kbd> (BIOS) or tap <kbd>Esc</kbd> repeatedly (UEFI) right after the firmware logo. Fedora: hold <kbd>Shift</kbd> or press <kbd>F8</kbd>.</li>
+        <li>With the default entry highlighted, press <kbd>e</kbd>. Find the line starting with <code>linux</code>, move to its end, and add <code>init=/bin/bash</code>. Also delete <code>quiet splash</code> (Ubuntu) or <code>rhgb quiet</code> (Fedora) from that line, so no boot animation hides the prompt.</li>
+        <li>Press <kbd>Ctrl</kbd>+<kbd>X</kbd> to boot. Within seconds you're at a <code>root@(none):/#</code> prompt. No password was asked.</li>
+        <li>Look around, read-only:</li>
+      </ol>
+<pre>echo $$; ps -p 1 -o pid,comm 2&gt;/dev/null || ls -l /proc/1/exe
+cat /proc/cmdline
+findmnt /          <span class="c"># mounted ro: the "ro" parameter, nobody remounted it</span>
+ls /run            <span class="c"># nearly empty: systemd never ran</span></pre>
+      <ol start="5">
+        <li>Continue to a normal boot by turning your shell into systemd: <code>exec /sbin/init</code>. (Bash execs systemd in place as PID 1; the system boots normally.)</li>
+      </ol>
+      <p><strong>Look for:</strong> <code>echo $$</code> prints <strong>1</strong>. You were the first process, with root powers and no login. This is exactly why disk encryption matters on laptops. If your disk <em>is</em> LUKS-encrypted, you'll have had to type the passphrase first, which is the point.</p>
+    </div>
+
+    <div class="ex"><h3>Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: a broken fstab, caught before it bites</h4>
+      <p>A colleague sends you three new <code>fstab</code> lines to append. Instead of risking an emergency-mode boot, you test them in a copy:</p>
+<pre><span class="p">$ </span>cp /etc/fstab fstab.test
+<span class="p">$ </span>cat &gt;&gt; fstab.test &lt;&lt;'EOF'
+UUID=00000000-dead-beef-0000-000000000000  /data     ext4   defaults  0 2
+tmpfs                                      /scratch  tmpfs  size=1G   0 0
+/dev/sdz1                                  /backup   etx4   defaults  0 2
+EOF
+<span class="p">$ </span>findmnt --verify --tab-file fstab.test</pre>
+      <p>Explain each problem <code>findmnt</code> reports, and say which of them would have dropped the machine into emergency mode at the next boot. Then write corrected lines that would boot safely even when the external backup disk isn't plugged in. Don't add them to the real <code>/etc/fstab</code>.</p>
+      <details><summary>Hint</summary><p>Read the messages per target. Which entries reference a device that doesn't exist, a directory that doesn't exist, and a filesystem type that doesn't exist? Then: what option tells systemd "it's fine if this one is missing"?</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">/data
+   [W] mountpoint not found
+   [E] unreachable source: UUID=00000000-dead-beef-0000-000000000000: No such file or directory
+/scratch
+   [W] mountpoint not found
+/backup
+   [W] mountpoint not found
+   [E] unsupported filesystem type on /dev/sdz1
+   [E] unreachable source: /dev/sdz1: No such file or directory
+…
+0 parse errors, 4 errors, 3 warnings</pre>
+        <p>(Exact wording and counts vary by util-linux version.) <code>/data</code>: unknown UUID, so the device never appears; systemd waits 90 s, then fails <code>local-fs.target</code> → <strong>emergency mode</strong>. <code>/backup</code>: the typo <code>etx4</code> and a missing <code>/dev/sdz1</code> → also <strong>emergency mode</strong>. <code>/scratch</code>: only a missing directory; systemd creates mount points automatically, so this one is fine. Safer lines:</p>
+<pre>UUID=&lt;real UUID from blkid&gt;  /data     ext4   defaults                                   0 2
+tmpfs                       /scratch  tmpfs  size=1G,mode=1777                          0 0
+UUID=&lt;backup disk UUID&gt;     /backup   ext4   defaults,nofail,x-systemd.device-timeout=5s 0 2</pre>
+        <p>Use UUIDs (Day 2: device names change), the correct type, and <code>nofail</code> for anything removable. Always run <code>findmnt --verify</code> (and <code>sudo mount -a</code> to test for real) after editing fstab, <em>before</em> rebooting.</p>
+      </details>
+
+      <h4>Challenge B: name that stage</h4>
+      <p>A friend sends you four photos of their screen. For each: which stage failed, what's the most likely cause, and what's your first move?</p>
+<pre class="out">(1)  error: no such partition.
+     Entering rescue mode...
+     grub rescue&gt;
+
+(2)  Gave up waiting for root file system device.  Common problems:
+      - Boot args (cat /proc/cmdline)
+      - Missing modules (cat /proc/modules; ls /dev)
+     ALERT!  UUID=3f1c…9a does not exist.  Dropping to a shell!
+     (initramfs)
+
+(3)  [    2.31] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)
+
+(4)  You are in emergency mode. After logging in, type "journalctl -xb" to view
+     system logs, "systemctl reboot" to reboot, "systemctl default" or "exit"
+     to boot into default mode.</pre>
+      <details><summary>Answers</summary>
+        <p><strong>(1) Bootloader.</strong> GRUB started but can't find the partition holding its files (partitions changed, disk order changed, or another OS's installer rewrote things). First move: boot a live USB, mount the system and reinstall GRUB (<code>grub-install</code> + <code>update-grub</code> from a chroot), or fix the boot order with <code>efibootmgr</code>.</p>
+        <p><strong>(2) initramfs.</strong> The kernel and initramfs ran, but the root device never appeared. Wrong <code>root=UUID</code> (disk replaced or reformatted) or missing storage driver in the initramfs. First move: in the <code>(initramfs)</code> shell, run <code>blkid</code> and <code>ls /dev/disk/by-uuid</code>; compare with <code>cat /proc/cmdline</code>.</p>
+        <p><strong>(3) Kernel.</strong> <code>unknown-block(0,0)</code> means the kernel had no initramfs and no built-in driver for the root device, typically a kernel installed without its initramfs (failed update, full <code>/boot</code>). First move: boot the previous kernel from "Advanced options", then regenerate: <code>sudo update-initramfs -u -k all</code> or <code>sudo dracut -f --regenerate-all</code>. Check <code>df -h /boot</code>.</p>
+        <p><strong>(4) systemd, early.</strong> Almost always <code>/etc/fstab</code>: a missing disk or typo, exactly Challenge A. First move: log in, <code>journalctl -xb -p err</code>, <code>findmnt --verify</code>; if <code>/</code> is read-only, <code>mount -o remount,rw /</code> before editing fstab.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day08</pre>
+    <p>The unpacked initramfs in <code>initrd/</code> takes ~200 MB; this removes it. Nothing else was changed.</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Read <code>man 7 bootup</code>: systemd's own chart of the boot sequence, unit by unit, including the initrd part.</li>
+      <li>Run <code>man 7 kernel-command-line</code> and <code>man 7 dracut.cmdline</code> (Fedora) to see every parameter systemd and dracut accept.</li>
+      <li>In a VM, set <code>GRUB_TIMEOUT_STYLE=menu</code> and <code>GRUB_TIMEOUT=5</code> in <code>/etc/default/grub</code>, run <code>sudo update-grub</code>, reboot, and see the menu every boot. (Only in a VM, until you're comfortable.)</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 9:</strong> systemd in depth: unit files, dependencies and ordering, targets, the journal, timers, and writing your own service.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day08-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>

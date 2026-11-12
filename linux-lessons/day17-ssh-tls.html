@@ -1,0 +1,837 @@
+<title>Linux Day 17: SSH, TLS, tcpdump</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with full-width diagram figures; a lab section set apart on a tinted band */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --fg: #19212c;
+  --muted: #586476;
+  --line: #d6dce5;
+  --accent: #0a6b6b;
+  --accent-soft: #dcefee;
+  --warm: #a35300;
+  --warm-soft: #f6e7d6;
+  --code-bg: #eaeef3;
+  --ok: #1d7436;
+  --err: #b0261c;
+  --lab-bg: #e9eef0;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+    --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+    --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19202a; --fg: #e2e8ef; --muted: #9ba7b7; --line: #2b3441;
+  --accent: #52c3c0; --accent-soft: #163a3a; --warm: #f0a24a; --warm-soft: #3a2a17;
+  --code-bg: #1c242e; --ok: #63c681; --err: #ff8b80; --lab-bg: #151c23; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 18px; line-height: 1.65; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.2rem); margin: .2em 0 .3em; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.22rem; margin: 2rem 0 .4rem; }
+h4 { font-size: 1.02rem; margin: 1.4rem 0 .3rem; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eyebrow { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+code, pre, kbd { font-family: var(--font-mono); font-size: .86em; }
+:not(pre) > code { background: var(--code-bg); padding: .08em .35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; background: var(--surface); }
+pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.5; margin: .8rem 0; position: relative; }
+pre .c { color: var(--muted); }
+pre .p { color: var(--accent); user-select: none; }
+pre.out { background: transparent; border: 1px dashed var(--line); }
+pre.out::before { content: "expected output"; display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .35rem; }
+.copy { position: absolute; top: .4rem; right: .4rem; font: 600 .7rem var(--font-mono); background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: .2rem .5rem; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0; }
+.toc ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; column-gap: 2rem; font-size: .95rem; }
+.toc li { break-inside: avoid; }
+.toc strong { font-family: var(--font-display); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: .7rem 1rem; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+.note.warm { border-color: var(--warm); background: var(--warm-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.tag { font: 600 .72rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+figure { margin: 1.6rem 0; }
+.fig { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto; }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-w { fill: var(--warm-soft); stroke: var(--warm); stroke-width: 1.5; }
+svg .t { fill: var(--fg); font-family: var(--font-mono); font-size: 13px; }
+svg .ts { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+svg .th { fill: var(--fg); font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .la { stroke: var(--accent); stroke-width: 2; fill: none; }
+svg .lw { stroke: var(--warm); stroke-width: 2; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .ah { fill: var(--muted); } svg .aa { fill: var(--accent); } svg .aw { fill: var(--warm); }
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 700; }
+td code { white-space: nowrap; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; margin: .6rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: .4rem; }
+.lab { background: var(--lab-bg); border-top: 3px solid var(--warm); margin-top: 4rem; }
+.lab h2 { border-top: 0; margin-top: 0; padding-top: 0; }
+.ex { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.ex h3 { margin-top: 0; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.ex h3 label { font: 600 .75rem var(--font-mono); color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; cursor: pointer; }
+.ok { color: var(--ok); } .err { color: var(--err); }
+.progress { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
+@media (max-width: 480px) { body { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+
+<div class="wrap">
+  <div class="eyebrow">Linux, one layer a day · Day 17 of 30</div>
+  <h1>Networking 3: SSH, TLS and reading the wire with tcpdump</h1>
+  <p class="lede">Days 15 and 16 got packets from one machine to another. Today is about making that conversation <strong>private and trustworthy</strong> over a network you don't control. Two protocols do almost all of this on Linux: <strong>SSH</strong> for logging in and moving files, and <strong>TLS</strong> for HTTPS and nearly everything else. They solve the same three problems with the same building blocks, and fail in a small number of recognisable ways. The third tool is <strong>tcpdump</strong>, the way to stop guessing and see what is actually on the wire. In the lab you'll run your own SSH server and your own certificate authority as a normal user, all on loopback. You'll watch both handshakes, see what an eavesdropper can and can't read, and fix the two errors everyone eventually meets.</p>
+  <div class="meta"><span>~60 min read + 50 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 15 (TCP, ss), Day 16 (DNS, firewall)</span></div>
+
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#big">The big picture: three problems</a></li>
+      <li><a href="#crypto">The crypto building blocks, in plain words</a></li>
+      <li><a href="#sshconn">An SSH connection, step by step</a></li>
+      <li><a href="#hostkeys">Host keys and known_hosts</a></li>
+      <li><a href="#userauth">Logging in with keys</a></li>
+      <li><a href="#sshdaily">SSH power tools: config, jumps, tunnels</a></li>
+      <li><a href="#sshd">The server side: sshd</a></li>
+      <li><a href="#tls">TLS: the handshake behind HTTPS</a></li>
+      <li><a href="#certs">Certificates, chains and trust stores</a></li>
+      <li><a href="#inspect">Inspecting TLS with openssl and curl</a></li>
+      <li><a href="#tcpdump">tcpdump: seeing the wire</a></li>
+      <li><a href="#playbook">Troubleshooting playbook</a></li>
+      <li><a href="#pro">Pro corner</a></li>
+      <li><a href="#recap">Recap and quiz</a></li>
+      <li><a href="#lab">Hands-on lab</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="big">1. The big picture: three problems</h2>
+  <p>When you type <code>ssh server</code> or open <code>https://bank.example</code>, the packets cross Wi-Fi, your ISP and several routers you've never heard of. Anyone along the way can read or change them. A secure protocol has to solve three problems:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Problem</th><th>Question</th><th>SSH answer</th><th>TLS answer</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Confidentiality</strong></td><td>Can others read it?</td><td colspan="2">Agree a fresh secret key with Diffie–Hellman, then encrypt everything with it</td></tr>
+      <tr><td><strong>Integrity</strong></td><td>Can others change it unnoticed?</td><td colspan="2">Authenticated encryption (AES-GCM, ChaCha20-Poly1305): any tampered byte makes decryption fail</td></tr>
+      <tr><td><strong>Authentication</strong></td><td>Am I talking to the right machine (and person)?</td><td>Server: host key you remember (<code>known_hosts</code>). User: key or password</td><td>Server: certificate signed by a CA you trust. User: usually a password inside the app</td></tr>
+    </tbody>
+  </table></div>
+  <p>The first two are solved the same way by both. The interesting difference is the third: <strong>how do you know the server's key is really the server's?</strong> SSH says "remember it the first time" (trust on first use). TLS says "a trusted third party vouches for it" (certificate authorities). Most real-world failures of either protocol are failures of this third step, so most of today is about it.</p>
+
+  <h2 id="crypto">2. The crypto building blocks, in plain words</h2>
+  <p>You don't need the maths, but you do need to know which piece does what, because error messages name them.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Building block</th><th>What it does</th><th>Names you'll see</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Symmetric cipher</strong></td><td>Fast encryption where both sides share one secret key</td><td>AES-128/256-GCM, ChaCha20-Poly1305</td></tr>
+      <tr><td><strong>Key exchange</strong></td><td>Two strangers agree on a shared secret over a public channel, without ever sending it. An eavesdropper who sees every message still can't compute it</td><td>X25519 (curve25519), ECDHE, DH; post-quantum hybrids like <code>sntrup761x25519</code>, <code>mlkem768x25519</code></td></tr>
+      <tr><td><strong>Key pair + signature</strong></td><td>A private key signs; anyone with the public key can check the signature. Proves "the holder of this private key took part"</td><td>Ed25519, ECDSA (P-256), RSA</td></tr>
+      <tr><td><strong>Hash</strong></td><td>A short, fixed-size fingerprint of any data; changing one bit changes the hash completely</td><td>SHA-256, SHA-512 (fingerprints like <code>SHA256:+pu2Oh…</code>)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Every handshake combines them the same way: <strong>key exchange</strong> creates a fresh secret for this connection, the server <strong>signs</strong> the exchange with its long-term private key to prove who it is, and a <strong>symmetric cipher</strong> keyed from the secret protects the data. Because the session secret is fresh and thrown away afterwards, stealing the server's private key next year doesn't decrypt today's recorded traffic. That property is called <strong>forward secrecy</strong>, and both modern SSH and TLS 1.3 always have it.</p>
+  <div class="note warm">
+    <p><span class="tag">Keys are just files</span> On Linux, a "private key" is a small text file such as <code>~/.ssh/id_ed25519</code> or <code>/etc/ssl/private/server.key</code>. Whoever can read that file <em>is</em> you or the server, as far as the protocol is concerned. That's why SSH refuses to use a private key file that other users can read (you'll trigger this in the lab), and why the very first thing to do after a breach is to rotate keys.</p>
+  </div>
+
+  <h2 id="sshconn">3. An SSH connection, step by step</h2>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 420" role="img" aria-label="SSH connection sequence between client and server. One, TCP handshake to port 22. Two, both send a plaintext version banner such as SSH-2.0-OpenSSH_9.6. Three, KEXINIT: each lists the algorithms it supports and they pick the first common one. Four, key exchange: the client sends its ephemeral public value; the server replies with its value, its host public key, and a signature over the exchange made with its host private key. The client checks the host key against known_hosts and verifies the signature. Five, NEWKEYS: from here everything is encrypted. Six, user authentication: the client offers a public key; the server checks authorized_keys; the client proves possession by signing; the server says success. Seven, channels: a shell session, exec, sftp, or port forwards are multiplexed over the one encrypted connection.">
+        <defs>
+          <marker id="d17a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="d17b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="60" y="8" width="140" height="34" rx="6" class="box"/><text x="130" y="30" text-anchor="middle" class="th">client (ssh)</text>
+        <rect x="560" y="8" width="140" height="34" rx="6" class="box"/><text x="630" y="30" text-anchor="middle" class="th">server (sshd)</text>
+        <line x1="130" y1="44" x2="130" y2="410" class="ln dash"/>
+        <line x1="630" y1="44" x2="630" y2="410" class="ln dash"/>
+        <line x1="134" y1="66" x2="626" y2="66" class="ln" marker-end="url(#d17a)"/>
+        <text x="380" y="60" text-anchor="middle" class="ts">① TCP SYN / SYN-ACK / ACK to port 22</text>
+        <line x1="134" y1="96" x2="626" y2="96" class="lw" marker-end="url(#d17a)"/>
+        <line x1="626" y1="104" x2="134" y2="104" class="lw" marker-end="url(#d17a)"/>
+        <text x="380" y="90" text-anchor="middle" class="ts">② banners in plaintext: "SSH-2.0-OpenSSH_9.6p1 …"</text>
+        <line x1="134" y1="134" x2="626" y2="134" class="ln" marker-end="url(#d17a)"/>
+        <line x1="626" y1="142" x2="134" y2="142" class="ln" marker-end="url(#d17a)"/>
+        <text x="380" y="128" text-anchor="middle" class="ts">③ KEXINIT: "here are the algorithms I support" (both)</text>
+        <line x1="134" y1="176" x2="626" y2="176" class="ln" marker-end="url(#d17a)"/>
+        <text x="380" y="170" text-anchor="middle" class="ts">④ key exchange: client's ephemeral public value</text>
+        <line x1="626" y1="206" x2="134" y2="206" class="ln" marker-end="url(#d17a)"/>
+        <text x="380" y="200" text-anchor="middle" class="ts">server's value + HOST PUBLIC KEY + signature with host private key</text>
+        <text x="140" y="226" class="ts">client: is this host key in known_hosts? does the signature check?</text>
+        <line x1="20" y1="246" x2="740" y2="246" class="ln dash"/>
+        <text x="740" y="240" text-anchor="end" class="ts">⑤ NEWKEYS: encrypted from here on</text>
+        <line x1="134" y1="276" x2="626" y2="276" class="la" marker-end="url(#d17b)"/>
+        <text x="380" y="270" text-anchor="middle" class="ts">⑥ "I'm alice, can I use public key SHA256:VWod…?"</text>
+        <line x1="626" y1="304" x2="134" y2="304" class="la" marker-end="url(#d17b)"/>
+        <text x="380" y="298" text-anchor="middle" class="ts">"it's in authorized_keys; prove you hold the private key"</text>
+        <line x1="134" y1="332" x2="626" y2="332" class="la" marker-end="url(#d17b)"/>
+        <text x="380" y="326" text-anchor="middle" class="ts">signature over the session ID → "success"</text>
+        <line x1="134" y1="370" x2="626" y2="370" class="la" marker-end="url(#d17b)"/>
+        <line x1="626" y1="378" x2="134" y2="378" class="la" marker-end="url(#d17b)"/>
+        <text x="380" y="364" text-anchor="middle" class="ts">⑦ channels: shell, command, sftp, port forwards (many at once)</text>
+        <text x="380" y="404" text-anchor="middle" class="ts">Everything below the dashed line is encrypted and integrity-protected.</text>
+      </svg>
+    </div>
+    <figcaption>The server proves its identity <em>before</em> you send anything secret, including a password. You'll see each of these steps in <code>ssh -v</code> output in the lab.</figcaption>
+  </figure>
+  <p>Some details worth knowing:</p>
+  <ul>
+    <li>The <strong>version banner</strong> is plaintext: anyone on the path sees <code>SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13…</code>, which reveals the OS and patch level. You'll capture it with tcpdump.</li>
+    <li>Algorithm <strong>negotiation</strong>: each side lists what it supports in preference order. "no matching key exchange method found" or "no matching host key type found" means an old server and a new client (or the reverse) share nothing; the fix is upgrading the old side, not re-enabling weak algorithms forever.</li>
+    <li>User authentication happens <strong>inside</strong> the encrypted tunnel, so even a password login isn't visible on the wire. It's still weaker than a key, because a password can be guessed and a fake server you accepted could capture it.</li>
+    <li>One SSH connection carries many <strong>channels</strong>: your shell, an <code>sftp</code> session and three port forwards can share it.</li>
+  </ul>
+
+  <h2 id="hostkeys">4. Host keys and known_hosts</h2>
+  <p>Each SSH server has its own key pairs, created at install time in <code>/etc/ssh/ssh_host_*_key</code>. The first time you connect, your client has never seen the server's public key, so it asks:</p>
+<pre>The authenticity of host 'server (203.0.113.7)' can't be established.
+ED25519 key fingerprint is SHA256:+pu2OhKJgWl2FnUOCLD+nXe5v7/xMNwJfEtx4bEaDQ4.
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])?</pre>
+  <p>The honest answer is "only if that fingerprint is right". Compare it with one obtained a trusted way: the server's console (<code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>), your cloud provider's boot log, or your admin. You can paste the expected fingerprint at the prompt and SSH compares it for you. After <code>yes</code>, the key is saved in <code>~/.ssh/known_hosts</code>, and from then on SSH checks it silently on every connection. This model is called <strong>TOFU</strong>, trust on first use.</p>
+  <p>If the key later differs, you get the loudest message in Linux:</p>
+<pre>@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!</pre>
+  <p>Usually the reason is innocent: the server was reinstalled, or a new VM got an IP an old one used. But that's exactly what an attacker in the middle would also look like, so <strong>find out why before you fix it</strong>. Once you know it's legitimate, remove the old line with <code>ssh-keygen -R hostname</code> (the message prints the exact command) and connect again. Never "fix" it by setting <code>StrictHostKeyChecking no</code> globally.</p>
+  <ul>
+    <li><strong>Hashed entries:</strong> Ubuntu and Debian ship <code>HashKnownHosts yes</code>, so lines start with <code>|1|…</code> and hide which hosts you've visited. Fedora stores plain host names. <code>ssh-keygen -F host</code> finds an entry either way.</li>
+    <li>For many machines, TOFU doesn't scale. The grown-up options are <strong>SSH certificates</strong> (a CA signs host keys; clients trust the CA, see section 13) or <strong>SSHFP</strong> DNS records with DNSSEC.</li>
+    <li><code>StrictHostKeyChecking accept-new</code> is a reasonable middle ground for automation: accept unknown hosts, still reject <em>changed</em> keys.</li>
+  </ul>
+
+  <h2 id="userauth">5. Logging in with keys</h2>
+  <p>Key login works like this: you create a key pair, put the <strong>public</strong> half on the server in <code>~/.ssh/authorized_keys</code> (one key per line), and keep the <strong>private</strong> half on your machine. At login the server asks you to sign something with the private key, and checks the signature with the public one. The private key never leaves your machine.</p>
+<pre><span class="p">$ </span>ssh-keygen -t ed25519 -C "alice@laptop"          # creates ~/.ssh/id_ed25519 and id_ed25519.pub
+<span class="p">$ </span>ssh-copy-id alice@server                         # appends the .pub to the server's authorized_keys
+<span class="p">$ </span>ssh alice@server</pre>
+  <ul>
+    <li><strong>Ed25519</strong> is the modern default: small, fast, safe. Use RSA (3072+ bits) only for very old servers.</li>
+    <li><strong>Passphrase:</strong> encrypts the private key file, so a stolen laptop disk doesn't give away the key. <strong>ssh-agent</strong> keeps the decrypted key in memory so you type the passphrase once per session (<code>ssh-add</code>, <code>ssh-add -l</code>). GNOME and KDE start an agent for you.</li>
+    <li><strong>Agent forwarding</strong> (<code>ssh -A</code>) lets a remote machine use your agent. Anyone with root on that machine can use your keys while you're connected. Prefer <code>ProxyJump</code> (next section), which never exposes the agent.</li>
+    <li><strong>Hardware keys:</strong> <code>ssh-keygen -t ed25519-sk</code> stores the key on a FIDO2 token (YubiKey and similar). The private key can't be copied off it, and each login needs a touch.</li>
+    <li><strong>Permissions matter.</strong> The client refuses a private key readable by others ("UNPROTECTED PRIVATE KEY FILE"). The server, with <code>StrictModes yes</code> (default), ignores <code>authorized_keys</code> if it or <code>~/.ssh</code> or your home directory is writable by other users. Safe values: <code>~/.ssh</code> 700, private keys 600, <code>authorized_keys</code> 600.</li>
+    <li>Lines in <code>authorized_keys</code> can carry restrictions: <code>from="10.0.0.0/8",command="/usr/local/bin/backup",no-port-forwarding ssh-ed25519 AAAA…</code> limits a key to one command from one network, which is ideal for automation keys.</li>
+  </ul>
+
+  <h2 id="sshdaily">6. SSH power tools: config, jumps, tunnels</h2>
+  <p><strong><code>~/.ssh/config</code></strong> turns long commands into short names. The first value found for each option wins, so put specific <code>Host</code> blocks first and <code>Host *</code> defaults last:</p>
+<pre>Host web1
+    HostName 203.0.113.7
+    User deploy
+    Port 2222
+    IdentityFile ~/.ssh/id_work
+    IdentitiesOnly yes          # offer only this key, not every key in the agent
+
+Host db1
+    HostName 10.0.5.20          # private address, reached through web1
+    ProxyJump web1
+
+Host *
+    ServerAliveInterval 30      # keep NAT and firewalls from dropping idle sessions
+    ControlMaster auto          # reuse one connection for many sessions
+    ControlPath ~/.ssh/cm-%C
+    ControlPersist 10m</pre>
+  <p><code>ssh -G web1</code> prints the final settings SSH would use after reading all config files, which is the fastest way to debug "why is it using the wrong user or key?". <strong>ProxyJump</strong> (<code>ssh -J web1 db1</code>) connects to <code>db1</code> through <code>web1</code>, with end-to-end encryption to <code>db1</code>. <strong>Multiplexing</strong> (<code>ControlMaster</code>) makes the second and later connections almost instant, because they skip the TCP and crypto handshakes. In the lab, five logins drop from about a second to a few hundredths.</p>
+  <p><strong>Port forwarding</strong> carries other TCP connections inside SSH:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Local port forwarding with ssh -L 9090:127.0.0.1:8000 server. On the laptop, the ssh client listens on 127.0.0.1 port 9090. A browser connects there. ssh carries the bytes through the encrypted SSH connection to sshd on the server. sshd opens a new TCP connection to 127.0.0.1 port 8000 on the server, where a web app listens only on loopback. Below: remote forwarding, ssh -R, is the mirror image, where the server listens and connections come back to the laptop; and dynamic forwarding, ssh -D, makes ssh a SOCKS proxy.">
+        <defs>
+          <marker id="d17c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="10" y="20" width="300" height="140" rx="10" class="box-w"/>
+        <text x="160" y="42" text-anchor="middle" class="th">your laptop</text>
+        <rect x="30" y="60" width="110" height="40" rx="6" class="box"/><text x="85" y="85" text-anchor="middle" class="ts">browser</text>
+        <rect x="170" y="60" width="120" height="40" rx="6" class="box-a"/><text x="230" y="78" text-anchor="middle" class="ts">ssh client</text><text x="230" y="93" text-anchor="middle" class="ts">listens :9090</text>
+        <line x1="142" y1="80" x2="166" y2="80" class="ln" marker-end="url(#d17c)"/>
+        <rect x="450" y="20" width="300" height="140" rx="10" class="box-w"/>
+        <text x="600" y="42" text-anchor="middle" class="th">server</text>
+        <rect x="470" y="60" width="110" height="40" rx="6" class="box-a"/><text x="525" y="85" text-anchor="middle" class="ts">sshd</text>
+        <rect x="610" y="60" width="125" height="40" rx="6" class="box"/><text x="672" y="78" text-anchor="middle" class="ts">web app</text><text x="672" y="93" text-anchor="middle" class="ts">127.0.0.1:8000</text>
+        <line x1="582" y1="80" x2="606" y2="80" class="ln" marker-end="url(#d17c)"/>
+        <line x1="292" y1="80" x2="466" y2="80" class="la" marker-end="url(#d17c)"/>
+        <text x="380" y="70" text-anchor="middle" class="ts">encrypted SSH</text>
+        <text x="160" y="140" text-anchor="middle" class="ts">curl http://127.0.0.1:9090/</text>
+        <text x="600" y="140" text-anchor="middle" class="ts">not reachable from outside</text>
+        <text x="20" y="196" class="ts">ssh -L 9090:127.0.0.1:8000 server   local forward: "my port → a place the server can reach"</text>
+        <text x="20" y="216" class="ts">ssh -R 8080:127.0.0.1:3000 server   remote forward: "server's port → a place I can reach"</text>
+        <text x="20" y="236" class="ts">ssh -D 1080 server                  dynamic: a SOCKS proxy that exits at the server</text>
+      </svg>
+    </div>
+    <figcaption>The address after the first port is resolved <em>on the server</em>, so <code>127.0.0.1</code> there means the server's own loopback. That's how you reach an admin panel or database bound to localhost without opening a firewall port.</figcaption>
+  </figure>
+  <p>For files: <code>scp</code> (simple copies; it now uses the SFTP protocol underneath), <code>sftp</code> (interactive), and <code>rsync -av --partial src/ host:dst/</code> (only sends what changed, resumes; the right tool for anything big or repeated). <code>sshfs</code> mounts a remote directory, and editors like VS Code use SSH for remote development.</p>
+
+  <h2 id="sshd">7. The server side: sshd</h2>
+  <p>The server is OpenSSH's <code>sshd</code>, configured in <code>/etc/ssh/sshd_config</code> plus drop-ins in <code>/etc/ssh/sshd_config.d/*.conf</code>. As with the client, <strong>the first value wins</strong>, and drop-ins are included near the top, so a setting in a drop-in overrides the main file. A typical hardening drop-in:</p>
+<pre># /etc/ssh/sshd_config.d/50-hardening.conf
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password      # root only with a key, or "no"
+AllowGroups ssh-users                  # only members of this group may log in
+MaxAuthTries 3</pre>
+  <p>Always test before reloading: <code>sudo sshd -t</code> prints nothing if the config is valid. Then reload, and <strong>keep your current session open</strong> while you test a new login in a second terminal; a broken config on a remote machine is otherwise a trip to the console. Logs: <code>journalctl -u ssh</code> on Ubuntu/Debian (the service is called <code>ssh</code>), <code>journalctl -u sshd</code> on Fedora (called <code>sshd</code>). The server log shows things the client is never told, such as <em>why</em> a key was refused ("Authentication refused: bad ownership or modes for directory /home/alice").</p>
+  <div class="note warm">
+    <p><span class="tag">Distro differences</span> Ubuntu Desktop doesn't install the server; <code>sudo apt install openssh-server</code> adds it and starts listening on port 22 right away (on 24.04 through socket activation, <code>ssh.socket</code>). Fedora Workstation has the server installed but disabled (<code>sudo systemctl enable --now sshd</code>). Fedora also applies system-wide <em>crypto policies</em> (<code>update-crypto-policies --show</code>) that decide which algorithms SSH and TLS accept. Any server on the internet sees constant password-guessing bots; key-only login makes them harmless, and fail2ban or a non-standard port only reduces log noise.</p>
+  </div>
+
+  <h2 id="tls">8. TLS: the handshake behind HTTPS</h2>
+  <p>TLS (Transport Layer Security, the successor of SSL) wraps a TCP connection in the same three protections. TLS 1.3, the current version and the default in OpenSSL 3, needs just one round trip before data flows:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 360" role="img" aria-label="TLS 1.3 handshake. After the TCP handshake, the client sends ClientHello in plaintext, containing the supported versions and ciphers, a key share, SNI naming the host such as lab.test, and ALPN listing h2 and http/1.1. The server replies with ServerHello and its key share, still plaintext. Both now compute the handshake keys. The rest of the server's flight is encrypted: EncryptedExtensions, Certificate with the certificate chain, CertificateVerify which is a signature proving it holds the private key, and Finished. The client verifies the chain against its trust store, checks the name, checks the signature, and sends Finished. Then application data, such as the HTTP request, flows encrypted.">
+        <defs>
+          <marker id="d17d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="d17e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aa"/></marker>
+        </defs>
+        <rect x="60" y="8" width="140" height="34" rx="6" class="box"/><text x="130" y="30" text-anchor="middle" class="th">client (curl)</text>
+        <rect x="560" y="8" width="140" height="34" rx="6" class="box"/><text x="630" y="30" text-anchor="middle" class="th">server</text>
+        <line x1="130" y1="44" x2="130" y2="350" class="ln dash"/>
+        <line x1="630" y1="44" x2="630" y2="350" class="ln dash"/>
+        <line x1="134" y1="64" x2="626" y2="64" class="ln" marker-end="url(#d17d)"/>
+        <text x="380" y="58" text-anchor="middle" class="ts">TCP handshake (Day 15)</text>
+        <line x1="134" y1="104" x2="626" y2="104" class="lw" marker-end="url(#d17d)"/>
+        <text x="380" y="86" text-anchor="middle" class="ts">ClientHello (plaintext): versions, ciphers, key share,</text>
+        <text x="380" y="99" text-anchor="middle" class="ts">SNI "lab.test", ALPN h2 / http/1.1</text>
+        <line x1="626" y1="136" x2="134" y2="136" class="lw" marker-end="url(#d17d)"/>
+        <text x="380" y="130" text-anchor="middle" class="ts">ServerHello (plaintext): chosen cipher, key share</text>
+        <line x1="20" y1="152" x2="740" y2="152" class="ln dash"/>
+        <text x="740" y="166" text-anchor="end" class="ts">both derive keys: encrypted from here</text>
+        <line x1="626" y1="214" x2="134" y2="214" class="la" marker-end="url(#d17e)"/>
+        <text x="380" y="186" text-anchor="middle" class="ts">EncryptedExtensions · Certificate (chain) ·</text>
+        <text x="380" y="200" text-anchor="middle" class="ts">CertificateVerify (signature) · Finished</text>
+        <text x="140" y="240" class="ts">client: chain → trusted root? name matches? dates OK? signature OK?</text>
+        <line x1="134" y1="270" x2="626" y2="270" class="la" marker-end="url(#d17e)"/>
+        <text x="380" y="264" text-anchor="middle" class="ts">Finished</text>
+        <line x1="134" y1="306" x2="626" y2="306" class="la" marker-end="url(#d17e)"/>
+        <line x1="626" y1="316" x2="134" y2="316" class="la" marker-end="url(#d17e)"/>
+        <text x="380" y="300" text-anchor="middle" class="ts">application data: GET /?secret=… (encrypted)</text>
+        <text x="380" y="344" text-anchor="middle" class="ts">An eavesdropper sees addresses, ports, sizes, timing and the SNI name, not the URL path or content.</text>
+      </svg>
+    </div>
+    <figcaption>This matches the <code>curl -v</code> lines you'll see in the lab: Client hello, Server hello, Encrypted Extensions, Certificate, CERT verify, Finished.</figcaption>
+  </figure>
+  <ul>
+    <li><strong>SNI</strong> (Server Name Indication) tells the server which site you want, so one IP can host thousands of HTTPS sites with different certificates. It's sent in plaintext, so networks can see <em>which site</em> you visit (but not which page). <strong>ECH</strong> (Encrypted Client Hello) hides it, where both browser and site support it.</li>
+    <li><strong>ALPN</strong> negotiates the protocol inside TLS: <code>h2</code> (HTTP/2) or <code>http/1.1</code>. HTTP/3 runs over QUIC on UDP, with TLS 1.3 built in.</li>
+    <li>TLS 1.2 is still common and needs two round trips; TLS 1.0/1.1 and SSLv3 are obsolete and disabled by default in current distros.</li>
+    <li>Connections can be <strong>resumed</strong> with session tickets (the "Newsession Ticket" lines in <code>curl -v</code>), skipping most of the handshake next time.</li>
+  </ul>
+
+  <h2 id="certs">9. Certificates, chains and trust stores</h2>
+  <p>A <strong>certificate</strong> (X.509) is a public key plus facts about it (which names it's valid for, from when until when, who issued it), all signed by an issuer. Your client trusts a server's certificate only if it can build a <strong>chain</strong> of signatures up to a <strong>root</strong> certificate it already trusts:</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 260" role="img" aria-label="Certificate chain. At the top, the root CA certificate, self-signed, stored in the client's trust store and not normally sent by the server. It signs an intermediate CA certificate, which the server must send. The intermediate signs the leaf certificate for lab.test, with subject alternative names lab.test, valid for a limited period. The server sends the leaf and the intermediate. The client builds the chain upward until it reaches a root in its trust store. If the server forgets the intermediate, the chain breaks and the client reports unable to get local issuer certificate.">
+        <defs>
+          <marker id="d17f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        </defs>
+        <rect x="40" y="16" width="300" height="56" rx="8" class="box-w"/>
+        <text x="190" y="40" text-anchor="middle" class="th">Root CA (self-signed)</text>
+        <text x="190" y="60" text-anchor="middle" class="ts">in your trust store, not sent by server</text>
+        <line x1="190" y1="74" x2="190" y2="98" class="ln" marker-end="url(#d17f)"/>
+        <text x="200" y="90" class="ts">signs</text>
+        <rect x="40" y="102" width="300" height="56" rx="8" class="box-a"/>
+        <text x="190" y="126" text-anchor="middle" class="th">Intermediate CA</text>
+        <text x="190" y="146" text-anchor="middle" class="ts">server MUST send this</text>
+        <line x1="190" y1="160" x2="190" y2="184" class="ln" marker-end="url(#d17f)"/>
+        <text x="200" y="176" class="ts">signs</text>
+        <rect x="40" y="188" width="300" height="56" rx="8" class="box-a"/>
+        <text x="190" y="212" text-anchor="middle" class="th">Leaf: CN=lab.test</text>
+        <text x="190" y="232" text-anchor="middle" class="ts">SAN: DNS:lab.test · valid 30 days</text>
+        <text x="390" y="46" class="ts">The client checks, bottom up:</text>
+        <text x="390" y="74" class="ts">1. Does a name in the SAN match the host I asked for?</text>
+        <text x="390" y="98" class="ts">2. Is "now" between notBefore and notAfter?</text>
+        <text x="390" y="122" class="ts">3. Is each signature valid, up to a trusted root?</text>
+        <text x="390" y="146" class="ts">4. Is each issuer allowed to be a CA (basicConstraints)?</text>
+        <text x="390" y="170" class="ts">5. Did the server prove it holds the leaf's private key?</text>
+        <text x="390" y="206" class="ts">The server sends leaf + intermediate ("fullchain").</text>
+        <text x="390" y="226" class="ts">Forgetting the intermediate is the #1 deploy mistake.</text>
+      </svg>
+    </div>
+    <figcaption>You'll build exactly this (root → intermediate → leaf) in the lab, then break it by leaving the intermediate out.</figcaption>
+  </figure>
+  <p><strong>Trust stores.</strong> The set of trusted roots on your machine comes from the <code>ca-certificates</code> package. Most programs that use OpenSSL or GnuTLS read the system bundle; Firefox and Chrome may use their own store, and Java, Python's <code>certifi</code> and Node can bring theirs too.</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Ubuntu / Debian</th><th>Fedora / RHEL</th></tr></thead>
+    <tbody>
+      <tr><td>Bundle file</td><td><code>/etc/ssl/certs/ca-certificates.crt</code></td><td><code>/etc/pki/tls/certs/ca-bundle.crt</code></td></tr>
+      <tr><td>Add your own CA</td><td>copy <code>.crt</code> to <code>/usr/local/share/ca-certificates/</code>, run <code>sudo update-ca-certificates</code></td><td>copy to <code>/etc/pki/ca-trust/source/anchors/</code>, run <code>sudo update-ca-trust</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Adding a CA to the system store means trusting it for <em>every</em> site, so only do it for CAs you control or your organisation runs. For tests, point one tool at one CA instead: <code>curl --cacert ca.crt</code>, <code>openssl s_client -CAfile ca.crt</code>, or <code>SSL_CERT_FILE=ca.crt</code>, as the lab does.</p>
+  <p><strong>Getting real certificates:</strong> public CAs like Let's Encrypt issue free certificates automatically through the ACME protocol (<code>certbot</code>, Caddy, Traefik), after proving you control the domain. They're valid for 90 days or less, and lifetimes are shrinking across the industry, so renewal must be automatic. For internal services, a private CA (step-ca, Vault, or a carefully kept openssl CA like the lab's) is normal.</p>
+  <p>The <strong>name check</strong> uses the <em>Subject Alternative Name</em> (SAN) extension. The old habit of putting the hostname only in the Common Name (CN) is rejected by browsers; always include a SAN. A wildcard <code>*.example.com</code> matches <code>www.example.com</code> but not <code>example.com</code> or <code>a.b.example.com</code>.</p>
+
+  <h2 id="inspect">10. Inspecting TLS with openssl and curl</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Task</th><th>Command</th></tr></thead>
+    <tbody>
+      <tr><td>Connect and summarise</td><td><code>openssl s_client -connect host:443 -servername host -brief &lt;/dev/null</code></td></tr>
+      <tr><td>Show the chain the server sends</td><td><code>openssl s_client -connect host:443 -servername host -showcerts &lt;/dev/null</code></td></tr>
+      <tr><td>Read a certificate file</td><td><code>openssl x509 -in cert.pem -noout -subject -issuer -dates -ext subjectAltName</code> (or <code>-text</code> for everything)</td></tr>
+      <tr><td>Check expiry of a live site</td><td><code>openssl s_client -connect host:443 -servername host &lt;/dev/null 2&gt;/dev/null | openssl x509 -noout -enddate</code></td></tr>
+      <tr><td>Verify a chain offline</td><td><code>openssl verify -CAfile root.pem -untrusted intermediate.pem leaf.pem</code></td></tr>
+      <tr><td>Does this key match this cert?</td><td>Compare <code>openssl x509 -in cert.pem -noout -pubkey</code> with <code>openssl pkey -in key.pem -pubout</code></td></tr>
+      <tr><td>See the handshake from an HTTP client</td><td><code>curl -v https://host/ -o /dev/null</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Always pass <code>-servername</code> to <code>s_client</code>; without SNI, a shared server may hand you its default certificate and you'll debug the wrong thing. And <code>curl -k</code> (<code>--insecure</code>) skips verification entirely: fine for one diagnostic run, never in a script, because it removes the "am I talking to the right server?" protection completely.</p>
+
+  <h2 id="tcpdump">11. tcpdump: seeing the wire</h2>
+  <p>When the logs disagree with each other, the packets don't lie. <code>tcpdump</code> asks the kernel for a copy of every packet on an interface that matches a filter, and prints or saves it. It needs root (or the <code>CAP_NET_RAW</code> capability).</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>-i eth0</code> / <code>-i any</code> / <code>-i lo</code></td><td>Interface to listen on (<code>any</code> = all of them)</td></tr>
+      <tr><td><code>-nn</code></td><td>Don't resolve names or ports (faster, and avoids generating DNS traffic yourself)</td></tr>
+      <tr><td><code>-c 20</code></td><td>Stop after 20 packets</td></tr>
+      <tr><td><code>-w file.pcap</code> / <code>-r file.pcap</code></td><td>Save raw packets / read them back later (or open in Wireshark)</td></tr>
+      <tr><td><code>-A</code> / <code>-X</code></td><td>Print payload as ASCII / as hex and ASCII</td></tr>
+      <tr><td><code>-e</code></td><td>Show MAC addresses (Day 16)</td></tr>
+      <tr><td><code>-v</code></td><td>More header detail (TTL, IP ID, checksums)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Filters (BPF syntax) go at the end: <code>host 10.0.0.5</code>, <code>port 443</code>, <code>tcp port 22</code>, <code>src net 10.0.0.0/8</code>, <code>icmp</code>, <code>udp port 53</code>, combined with <code>and</code>, <code>or</code>, <code>not</code> and parentheses (quote them). Two power filters: <code>'tcp[tcpflags] &amp; (tcp-syn|tcp-rst) != 0'</code> shows only connection starts and resets, and <code>not port 22</code> stops you capturing your own SSH session when working remotely.</p>
+  <p><strong>Reading the TCP flags</strong> (Day 15) is most of the skill:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>What you see</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td><code>[S]</code> repeated, nothing back</td><td>Packets dropped on the way or at the server: firewall, wrong route, host down</td></tr>
+      <tr><td><code>[S]</code> then <code>[R.]</code></td><td>Host reachable, nothing listening on that port: "Connection refused"</td></tr>
+      <tr><td><code>[S]</code>, <code>[S.]</code>, <code>[.]</code>, then data</td><td>Handshake fine; problem is above TCP (TLS, the app)</td></tr>
+      <tr><td>Same <code>seq</code> sent again after a pause</td><td>Retransmission: packet or its ACK was lost</td></tr>
+      <tr><td>Handshake works, big packets never arrive</td><td>MTU problem (Day 16 pro corner)</td></tr>
+      <tr><td>Short TLS record right after ClientHello, then <code>[F.]</code></td><td>TLS alert: the server rejected the handshake (protocol version, SNI, client certificate)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Where to capture matters: capture on <strong>both ends</strong> when you can, and compare. A packet that leaves one side and never arrives was eaten in between; a packet that arrives but gets no reply points at the receiving host's firewall, route or application. For encrypted protocols, tcpdump shows timing, sizes and handshakes but not content. To decrypt your <em>own</em> HTTPS traffic for debugging, many clients write session keys to a file when you set <code>SSLKEYLOGFILE=/tmp/keys</code> (curl and Firefox do), and Wireshark can then decode a capture.</p>
+  <div class="note warm">
+    <p><span class="tag">Capturing is sensitive</span> A capture of plaintext protocols contains passwords, cookies and personal data. Capture only on networks and machines you're responsible for, keep files private, and delete them when done. Many workplaces require permission before capturing at all.</p>
+  </div>
+
+  <h2 id="playbook">12. Troubleshooting playbook</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Symptom</th><th>Most likely cause</th><th>First check</th></tr></thead>
+    <tbody>
+      <tr><td><code>ssh</code>: Connection refused</td><td>sshd not running or listening elsewhere</td><td><code>sudo ss -tlnp | grep ssh</code> on the server</td></tr>
+      <tr><td><code>ssh</code>: Connection timed out</td><td>Firewall, wrong IP, routing (Day 16)</td><td><code>tcpdump</code> for SYNs on the server</td></tr>
+      <tr><td>Permission denied (publickey)</td><td>Wrong key offered, key not in authorized_keys, bad permissions on server</td><td><code>ssh -v</code> (which keys are offered?) + server's <code>journalctl -u ssh</code></td></tr>
+      <tr><td>Login takes 10+ seconds, then works</td><td>Server doing reverse DNS (<code>UseDNS</code>) or GSSAPI attempts</td><td><code>ssh -vvv</code> timestamps; <code>GSSAPIAuthentication no</code></td></tr>
+      <tr><td>REMOTE HOST IDENTIFICATION HAS CHANGED</td><td>Reinstall or reused IP (or an attack)</td><td>Verify the new fingerprint out of band, then <code>ssh-keygen -R</code></td></tr>
+      <tr><td>Too many authentication failures</td><td>Agent offers many keys before the right one</td><td><code>IdentitiesOnly yes</code> + <code>IdentityFile</code></td></tr>
+      <tr><td>curl (60) unable to get local issuer certificate</td><td>Missing intermediate on server, or private CA not trusted</td><td><code>openssl s_client -showcerts</code>: count the certs</td></tr>
+      <tr><td>no alternative certificate subject name matches</td><td>Wrong hostname, missing SAN, SNI not sent</td><td><code>openssl x509 -noout -ext subjectAltName</code></td></tr>
+      <tr><td>certificate has expired / is not yet valid</td><td>Renewal failed, or the <em>client's clock</em> is wrong</td><td><code>-enddate</code>, and <code>timedatectl</code> on the client</td></tr>
+      <tr><td>wrong version number / unexpected eof</td><td>Speaking TLS to a plain-HTTP port (or the reverse), or a proxy in the way</td><td><code>curl -v http://…</code> on the same port; check <code>HTTPS_PROXY</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="pro">13. Pro corner</h2>
+  <ul>
+    <li><strong>SSH certificates:</strong> <code>ssh-keygen -s ca_key -I alice -n alice -V +8h id_ed25519.pub</code> issues an 8-hour user certificate; servers trust the CA with <code>TrustedUserCAKeys</code>, so no per-server <code>authorized_keys</code> editing. Host certificates (<code>-h</code>) plus <code>@cert-authority</code> in <code>known_hosts</code> end TOFU prompts across a fleet.</li>
+    <li><strong>Signing with SSH keys:</strong> <code>ssh-keygen -Y sign</code> / <code>-Y verify</code> sign files, and git can sign commits with your SSH key (<code>gpg.format ssh</code>).</li>
+    <li><strong>Post-quantum key exchange</strong> is already on by default: OpenSSH 9.0+ uses <code>sntrup761x25519-sha512</code> (you'll see it in the lab), and 9.9+ adds <code>mlkem768x25519-sha256</code>; browsers use an ML-KEM hybrid for TLS. These protect today's traffic against decryption by a future quantum computer.</li>
+    <li><strong>mTLS</strong> (mutual TLS): the server also requests a client certificate, common between microservices and in zero-trust setups (service meshes do it automatically).</li>
+    <li><strong>kTLS:</strong> after the handshake, Linux can do TLS record encryption in the kernel (or on the NIC), so <code>sendfile()</code> (Day 15) works for HTTPS too. nginx and HAProxy support it.</li>
+    <li><strong>Certificate Transparency:</strong> every publicly trusted certificate is logged publicly. Search crt.sh for your domain to spot certificates you didn't request.</li>
+    <li><strong>Revocation</strong> is weak in practice (OCSP is being phased out by major CAs); short certificate lifetimes are the real answer, which is why automation matters.</li>
+    <li><strong>Big captures:</strong> <code>tcpdump -s 128</code> (headers only), <code>-C 100 -W 10</code> (rotating files), or capture on a busy link with a tight filter; <code>tshark</code> and <code>termshark</code> give Wireshark's protocol decoding in a terminal.</li>
+  </ul>
+
+  <h2 id="recap">14. Recap and quiz</h2>
+  <ul>
+    <li>Secure channels need confidentiality, integrity and authentication. Key exchange + signatures + symmetric encryption give all three, with forward secrecy.</li>
+    <li>SSH: plaintext banners → algorithm negotiation → key exchange signed by the host key → encryption → user auth → channels.</li>
+    <li>SSH trusts servers by TOFU (<code>known_hosts</code>). A changed host key needs an explanation before <code>ssh-keygen -R</code>.</li>
+    <li>Keys: Ed25519, passphrase + agent, public half in <code>authorized_keys</code>, strict permissions (700/600). Prefer <code>ProxyJump</code> over agent forwarding.</li>
+    <li><code>~/.ssh/config</code>, <code>ssh -G</code>, multiplexing, and <code>-L</code>/<code>-R</code>/<code>-D</code> forwarding. Server: <code>sshd -t</code>, drop-ins, keep a session open, logs in the journal.</li>
+    <li>TLS 1.3: ClientHello (SNI, ALPN visible) → ServerHello → encrypted certificate + proof → data. One round trip.</li>
+    <li>Certificates chain leaf → intermediate → trusted root. Servers must send the intermediate. Names come from the SAN. Trust stores differ by distro.</li>
+    <li><code>openssl s_client -servername</code>, <code>openssl x509 -noout</code>, <code>curl -v</code>; never <code>-k</code> in scripts.</li>
+    <li>tcpdump: <code>-nn -i IF filter</code>, <code>-w/-r</code>, read flags; capture both ends.</li>
+  </ul>
+
+  <h3>Quiz</h3>
+  <details><summary>1. You connect to a brand-new cloud VM and get the "authenticity of host can't be established" prompt. What's the safe thing to do?</summary><p>Get the host key fingerprint through a separate trusted channel (the provider's serial console or boot log shows <code>ssh-keygen -l</code> output for the host keys) and compare it, or paste it at the prompt. Typing <code>yes</code> blindly is what TOFU allows, but it's exactly the moment an attacker in the middle could slip in.</p></details>
+  <details><summary>2. <code>ssh -v</code> shows "Offering public key: …/id_rsa", then "Authentications that can continue: publickey", then "Permission denied (publickey)". Your key is definitely in <code>authorized_keys</code>. What do you check next?</summary><p>The server's log (<code>journalctl -u ssh</code> / <code>-u sshd</code>). The most common cause is permissions: <code>~/.ssh</code> or <code>authorized_keys</code> or the home directory writable by group/others, which StrictModes rejects. Also check that the key is on one line, that you're logging in as the right user, and that <code>AuthorizedKeysFile</code> wasn't changed.</p></details>
+  <details><summary>3. A colleague says "HTTPS hides which websites I visit from the café Wi-Fi". Correct?</summary><p>Partly. It hides the page paths, content, cookies and form data. But the café sees the IP addresses, and the hostname in plaintext in the TLS ClientHello's SNI (and usually in your DNS queries too). Encrypted DNS (DoH/DoT) plus ECH would hide those, where supported.</p></details>
+  <details><summary>4. Your site works in Chrome on your laptop, but <code>curl</code> on a server says "unable to get local issuer certificate". What's the probable cause?</summary><p>The server isn't sending the intermediate certificate. Browsers often cope (they cache intermediates or fetch them), but curl and most libraries don't. Check with <code>openssl s_client -showcerts</code>: if only one certificate appears, configure the server with the full chain (e.g. <code>fullchain.pem</code> for nginx).</p></details>
+  <details><summary>5. Every HTTPS site suddenly fails on one laptop with "certificate is not yet valid". What's wrong?</summary><p>The laptop's clock, probably set years in the past (a flat CMOS battery, or NTP off). Check <code>timedatectl</code> and enable NTP. When <em>all</em> sites fail the same way, suspect the client.</p></details>
+  <details><summary>6. You need to reach a PostgreSQL server that listens only on 127.0.0.1:5432 on <code>db1</code>, which you can SSH into. One command?</summary><p><code>ssh -L 5432:127.0.0.1:5432 db1</code> (add <code>-N</code> to not open a shell), then point your client at <code>localhost:5432</code>. The <code>127.0.0.1</code> is resolved on <code>db1</code>. If 5432 is taken locally, use another local port such as <code>15432:127.0.0.1:5432</code>.</p></details>
+  <details><summary>7. <code>tcpdump -nn -i eth0 port 443</code> on a server shows a client's <code>[S]</code> packets arriving every second or so with the same sequence number, and nothing going back. What does that tell you?</summary><p>The SYNs reach the server's interface but no SYN-ACK is sent: the server's own firewall (input chain) is dropping them, or nothing is listening and a rule drops instead of resetting, or the reply route is broken (Day 16, Challenge A). It's not the network in between, because the packets arrive.</p></details>
+</div>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="wrap">
+    <div class="eyebrow">Get your hands dirty</div>
+    <h2 id="lab-title">Hands-on lab: your own SSH server and certificate authority</h2>
+    <p>Everything runs as <strong>your normal user</strong> on <strong>loopback</strong>: a private <code>sshd</code> on port 2222 that only accepts your lab key, and a private CA whose certificates nothing else trusts. No system configuration is changed, and nothing is reachable from your network. Only exercise 10 uses <code>sudo</code>, for tcpdump.</p>
+    <p><strong>Install:</strong> Ubuntu/Debian <code>sudo apt install openssh-client openssh-server openssl curl tcpdump python3</code>; Fedora <code>sudo dnf install openssh-clients openssh-server openssl curl tcpdump python3</code>. You only need the server <em>package</em>, for the <code>/usr/sbin/sshd</code> program. On Ubuntu, installing it also starts the system SSH service on port 22. If you don't want that, run <code>sudo systemctl disable --now ssh.socket ssh.service</code> afterwards (Fedora leaves <code>sshd</code> disabled).</p>
+    <p>Outputs marked "verified" were captured with these exact commands on Ubuntu 24.04 (OpenSSH 9.6, OpenSSL 3.0, curl 8.5), running as an ordinary user. Fingerprints, keys, ports, dates and PIDs differ on every run. Running <code>sshd</code> as a normal user wasn't tested on Fedora; it should behave the same. If you have <code>HTTPS_PROXY</code> set, add <code>--noproxy '*'</code> to the curl commands.</p>
+    <p class="progress" id="progress" aria-live="polite">0 of 11 done</p>
+
+<pre><span class="p">$ </span>mkdir -p ~/linux-lab/day17 &amp;&amp; cd ~/linux-lab/day17</pre>
+
+    <div class="ex"><h3>1. Your SSH client today <label><input type="checkbox" id="ex1"> done</label></h3>
+<pre><span class="p">$ </span>ssh -V
+<span class="p">$ </span>ls -la ~/.ssh 2&gt;/dev/null
+<span class="p">$ </span>ssh -G example.org | grep -E '^(user|port|hashknownhosts|stricthostkeychecking|identityfile|kexalgorithms) '</pre>
+<pre class="out">OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024
+drwx------  2 alice alice 4096 … .
+-rw-------  1 alice alice  411 … id_ed25519
+-rw-r--r--  1 alice alice  100 … id_ed25519.pub
+-rw-------  1 alice alice 2650 … known_hosts
+user alice
+port 22
+hashknownhosts yes
+stricthostkeychecking ask
+kexalgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,…
+identityfile ~/.ssh/id_rsa
+identityfile ~/.ssh/id_ecdsa
+identityfile ~/.ssh/id_ecdsa_sk
+identityfile ~/.ssh/id_ed25519
+identityfile ~/.ssh/id_ed25519_sk
+identityfile ~/.ssh/id_xmss
+identityfile ~/.ssh/id_dsa</pre>
+      <p><strong>Look for:</strong> (the <code>ssh -G</code> lines are verified on Ubuntu 24.04; the rest is typical) <code>ssh -G</code> computes the full configuration without connecting, so it works for any name. Note the default identity files SSH tries, in order, and the permissions on <code>~/.ssh</code> (700) and private keys (600). On Fedora, <code>hashknownhosts</code> is <code>no</code>. If <code>~/.ssh</code> doesn't exist, you've never used SSH, which is fine: the lab uses its own files.</p>
+    </div>
+
+    <div class="ex"><h3>2. Make a host key and a user key <label><input type="checkbox" id="ex2"> done</label></h3>
+<pre><span class="p">$ </span>ssh-keygen -q -t ed25519 -f host_key -N '' -C lab-host
+<span class="p">$ </span>ssh-keygen -q -t ed25519 -f id_lab -N '' -C lab-user
+<span class="p">$ </span>ls -l host_key* id_lab*
+<span class="p">$ </span>cat id_lab.pub
+<span class="p">$ </span>ssh-keygen -lf host_key.pub
+<span class="p">$ </span>cp id_lab.pub authorized_keys</pre>
+<pre class="out">-rw------- 1 alice alice 399 … host_key
+-rw-r--r-- 1 alice alice  90 … host_key.pub
+-rw------- 1 alice alice 399 … id_lab
+-rw-r--r-- 1 alice alice  90 … id_lab.pub
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI… lab-user
+256 SHA256:+pu2OhKJgWl2FnUOCLD+nXe5v7/xMNwJfEtx4bEaDQ4 lab-host (ED25519)</pre>
+      <p><strong>Look for:</strong> (verified) <code>ssh-keygen</code> made the private halves 600 automatically. A public key is one line: type, base64 key, comment. <strong>Write down the host key fingerprint</strong>: you'll compare it in exercise 4. (<code>-N ''</code> means no passphrase, fine for a throwaway lab key; use a passphrase for real keys.)</p>
+    </div>
+
+    <div class="ex"><h3>3. Run your own sshd as yourself <label><input type="checkbox" id="ex3"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; sshd_config &lt;&lt;EOF
+Port 2222
+ListenAddress 127.0.0.1
+HostKey $PWD/host_key
+AuthorizedKeysFile $PWD/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PidFile $PWD/sshd.pid
+EOF
+<span class="p">$ </span>/usr/sbin/sshd -t -f "$PWD/sshd_config" &amp;&amp; echo config OK
+<span class="p">$ </span>/usr/sbin/sshd -f "$PWD/sshd_config" -E "$PWD/sshd.log"
+<span class="p">$ </span>ss -tlnp 'sport = :2222'
+<span class="p">$ </span>cat sshd.log</pre>
+<pre class="out">config OK
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      128        127.0.0.1:2222      0.0.0.0:*    users:(("sshd",pid=588,fd=4))
+Server listening on 127.0.0.1 port 2222.</pre>
+      <p><strong>Look for:</strong> (verified) a real OpenSSH server running without root. It can only log you in as yourself, and it only accepts the lab key. <code>UsePAM no</code> is needed because PAM requires root. Use <strong>absolute paths</strong> for <code>-f</code> and <code>-E</code>: sshd re-executes itself for each connection with <code>/</code> as its working directory, so a relative path breaks every login with "Connection reset by peer" (found the hard way while writing this lab).</p>
+    </div>
+
+    <div class="ex"><h3>4. The first connection: trust on first use <label><input type="checkbox" id="ex4"> done</label></h3>
+<pre><span class="p">$ </span>ssh -p 2222 -i id_lab -o UserKnownHostsFile="$PWD/known_hosts" 127.0.0.1 'echo hello as $(whoami); echo $SSH_CONNECTION'</pre>
+<pre class="out">The authenticity of host '[127.0.0.1]:2222 ([127.0.0.1]:2222)' can't be established.
+ED25519 key fingerprint is SHA256:+pu2OhKJgWl2FnUOCLD+nXe5v7/xMNwJfEtx4bEaDQ4.
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? yes
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+hello as alice
+127.0.0.1 55826 127.0.0.1 2222</pre>
+<pre><span class="p">$ </span>cat known_hosts
+<span class="p">$ </span>ssh-keygen -F '[127.0.0.1]:2222' -f known_hosts | tail -1
+<span class="p">$ </span>tail -3 sshd.log</pre>
+<pre class="out">|1|IWgp21CDQV3oU5phB3jL4zAWP3Q=|42jqf6jUWboOOkD7a23/ZzkTcrA= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQb…
+|1|IWgp21CDQV3oU5phB3jL4zAWP3Q=|42jqf6jUWboOOkD7a23/ZzkTcrA= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQb…
+Accepted publickey for alice from 127.0.0.1 port 55826 ssh2: ED25519 SHA256:VWodykNkp+Bm0FHGX3HjikcdBRYxX4VJ7k3Dl8j20/Q
+Received disconnect from 127.0.0.1 port 55826:11: disconnected by user
+Disconnected from user alice 127.0.0.1 port 55826</pre>
+      <p><strong>Look for:</strong> (verified) the fingerprint in the prompt matches the one you wrote down in exercise 2. That comparison is the whole point of the prompt. <code>$SSH_CONNECTION</code> shows client address/port and server address/port (Day 15's 4-tuple). Ubuntu hashes known_hosts, so the stored line starts with <code>|1|</code> and doesn't reveal the host name, yet <code>ssh-keygen -F</code> still finds it. On Fedora you'll see the plain <code>[127.0.0.1]:2222</code> instead (a non-default port is always stored as <code>[host]:port</code>).</p>
+      <p>To save typing, the rest of the lab uses a variable:</p>
+<pre><span class="p">$ </span>S="ssh -p 2222 -i $PWD/id_lab -o UserKnownHostsFile=$PWD/known_hosts 127.0.0.1"</pre>
+    </div>
+
+    <div class="ex"><h3>5. Watch the SSH handshake <label><input type="checkbox" id="ex5"> done</label></h3>
+<pre><span class="p">$ </span>$S -v true 2&gt;&amp;1 | grep -E 'Remote protocol|kex: algorithm|Server host key|is known|can continue|Offering|accepts key|Authenticated to'</pre>
+<pre class="out">debug1: Remote protocol version 2.0, remote software version OpenSSH_9.6p1 Ubuntu-3ubuntu13.20
+debug1: kex: algorithm: sntrup761x25519-sha512@openssh.com
+debug1: Server host key: ssh-ed25519 SHA256:+pu2OhKJgWl2FnUOCLD+nXe5v7/xMNwJfEtx4bEaDQ4
+debug1: Host '[127.0.0.1]:2222' is known and matches the ED25519 host key.
+debug1: Authentications that can continue: publickey
+debug1: Offering public key: /home/alice/linux-lab/day17/id_lab ED25519 SHA256:VWodykNkp+Bm0FHGX3HjikcdBRYxX4VJ7k3Dl8j20/Q explicit
+debug1: Server accepts key: /home/alice/linux-lab/day17/id_lab ED25519 SHA256:VWodykNkp+Bm0FHGX3HjikcdBRYxX4VJ7k3Dl8j20/Q explicit
+Authenticated to 127.0.0.1 ([127.0.0.1]:2222) using "publickey".</pre>
+      <p><strong>Look for:</strong> (verified) each step from the section 3 diagram: banner, negotiated key exchange (a post-quantum hybrid), host key checked against known_hosts, then the key offer and acceptance. Run <code>$S -v true 2&gt;&amp;1 | less</code> to see everything, including the cipher chosen (<code>debug1: kex: server-&gt;client cipher: …</code>).</p>
+    </div>
+
+    <div class="ex"><h3>6. A config file, and multiplexing <label><input type="checkbox" id="ex6"> done</label></h3>
+<pre><span class="p">$ </span>cat &gt; ssh_config &lt;&lt;EOF
+Host lab
+    HostName 127.0.0.1
+    Port 2222
+    IdentityFile $PWD/id_lab
+    UserKnownHostsFile $PWD/known_hosts
+    IdentitiesOnly yes
+EOF
+<span class="p">$ </span>ssh -F ssh_config lab 'echo ok from $(whoami)'
+<span class="p">$ </span>time (for i in 1 2 3 4 5; do ssh -F ssh_config lab true; done)
+<span class="p">$ </span>printf '    ControlMaster auto\n    ControlPath %s/cm-%%C\n    ControlPersist 60\n' "$PWD" &gt;&gt; ssh_config
+<span class="p">$ </span>ssh -F ssh_config lab true
+<span class="p">$ </span>time (for i in 1 2 3 4 5; do ssh -F ssh_config lab true; done)
+<span class="p">$ </span>ssh -F ssh_config -O check lab</pre>
+<pre class="out">ok from alice
+real	0m1.060s
+real	0m0.035s
+Master running (pid=920)</pre>
+      <p><strong>Look for:</strong> (verified; times depend on your machine) about 30 times faster with multiplexing, even on loopback, because later sessions reuse the first connection's encrypted channel. Over a real network with 100 ms latency, each fresh login costs several round trips, so the difference is seconds. <code>-F</code> uses only this file, so your real <code>~/.ssh/config</code> isn't involved. End the master with <code>ssh -F ssh_config -O exit lab</code>.</p>
+    </div>
+
+    <div class="ex"><h3>7. Tunnel to a service that's only on localhost <label><input type="checkbox" id="ex7"> done</label></h3>
+<pre><span class="p">$ </span>python3 -m http.server 8000 --bind 127.0.0.1 &gt;/dev/null 2&gt;&amp;1 &amp;
+<span class="p">$ </span>$S -f -N -L 9090:127.0.0.1:8000
+<span class="p">$ </span>curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9090/
+<span class="p">$ </span>ss -tlnp | grep -E ':(9090|2222|8000) '</pre>
+<pre class="out">200
+LISTEN 0      128        127.0.0.1:9090       0.0.0.0:*    users:(("ssh",pid=561,fd=4))
+LISTEN 0      128        127.0.0.1:2222       0.0.0.0:*    users:(("sshd",pid=523,fd=4))
+LISTEN 0      5          127.0.0.1:8000       0.0.0.0:*    users:(("python3",pid=556,fd=3))</pre>
+      <p><strong>Look for:</strong> (verified) the <code>ssh</code> client itself is listening on 9090; your curl went into SSH, out of sshd, and into the web server on 8000. On one machine this is a loop, but replace <code>127.0.0.1</code> with a remote server and it's how you reach internal dashboards safely. <code>-f -N</code> = go to background, run no command. Stop the tunnel with <code>pkill -f 'ssh -p 2222.*-L 9090'</code>; leave the web server running for exercise 10.</p>
+    </div>
+
+    <div class="ex"><h3>8. Your own certificate authority <label><input type="checkbox" id="ex8"> done</label></h3>
+<pre><span class="p">$ </span>openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+    -keyout ca.key -out ca.crt -days 30 -subj "/CN=Day17 Lab Root CA" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+<span class="p">$ </span>openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+    -keyout server.key -out server.csr -subj "/CN=lab.test" \
+    -addext "subjectAltName=DNS:lab.test,DNS:localhost,IP:127.0.0.1"
+<span class="p">$ </span>openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+    -days 30 -copy_extensions copy -out server.crt
+<span class="p">$ </span>openssl x509 -in server.crt -noout -subject -issuer -dates -ext subjectAltName
+<span class="p">$ </span>openssl verify -CAfile ca.crt server.crt</pre>
+<pre class="out">Certificate request self-signature ok
+subject=CN = lab.test
+subject=CN = lab.test
+issuer=CN = Day17 Lab Root CA
+notBefore=Nov  7 23:15:02 2026 GMT
+notAfter=Dec  7 23:15:02 2026 GMT
+X509v3 Subject Alternative Name:
+    DNS:lab.test, DNS:localhost, IP Address:127.0.0.1
+server.crt: OK</pre>
+      <p><strong>Look for:</strong> (verified) three steps a real CA performs: a self-signed root, a certificate signing request (CSR) holding the server's public key and requested names, and the CA signing it. The server's private key never went to the CA. <code>-copy_extensions</code> needs OpenSSL 3.0 or later (Ubuntu 22.04+, Fedora 36+). <code>-nodes</code> leaves the keys unencrypted, which is fine for a lab.</p>
+    </div>
+
+    <div class="ex"><h3>9. Talk TLS to it <label><input type="checkbox" id="ex9"> done</label></h3>
+<pre><span class="p">$ </span>openssl s_server -accept 127.0.0.1:8443 -cert server.crt -key server.key -www -quiet &lt;/dev/null &gt;/dev/null 2&gt;&amp;1 &amp;
+<span class="p">$ </span>curl -sS https://localhost:8443/ -o /dev/null
+<span class="p">$ </span>curl -sS --cacert ca.crt https://localhost:8443/ -o /dev/null -w '%{http_code}\n'
+<span class="p">$ </span>curl -sS --cacert ca.crt --resolve wrong.test:8443:127.0.0.1 https://wrong.test:8443/ -o /dev/null
+<span class="p">$ </span>curl -v --cacert ca.crt --resolve lab.test:8443:127.0.0.1 https://lab.test:8443/ -o /dev/null 2&gt;&amp;1 | grep -E 'TLSv1.3 \(|SSL connection|^\*  '
+<span class="p">$ </span>openssl s_client -connect 127.0.0.1:8443 -servername lab.test -CAfile ca.crt -brief &lt;/dev/null</pre>
+<pre class="out">curl: (60) SSL certificate problem: unable to get local issuer certificate
+200
+curl: (60) SSL: no alternative certificate subject name matches target host name 'wrong.test'
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / id-ecPublicKey
+*  subject: CN=lab.test
+*  start date: Nov  7 23:15:02 2026 GMT
+*  expire date: Dec  7 23:15:02 2026 GMT
+*  subjectAltName: host "lab.test" matched cert's "lab.test"
+*  issuer: CN=Day17 Lab Root CA
+*  SSL certificate verify ok.
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: CN = lab.test
+Hash used: SHA256
+Signature type: ECDSA
+Verification: OK
+Server Temp Key: X25519, 253 bits
+DONE</pre>
+      <p><strong>Look for:</strong> (verified; some curl lines trimmed) the two most common TLS errors in the world, made on purpose: an untrusted issuer (curl uses the system store, which doesn't contain your lab CA) and a name mismatch. <code>--resolve</code> is a handy trick: it makes curl connect to 127.0.0.1 while sending that hostname in SNI and checking it against the certificate, with no <code>/etc/hosts</code> edit. Then compare the handshake messages with the section 8 diagram. <code>&lt;/dev/null</code> stops <code>s_server</code>, a background job, from being stopped for reading your terminal.</p>
+    </div>
+
+    <div class="ex"><h3>10. What can an eavesdropper see? <label><input type="checkbox" id="ex10"> done</label></h3>
+      <p>Capture loopback traffic to the HTTP server (8000), the HTTPS server (8443) and sshd (2222) while sending the same "secret" over each:</p>
+<pre><span class="p">$ </span>sudo timeout 8 tcpdump -Z $USER -i lo -nn -w cap.pcap 'tcp port 8000 or tcp port 8443 or tcp port 2222' &amp; sleep 1
+<span class="p">$ </span>curl -s -o /dev/null 'http://127.0.0.1:8000/?secret=hunter2'
+<span class="p">$ </span>curl -s -o /dev/null --cacert ca.crt --resolve lab.test:8443:127.0.0.1 'https://lab.test:8443/?secret=hunter2'
+<span class="p">$ </span>$S 'echo hunter2 &gt;/dev/null'
+<span class="p">$ </span>wait
+<span class="p">$ </span>tcpdump -r cap.pcap -A 'tcp port 8000' 2&gt;/dev/null | grep -a -o 'GET /?secret=hunter2 HTTP/1.1'
+<span class="p">$ </span>tcpdump -r cap.pcap -A 'tcp port 8443' 2&gt;/dev/null | grep -a -c hunter2
+<span class="p">$ </span>tcpdump -r cap.pcap -A 'tcp port 8443' 2&gt;/dev/null | grep -a -o 'lab\.test' | head -1
+<span class="p">$ </span>tcpdump -r cap.pcap -A 'tcp port 2222' 2&gt;/dev/null | grep -a -o 'SSH-2.0-[A-Za-z0-9_.-]*'
+<span class="p">$ </span>tcpdump -r cap.pcap -nn 'tcp port 8443' 2&gt;/dev/null | head -4 | cut -c17-</pre>
+<pre class="out">GET /?secret=hunter2 HTTP/1.1
+0
+lab.test
+SSH-2.0-OpenSSH_9.6p1
+SSH-2.0-OpenSSH_9.6p1
+IP 127.0.0.1.47394 &gt; 127.0.0.1.8443: Flags [S], seq 3474388029, win 65495, options [mss 65495,…], length 0
+IP 127.0.0.1.8443 &gt; 127.0.0.1.47394: Flags [S.], seq 1087507770, ack 3474388030, win 65483, …, length 0
+IP 127.0.0.1.47394 &gt; 127.0.0.1.8443: Flags [.], ack 1, win 64, …, length 0
+IP 127.0.0.1.47394 &gt; 127.0.0.1.8443: Flags [P.], seq 1:518, ack 1, win 64, …, length 517</pre>
+      <p><code>-Z $USER</code> makes tcpdump drop root privileges to <em>you</em> after opening the interface, so it can write the file into your home directory (by default it switches to a <code>tcpdump</code> user, which can't).</p>
+      <p><strong>Look for:</strong> (verified) over plain HTTP the secret is right there in the capture. Over HTTPS it appears <strong>0</strong> times, but the hostname <code>lab.test</code> is readable (the SNI in the ClientHello, the 517-byte packet). SSH reveals both banners and nothing else; the command you ran is invisible. The <code>[S]</code>, <code>[S.]</code>, <code>[.]</code> lines are Day 15's handshake. Open <code>cap.pcap</code> in Wireshark if you have it, to see each TLS message decoded.</p>
+    </div>
+
+    <div class="ex"><h3>11. Break it and fix it <label><input type="checkbox" id="ex11"> done</label></h3>
+      <h4>Challenge A: the server "changed"</h4>
+      <p>Simulate a reinstall: give the server a new host key and restart it.</p>
+<pre><span class="p">$ </span>kill $(cat sshd.pid); sleep 0.3
+<span class="p">$ </span>rm host_key host_key.pub; ssh-keygen -q -t ed25519 -f host_key -N '' -C lab-host2
+<span class="p">$ </span>/usr/sbin/sshd -f "$PWD/sshd_config" -E "$PWD/sshd.log"
+<span class="p">$ </span>$S true</pre>
+      <p>Read the whole warning. What exactly does SSH refuse to do, and why is it right? Decide how you would confirm the change is legitimate on a real server, then fix your <code>known_hosts</code> the proper way (no <code>StrictHostKeyChecking no</code>) and log in again.</p>
+      <details><summary>Hint</summary><p>Compare the fingerprint in the warning with <code>ssh-keygen -lf host_key.pub</code>, your "out-of-band" source here. The warning itself prints the command to remove the old entry.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+…
+The fingerprint for the ED25519 key sent by the remote host is
+SHA256:E8NZl7KpRvbNNp86l7eEZdnQZdW2A4SOTWzCxolsV4Q.
+…
+Offending ED25519 key in /home/alice/linux-lab/day17/known_hosts:1
+  remove with:
+  ssh-keygen -f '/home/alice/linux-lab/day17/known_hosts' -R '[127.0.0.1]:2222'
+Host key verification failed.</pre>
+        <p>(Verified.) SSH refuses to continue at all, before authentication, so no key signature or password is ever sent to a possible impostor. Once the new fingerprint matches what the server's console shows (<code>ssh-keygen -lf host_key.pub</code> here):</p>
+<pre><span class="p">$ </span>ssh-keygen -f known_hosts -R '[127.0.0.1]:2222'
+# Host [127.0.0.1]:2222 found: line 1
+known_hosts updated.
+Original contents retained as known_hosts.old
+<span class="p">$ </span>$S true        # prompts again (TOFU); compare the fingerprint, then answer yes</pre>
+        <p>On real systems, avoid this whole situation by keeping host keys across reinstalls (back up <code>/etc/ssh/ssh_host_*</code>) or by using SSH host certificates. Bonus: <code>chmod 644 id_lab</code> and connect. You get (verified) <code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code> … <code>This private key will be ignored.</code> and <code>Permission denied (publickey)</code>. <code>chmod 600 id_lab</code> fixes it.</p>
+      </details>
+
+      <h4>Challenge B: the missing intermediate</h4>
+      <p>Real CAs never sign servers directly with their root; they use an intermediate. Build one, issue a certificate from it, and deploy it the way many first attempts do:</p>
+<pre><span class="p">$ </span>openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout int.key -out int.csr -subj "/CN=Day17 Lab Intermediate CA"
+<span class="p">$ </span>printf 'basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n' &gt; int.ext
+<span class="p">$ </span>openssl x509 -req -in int.csr -CA ca.crt -CAkey ca.key -days 30 -extfile int.ext -out int.crt
+<span class="p">$ </span>openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout web.key -out web.csr -subj "/CN=lab.test" -addext "subjectAltName=DNS:lab.test"
+<span class="p">$ </span>openssl x509 -req -in web.csr -CA int.crt -CAkey int.key -days 30 -copy_extensions copy -out web.crt
+<span class="p">$ </span>openssl s_server -accept 127.0.0.1:8445 -cert web.crt -key web.key -www -quiet &lt;/dev/null &gt;/dev/null 2&gt;&amp;1 &amp;
+<span class="p">$ </span>curl -sS --cacert ca.crt --resolve lab.test:8445:127.0.0.1 https://lab.test:8445/ -o /dev/null</pre>
+      <p>The client trusts the root (<code>--cacert ca.crt</code>), and <code>web.crt</code> was properly issued under it, yet verification fails. Prove what the server is sending with <code>openssl s_client</code>, then fix the <em>server</em> without touching the client or any certificate.</p>
+      <details><summary>Hint</summary><p><code>openssl s_client -connect 127.0.0.1:8445 -servername lab.test -CAfile ca.crt -showcerts &lt;/dev/null 2&gt;/dev/null | grep -E '^ *[0-9] s:|^ *i:|Verify return code'</code>. How many certificates does the server send? <code>openssl s_server -help</code> lists an option for extra chain certificates.</p></details>
+      <details><summary>Solution</summary>
+<pre class="out">curl: (60) SSL certificate problem: unable to get local issuer certificate
+ 0 s:CN = lab.test
+   i:CN = Day17 Lab Intermediate CA
+Verify return code: 21 (unable to verify the first certificate)</pre>
+        <p>(Verified.) The server sends only the leaf. The client knows the root, but has no way to get from "issued by Day17 Lab Intermediate CA" to it, because nobody gave it the intermediate. Restart the server with the chain:</p>
+<pre><span class="p">$ </span>pkill -f 'accept 127.0.0.1:8445'
+<span class="p">$ </span>openssl s_server -accept 127.0.0.1:8445 -cert web.crt -cert_chain int.crt -key web.key -www -quiet &lt;/dev/null &gt;/dev/null 2&gt;&amp;1 &amp;
+<span class="p">$ </span>curl -sS --cacert ca.crt --resolve lab.test:8445:127.0.0.1 https://lab.test:8445/ -o /dev/null -w '%{http_code}\n'
+200</pre>
+<pre class="out"> 0 s:CN = lab.test
+   i:CN = Day17 Lab Intermediate CA
+ 1 s:CN = Day17 Lab Intermediate CA
+   i:CN = Day17 Lab Root CA
+Verify return code: 0 (ok)</pre>
+        <p>(Verified.) Now the server sends leaf + intermediate, and the client completes the chain to its trusted root. In nginx this is <code>ssl_certificate fullchain.pem</code> (leaf then intermediate in one file) instead of <code>cert.pem</code>; certbot gives you both files, and picking the wrong one is the classic mistake. Browsers often hide it because they cache intermediates from other sites, which is why "works in my browser" proves nothing.</p>
+      </details>
+    </div>
+
+    <h3>Clean up</h3>
+<pre><span class="p">$ </span>ssh -F ssh_config -O exit lab 2&gt;/dev/null
+<span class="p">$ </span>kill $(cat sshd.pid)
+<span class="p">$ </span>pkill -f 'openssl s_server -accept 127.0.0.1:844'
+<span class="p">$ </span>pkill -f 'http.server 8000'
+<span class="p">$ </span>cd ~ &amp;&amp; rm -rf ~/linux-lab/day17</pre>
+    <p>That removes every key, certificate and capture the lab made. Nothing else on your system was changed, except the system SSH service if installing <code>openssh-server</code> started it (see the install note above).</p>
+
+    <h3>Stretch goals (optional)</h3>
+    <ul>
+      <li>Give the lab key a passphrase (<code>ssh-keygen -p -f id_lab</code>), load it into an agent (<code>eval $(ssh-agent)</code>, <code>ssh-add id_lab</code>), and log in without typing it again. Then <code>ssh-add -l</code> and <code>kill $SSH_AGENT_PID</code>.</li>
+      <li>Restrict the lab key: prefix its line in <code>authorized_keys</code> with <code>command="date",no-port-forwarding</code>. What happens to <code>$S whoami</code> and to the <code>-L</code> tunnel?</li>
+      <li>Make an SSH user certificate: create <code>user_ca</code> with ssh-keygen, sign <code>id_lab.pub</code> with <code>ssh-keygen -s user_ca -I lab -n $USER -V +1h id_lab.pub</code>, replace <code>AuthorizedKeysFile</code> with <code>TrustedUserCAKeys $PWD/user_ca.pub</code>, restart sshd and log in. Inspect with <code>ssh-keygen -Lf id_lab-cert.pub</code>.</li>
+      <li>Set <code>SSLKEYLOGFILE=$PWD/keys.log</code> for the curl in exercise 10, then open <code>cap.pcap</code> in Wireshark with that key log to decrypt your own HTTPS session.</li>
+      <li>Check a real site: <code>openssl s_client -connect example.com:443 -servername example.com -showcerts &lt;/dev/null</code>. How many certificates are in its chain, who issued them, and when does the leaf expire?</li>
+    </ul>
+
+    <footer>
+      <p><strong>Tomorrow, Day 18:</strong> kernel modules, device drivers and udev: how Linux recognises a USB stick the moment you plug it in, what <code>lsmod</code> and <code>modprobe</code> really do, and how <code>/dev</code> gets populated.</p>
+    </footer>
+  </div>
+</section>
+
+<script>
+(function () {
+  document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var clone = pre.cloneNode(true);
+      clone.querySelectorAll(".copy, .p").forEach(function (n) { n.remove(); });
+      var text = clone.textContent.replace(/\s+$/, "");
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { selectPre(pre); });
+      } else { selectPre(pre); }
+    });
+    pre.appendChild(b);
+  });
+  function selectPre(pre) {
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var KEY = "linux-day17-lab";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".ex input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+  var prog = document.getElementById("progress");
+  function update() {
+    var n = boxes.filter(function (x) { return x.checked; }).length;
+    prog.textContent = n + " of " + boxes.length + " done";
+  }
+  boxes.forEach(function (bx) {
+    bx.checked = !!saved[bx.id];
+    bx.addEventListener("change", function () {
+      saved[bx.id] = bx.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  update();
+})();
+</script>
