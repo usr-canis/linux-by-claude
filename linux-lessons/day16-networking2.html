@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 16: Networking 2</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 16 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 16 of 21</div>
   <h1>Networking 2: routing, ARP, DNS and the firewall</h1>
   <p class="lede">Yesterday a packet left a socket and went down the kernel's stack. Today you'll see the decisions the kernel makes on the way: <strong>which way</strong> the packet goes (routing), <strong>which machine</strong> on the local link gets it next (ARP), <strong>what address</strong> a name like <code>example.com</code> stands for (DNS and NSS), and <strong>whether it's allowed</strong> at all (netfilter and nftables). In the lab you'll build three private mini-networks on your own machine with network namespaces, wire a router between them, watch ARP on the wire, firewall and NAT the traffic, and then debug two classic failures.</p>
   <div class="meta"><span>~60 min read + 50 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 15 (sockets, ip, ss), Day 6 (strace)</span></div>
@@ -799,12 +818,26 @@ SYN-RECV  0      0           10.0.2.2:8080     10.0.1.2:34620</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 17:</strong> networking part 3: what really happens during an SSH login and a TLS handshake, certificates and keys, and a full troubleshooting session with <code>tcpdump</code> and friends.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day15-networking.html">Previous: Day 15: Networking 1</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day17-ssh-tls.html">Next: Day 17: SSH, TLS, tcpdump</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -843,3 +876,5 @@ SYN-RECV  0      0           10.0.2.2:8080     10.0.1.2:34620</pre>
   update();
 })();
 </script>
+</body>
+</html>

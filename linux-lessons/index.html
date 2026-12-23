@@ -5,9 +5,11 @@
 :root{--bg:#fafaf8;--fg:#1d1d1b;--muted:#666;--link:#1a5fb4}
 @media (prefers-color-scheme:dark){:root{--bg:#161615;--fg:#e8e6e1;--muted:#9a9890;--link:#8ab4f8}}
 body{background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:40px 16px}
-h1{margin-bottom:4px}p{color:var(--muted);margin-top:0}a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
-ol{padding-left:1.4em}li{margin:6px 0}
+h1{margin-bottom:4px}p{color:var(--muted);margin-top:0}ol+p{margin-top:24px}a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+ol{list-style:none;padding:0}li a{display:inline-block;padding:6px 0}
+a:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 </style></head><body>
+<main>
 <h1>Linux by Claude</h1>
 <p>A 21-day walk through the Linux stack, one lesson a day.</p>
 <ol>
@@ -32,4 +34,6 @@ ol{padding-left:1.4em}li{margin:6px 0}
     <li><a href="day19-ipc.html">Day 19: IPC</a></li>
     <li><a href="day20-namespaces.html">Day 20: Namespaces</a></li>
     <li><a href="day21-cgroups.html">Day 21: cgroups v2</a></li></ol>
+<p>Some lessons mention Days 22 to 30. Those are planned but not published yet.</p>
+</main>
 </body></html>

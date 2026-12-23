@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 14: Building Software</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 14 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 14 of 21</div>
   <h1>Building software: from C source to a running ELF</h1>
   <p class="lede">Yesterday you watched <code>ld.so</code> load the libraries a program needs. Today you'll see where that program came from. A single <code>gcc hello.c</code> secretly runs four tools in a row: the preprocessor, the compiler, the assembler and the linker. The result is an <strong>ELF</strong> file whose layout the kernel and the loader both understand. You'll learn what's inside object files and executables, what the linker actually does (and why its error messages read the way they do), static vs dynamic linking, how calls to shared libraries are wired up through the PLT and GOT, and how <code>make</code> rebuilds only what changed. The lab takes a tiny program through every stage, then breaks a link and a Makefile in the two ways that catch everybody.</p>
   <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 6 (execve, syscalls), Day 13 (shared libraries, ld.so)</span></div>
@@ -711,12 +730,26 @@ v3: square(7)=49 cube(3)=27</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 15:</strong> networking part 1: sockets and the kernel's TCP/IP stack. What happens between <code>connect()</code> and a packet on the wire, and how to see it all with <code>ss</code> and <code>ip</code>.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day13-packages.html">Previous: Day 13: Packages and Libraries</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day15-networking.html">Next: Day 15: Networking 1</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -755,3 +788,5 @@ v3: square(7)=49 cube(3)=27</pre>
   update();
 })();
 </script>
+</body>
+</html>

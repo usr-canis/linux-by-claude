@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 12: The I/O Path</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 12 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 12 of 21</div>
   <h1>The I/O path: page cache, writeback and fsync</h1>
   <p class="lede">Over the last two days you went down the stack: block devices, then filesystems. Today you'll join them into one path, and meet the component that sits in the middle of almost every read and write: the <strong>page cache</strong>. It's why a second <code>cat</code> of a big file is instant, why <code>write()</code> returns before anything reaches the disk, why "my file was empty after the power cut" happens, and why databases fight so hard over a single call named <code>fsync()</code>. The memory guide covered the page cache as a <em>memory</em> consumer; today is about it as an <em>I/O</em> engine. In the lab you'll measure cold vs warm reads, watch dirty pages drain, pay the real price of durability, and catch a non-atomic save in the act.</p>
   <div class="meta"><span>~60 min read + 40 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 6 (syscalls), Day 10 (block layer), Day 11 (filesystems, journaling), memory guide</span></div>
@@ -588,12 +607,26 @@ os.close(fd)</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 13:</strong> package management: how dpkg/apt and rpm/dnf install, verify and remove software, where shared libraries live, and how <code>ld.so</code> finds them every time a program starts.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day11-filesystems.html">Previous: Day 11: Filesystems</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day13-packages.html">Next: Day 13: Packages and Libraries</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -632,3 +665,5 @@ os.close(fd)</pre>
   update();
 })();
 </script>
+</body>
+</html>

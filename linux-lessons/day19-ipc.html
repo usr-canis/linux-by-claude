@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 19: IPC</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 19 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 19 of 21</div>
   <h1>Inter-process communication: pipes, sockets, shared memory and D-Bus</h1>
   <p class="lede">Every process lives in its own private address space; one program can't simply read another's variables. Yet your desktop is dozens of processes cooperating all the time. The shell glues commands together, the browser's tabs talk to its main process, Docker's CLI talks to its daemon, and your volume keys reach the sound server. All of that goes through <strong>inter-process communication (IPC)</strong>: channels the kernel provides between processes. Today you'll learn the main ones, how each works inside the kernel, how to see them on a running system, and how to choose between them. In the lab you'll trace how the shell builds a pipe, fill a pipe until it blocks, build a Unix-socket server that knows who's calling, share memory between two processes (and watch it go wrong without a lock), and talk to real desktop services over D-Bus.</p>
   <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (processes, fds), Day 5 (signals), Day 6 (syscalls), Day 15 (sockets)</span></div>
@@ -661,12 +680,26 @@ final: 400000</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 20:</strong> namespaces: how Linux gives a process its own view of process IDs, the network, mount points, hostnames and users, the foundation of every container (you met network namespaces on Day 16).</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day18-modules-udev.html">Previous: Day 18: Modules and udev</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day20-namespaces.html">Next: Day 20: Namespaces</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -705,3 +738,5 @@ final: 400000</pre>
   update();
 })();
 </script>
+</body>
+</html>

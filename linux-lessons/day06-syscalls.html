@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 6: System Calls</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 6 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 6 of 21</div>
   <h1>System calls: the only door into the kernel</h1>
   <p class="lede">Your program can add numbers, shuffle memory and branch all it likes on its own. But the moment it wants to open a file, print a character, get the time from hardware, start a process or send a packet, it has to ask the kernel. There is exactly one way to ask: a <strong>system call</strong>. Today you'll see what a syscall physically is, at the level of CPU registers, why it costs something, and how <code>strace</code> lets you watch every one a program makes. After today, no program is a black box.</p>
   <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Days 1–5</span></div>
@@ -696,12 +715,26 @@ time python3 fast.py</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 7:</strong> CPU scheduling: how Linux decides which of hundreds of runnable tasks gets each CPU, what nice values really do, real-time priorities, and CPU affinity.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day05-signals.html">Previous: Day 5: Signals</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day07-scheduling.html">Next: Day 7: CPU Scheduling</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -740,3 +773,5 @@ time python3 fast.py</pre>
   update();
 })();
 </script>
+</body>
+</html>

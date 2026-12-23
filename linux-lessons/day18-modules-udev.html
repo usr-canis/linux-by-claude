@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 18: Modules and udev</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 18 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 18 of 21</div>
   <h1>Kernel modules, device drivers and udev</h1>
   <p class="lede">Plug in a USB stick and, within a second, a new disk appears in your file manager. Behind that second sits a chain of events. The USB controller notices a new device. The kernel reads its ID, finds and loads the right <strong>driver</strong> (often a <strong>kernel module</strong> loaded on demand), and the driver creates a device. The kernel then announces it to user space, where <strong>udev</strong> creates <code>/dev</code> entries, sets permissions and friendly names, and tells the desktop. Today you'll follow that chain link by link. In the lab you'll load and unload real modules, watch device events live, write a udev rule that names and hands over a practice disk, build your own tiny driver that creates <code>/dev/hello</code>, and fix a module "disable" that doesn't disable anything.</p>
   <div class="meta"><span>~60 min read + 50 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 6 (syscalls), Day 8 (boot, initramfs), Day 10 (block devices), Day 14 (building software)</span></div>
@@ -766,12 +785,26 @@ modprobe: ERROR: Error running install command '/bin/false' for module dummy: re
 
     <footer>
       <p><strong>Tomorrow, Day 19:</strong> inter-process communication: how processes talk to each other through pipes, shared memory, Unix sockets and D-Bus, and which one to use when.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day17-ssh-tls.html">Previous: Day 17: SSH, TLS, tcpdump</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day19-ipc.html">Next: Day 19: IPC</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -810,3 +843,5 @@ modprobe: ERROR: Error running install command '/bin/false' for module dummy: re
   update();
 })();
 </script>
+</body>
+</html>

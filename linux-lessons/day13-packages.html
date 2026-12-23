@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 13: Packages and Libraries</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 13 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 13 of 21</div>
   <h1>Packages and shared libraries: how software gets on your system and runs</h1>
   <p class="lede">Every program on your machine arrived inside a package and depends on libraries that other packages provide. When you type <code>ls</code>, a small program you've probably never heard of, <code>ld.so</code>, quietly finds and loads three or four shared libraries before <code>ls</code> runs a single line of its own code. Today you'll learn both halves: how dpkg/apt (Debian, Ubuntu) and rpm/dnf (Fedora, RHEL) install, track, verify and remove software, and how the dynamic loader finds the libraries that software needs. In the lab you'll take a package apart without installing it, build your own shared library, watch the loader search for it, and fix the two library errors everyone eventually meets.</p>
   <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 2 (filesystem layout), Day 3 (root, permissions), Day 6 (execve, syscalls)</span></div>
@@ -707,12 +726,26 @@ exit=127</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 14:</strong> building software: from C source to ELF binary. Preprocessor, compiler, assembler and linker; object files, symbols, relocations, the PLT and GOT; static vs dynamic linking; and Makefiles that rebuild only what changed.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day12-io-path.html">Previous: Day 12: The I/O Path</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day14-building.html">Next: Day 14: Building Software</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -751,3 +784,5 @@ exit=127</pre>
   update();
 })();
 </script>
+</body>
+</html>

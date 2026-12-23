@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 10: The Storage Stack</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 10 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 10 of 21</div>
   <h1>The storage stack: from write() to the disk</h1>
   <p class="lede">When a program saves a file, the bytes go through a surprising number of layers. A filesystem chooses where they go. A block layer queues, merges and schedules the requests. Then they may pass through LVM, RAID or encryption, which are all virtual disks built on other disks. Finally a driver hands them to the hardware. Today you'll take that stack apart from the bottom up: block devices, partition tables, stable names, the device mapper, LVM, software RAID and I/O schedulers. Then, in the lab, you'll build every layer yourself on throwaway disk images, so your real disks are never touched.</p>
   <div class="meta"><span>~60 min read + 45–60 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 2 (/dev, mounts), Day 6 (syscalls), Day 8 (initramfs, fstab), Day 9 (units)</span></div>
@@ -728,12 +747,26 @@ md127 : active raid1 loop17[2] loop18[1]
 
     <footer>
       <p><strong>Tomorrow, Day 11:</strong> filesystems: the VFS, inodes and dentries, how ext4, XFS and btrfs lay out data, journaling and copy-on-write, and what <code>mount</code> really does.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day09-systemd.html">Previous: Day 9: systemd</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day11-filesystems.html">Next: Day 11: Filesystems</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -772,3 +805,5 @@ md127 : active raid1 loop17[2] loop18[1]
   update();
 })();
 </script>
+</body>
+</html>

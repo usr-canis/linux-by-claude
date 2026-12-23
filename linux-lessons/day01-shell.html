@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 1: The Shell</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,10 +104,24 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 1 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 1 of 21</div>
   <h1>The Shell: what happens between Enter and output</h1>
   <p class="lede">You type <code>ls *.txt | wc -l</code> and press Enter. Before any program runs, the shell has already split, expanded, searched, forked, wired up file descriptors and built a pipe. Today we slow that moment down and look at every step.</p>
   <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Shell: bash 5.x</span></div>
@@ -850,12 +869,25 @@ data/q3 sales.txt: 2</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 2:</strong> the filesystem hierarchy and "everything is a file": what lives in <code>/etc</code>, <code>/var</code>, <code>/usr</code>, and the virtual worlds of <code>/proc</code>, <code>/sys</code> and <code>/dev</code>.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day02-filesystem.html">Next: Day 2: The Filesystem</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -894,3 +926,5 @@ data/q3 sales.txt: 2</pre>
   update();
 })();
 </script>
+</body>
+</html>

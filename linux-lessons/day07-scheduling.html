@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 7: CPU Scheduling</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 7 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 7 of 21</div>
   <h1>CPU scheduling: who runs next, and for how long</h1>
   <p class="lede">Your laptop has maybe 8 CPU cores and over 1,000 tasks. At any instant only 8 of them can actually be executing. The kernel's <strong>scheduler</strong> decides, hundreds of times per second per core, which task runs where and for how long, while keeping your mouse smooth, your compile fast and your music glitch-free. Today you'll learn the idea behind Linux's fair scheduler, what <code>nice</code> really changes (it's a weight, not a priority queue), how real-time scheduling differs, and how to pin work to specific CPUs.</p>
   <div class="meta"><span>~60 min read + 30–45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (states, threads), Day 6 (kernel entry)</span></div>
@@ -594,12 +613,26 @@ renice: failed to set priority for 53190 (process ID): Permission denied
 
     <footer>
       <p><strong>Tomorrow, Day 8:</strong> the boot process: firmware, the bootloader, the kernel and initramfs, and how PID 1 comes to life.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day06-syscalls.html">Previous: Day 6: System Calls</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day08-boot.html">Next: Day 8: Boot</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -638,3 +671,5 @@ renice: failed to set priority for 53190 (process ID): Permission denied
   update();
 })();
 </script>
+</body>
+</html>

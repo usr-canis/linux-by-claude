@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 20: Namespaces</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 20 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 20 of 21</div>
   <h1>Namespaces: giving a process its own view of the system</h1>
   <p class="lede">A container feels like a separate machine. It has its own hostname, its own process 1, its own network card and its own root filesystem. Yet <code>ps</code> on the host shows its processes as ordinary processes. The trick is <strong>namespaces</strong>: a kernel feature that gives a group of processes their own private copy of one global resource, such as the process ID list, the mount table or the network stack. There's no virtual machine and no emulation, just a different view. Today you'll learn the eight kinds, how the kernel tracks them, and the sharp edges that bite people building with them. In the lab you'll create each kind by hand with <code>unshare</code>, step into running ones with <code>nsenter</code>, become "root" without being root, and assemble something that already looks a lot like a container.</p>
   <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 4 (processes), Day 11 (mounts), Day 16 (network namespaces), Day 3 (permissions)</span></div>
@@ -559,12 +578,26 @@ bash: fork: Cannot allocate memory</pre>
 
     <footer>
       <p><strong>Tomorrow, Day 21:</strong> cgroups v2: how Linux limits and measures CPU, memory, I/O and process counts for groups of processes, how systemd organises every service into the cgroup tree, and what really happens when a container hits its memory limit.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day19-ipc.html">Previous: Day 19: IPC</a>
+        <a href="index.html">All lessons</a>
+        <a class="next" rel="next" href="day21-cgroups.html">Next: Day 21: cgroups v2</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -603,3 +636,5 @@ bash: fork: Cannot allocate memory</pre>
   update();
 })();
 </script>
+</body>
+</html>

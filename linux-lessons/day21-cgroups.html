@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux Day 21: cgroups v2</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,11 +104,25 @@ details[open] summary { margin-bottom: .4rem; }
 footer { color: var(--muted); font-size: .9rem; margin-top: 3rem; }
 @media (max-width: 480px) { body { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Page frame, lesson navigation and small-screen fixes */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:not(pre) > code { overflow-wrap: anywhere; }
+pre:focus-visible, .fig:focus-visible, .tbl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.copy { min-height: 24px; }
+.eyebrow a { display: inline-block; min-height: 24px; color: inherit; }
+.lessons { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.lessons a { padding: .6rem 0; }
+.lessons .next { margin-left: auto; text-align: right; }
+@media (max-width: 480px) { pre:has(.copy) { padding-top: 2.4rem; } .lessons { flex-direction: column; } .lessons .next { order: -1; margin-left: 0; text-align: left; font-weight: 600; } }
 </style>
+</head>
+<body>
+<main>
 
 
 <div class="wrap">
-  <div class="eyebrow">Linux, one layer a day · Day 21 of 30</div>
+  <div class="eyebrow"><a href="index.html">Linux, one layer a day</a> · Day 21 of 21</div>
   <h1>cgroups v2: limiting and measuring groups of processes</h1>
   <p class="lede">Yesterday's namespaces decide what a process can <em>see</em>. They do nothing about what it can <em>use</em>: a "contained" process can still eat every CPU, all the RAM and every PID on the machine. <strong>Control groups (cgroups)</strong> fix that. They put processes into a tree of groups, and for each group the kernel can <strong>measure</strong> usage (CPU time, memory, I/O, process count, pressure) and <strong>limit</strong> it. Every Linux system with systemd already runs entirely inside cgroups: each service, each login session and each container has its own group. Today you'll learn the cgroup v2 model, the main controllers and their files, how systemd manages the tree, and what really happens when a group hits its memory limit. In the lab you'll read your machine's tree, cap a program's memory, CPU and process count, watch the OOM killer act inside a group, freeze and kill a whole group at once, and fix the most confusing error in the cgroup interface.</p>
   <div class="meta"><span>~60 min read + 45 min lab</span><span>Level: beginner → pro</span><span>Builds on: Day 7 (scheduling), Day 9 (systemd), Day 20 (namespaces), the memory guide</span></div>
@@ -633,13 +652,26 @@ memory.swap.current  220200960</pre>
     </ul>
 
     <footer>
-      <p><strong>Tomorrow, Day 22:</strong> containers from scratch: combine namespaces, cgroups, an image's root filesystem and <code>pivot_root</code> into a working container with nothing but shell commands, and see what Docker and Podman add on top.</p>
+      <p><strong>This is the last lesson so far.</strong> Planned next: containers from scratch: combine namespaces, cgroups, an image's root filesystem and <code>pivot_root</code> into a working container with nothing but shell commands, and see what Docker and Podman add on top.</p>
+      <nav class="lessons" aria-label="Lessons">
+        <a rel="prev" href="day20-namespaces.html">Previous: Day 20: Namespaces</a>
+        <a href="index.html">All lessons</a>
+      </nav>
     </footer>
   </div>
 </section>
 
+</main>
+
 <script>
 (function () {
+  function scrollers() {
+    document.querySelectorAll("pre, .fig, .tbl").forEach(function (el) {
+      if (el.scrollWidth > el.clientWidth) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    });
+  }
+  window.addEventListener("load", scrollers);
+  window.addEventListener("resize", scrollers);
   document.querySelectorAll("pre:not(.out)").forEach(function (pre) {
     var b = document.createElement("button");
     b.type = "button"; b.className = "copy"; b.textContent = "Copy";
@@ -678,3 +710,5 @@ memory.swap.current  220200960</pre>
   update();
 })();
 </script>
+</body>
+</html>
