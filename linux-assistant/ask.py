@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""ask "how do I mount a USB drive" -> answer from your offline docs."""
-import json, os, sys, urllib.request
+"""Answer a Linux question from your offline docs, using a local Ollama model.
+
+usage: ask.py "your question"
+
+example: ask.py "how do I mount a USB drive"
+
+Run build_index.py once first. Set ASK_MODEL to use a different chat model.
+"""
+import json, os, sys, urllib.error, urllib.request
 import numpy as np
 
 HOME = os.path.expanduser("~/linux-assistant")
@@ -16,14 +23,27 @@ SYSTEM = ("You are a concise Linux helper. Answer using the documentation excerp
 def post(path, payload):
     req = urllib.request.Request(OLLAMA + path, json.dumps(payload).encode(),
                                  {"Content-Type": "application/json"})
-    return urllib.request.urlopen(req)
+    try:
+        return urllib.request.urlopen(req)
+    except urllib.error.HTTPError as e:   # e.g. 404: the model isn't downloaded
+        sys.exit(f"Ollama refused the request: {e.read().decode(errors='replace').strip()}\n"
+                 f"If the model is missing, run: ollama pull {payload['model']}")
+    except urllib.error.URLError as e:
+        sys.exit(f"Can't reach Ollama at {OLLAMA} ({e.reason}). Start it with: ollama serve")
 
 def main():
     q = " ".join(sys.argv[1:]).strip()
+    if q in ("-h", "--help"):
+        print(__doc__.strip())
+        return
     if not q:
-        sys.exit('usage: ask "your question"')
-    chunks = json.load(open(f"{HOME}/index/chunks.json"))
-    vecs = np.load(f"{HOME}/index/vectors.npy")
+        sys.exit('usage: ask.py "your question"')
+    try:
+        with open(f"{HOME}/index/chunks.json", encoding="utf-8") as f:
+            chunks = json.load(f)
+        vecs = np.load(f"{HOME}/index/vectors.npy")
+    except FileNotFoundError:
+        sys.exit(f"No index in {HOME}/index yet. Run build_index.py first.")
     qv = np.array(json.load(post("/api/embed", {"model": EMBED_MODEL,
                   "input": ["search_query: " + q]}))["embeddings"][0], dtype=np.float32)
     best = np.argsort(vecs @ (qv / np.linalg.norm(qv)))[::-1][:TOP_K]
@@ -34,8 +54,14 @@ def main():
                             "think": False, "keep_alive": "30m",
                             "options": {"temperature": 0.2, "num_ctx": 4096}}) as r:
         for line in r:
-            print(json.loads(line).get("message", {}).get("content", ""), end="", flush=True)
+            part = json.loads(line)
+            if "error" in part:
+                sys.exit(f"\nOllama stopped early: {part['error']}")
+            print(part.get("message", {}).get("content", ""), end="", flush=True)
     print("\n\nSources: " + ", ".join(dict.fromkeys(chunks[i]["source"] for i in best)))
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)

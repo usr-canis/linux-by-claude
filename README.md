@@ -1,6 +1,8 @@
 # Linux by Claude
 
-A 21-day series of lessons that walk through the Linux stack, from the shell to cgroups. Each lesson is a standalone HTML page.
+For anyone who uses Linux and wants to understand what it is doing underneath: 21 daily lessons, from the shell to cgroups, each about an hour of reading plus a hands-on lab.
+
+Each lesson is a standalone HTML page. Lab progress is saved in your browser. Fonts load from Google Fonts, and system fonts are used when you are offline.
 
 **Live site:** https://usr-canis.github.io/linux-by-claude/
 
@@ -33,3 +35,35 @@ A 21-day series of lessons that walk through the Linux stack, from the shell to 
 - `linux-lessons/`: the lesson pages, `curriculum.md`, and the `index.html` site index
 - `linux-assistant/`: `build_index.py` and `ask.py`, a small tool that answers questions from your offline docs
 - `.github/workflows/pages.yml`: deploys `linux-lessons/` to GitHub Pages on every push to `main`
+- `tests/`: checks for the lesson pages and the assistant
+
+## Offline assistant
+
+`ask.py` searches documentation on your own machine and answers with a local model. You need Python 3, NumPy and [Ollama](https://ollama.com).
+
+```bash
+pip install numpy
+ollama pull nomic-embed-text
+ollama pull qwen3.5:4b
+python3 linux-assistant/build_index.py man
+python3 linux-assistant/ask.py "how do I mount a USB drive"
+```
+
+`build_index.py` accepts any of these sources, or uses all of them if you name none:
+
+| Source | Reads |
+| --- | --- |
+| `man` | man pages in `/usr/share/man` |
+| `tldr` | a copy of [tldr-pages](https://github.com/tldr-pages/tldr) in `~/linux-assistant/docs/tldr` |
+| `archwiki` | HTML pages in `~/linux-assistant/docs/arch-wiki/html/en` |
+| `notes` | your `.md` and `.txt` files in `~/linux-assistant/docs/notes` |
+
+Set `ASK_MODEL` to use a different chat model. Answers can be wrong, so check commands before you run them.
+
+## Test
+
+```bash
+python3 -m unittest discover tests
+```
+
+The assistant test needs NumPy and is skipped without it. It uses a stand-in for Ollama, so no model is needed.

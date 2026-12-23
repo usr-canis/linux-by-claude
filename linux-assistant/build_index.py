@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
-"""Turn offline Linux docs into a searchable index (chunks.json + vectors.npy)."""
-import glob, html.parser, json, os, re, subprocess, sys, urllib.request
+"""Turn offline Linux docs into a searchable index (chunks.json + vectors.npy).
+
+usage: build_index.py [tldr] [man] [archwiki] [notes]
+
+With no names, every source is indexed. Each run replaces the previous index.
+Docs are read from ~/linux-assistant/docs, and man pages from /usr/share/man.
+
+example: build_index.py man notes
+"""
+import glob, html.parser, json, os, re, subprocess, sys, urllib.error, urllib.request
 import numpy as np
 
 HOME = os.path.expanduser("~/linux-assistant")
@@ -11,8 +19,14 @@ CHUNK_CHARS = 800
 def embed(texts):
     body = json.dumps({"model": EMBED_MODEL, "input": texts}).encode()
     req = urllib.request.Request(f"{OLLAMA}/api/embed", body, {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req) as r:
-        return json.load(r)["embeddings"]
+    try:
+        with urllib.request.urlopen(req) as r:
+            return json.load(r)["embeddings"]
+    except urllib.error.HTTPError as e:   # e.g. 404: the model isn't downloaded
+        sys.exit(f"\nOllama refused the request: {e.read().decode(errors='replace').strip()}\n"
+                 f"If the model is missing, run: ollama pull {EMBED_MODEL}")
+    except urllib.error.URLError as e:
+        sys.exit(f"\nCan't reach Ollama at {OLLAMA} ({e.reason}). Start it with: ollama serve")
 
 def chunk(title, text):
     # split on blank lines, then pack paragraphs into ~CHUNK_CHARS pieces
@@ -46,6 +60,8 @@ def man_docs():
                                      capture_output=True, text=True, timeout=20).stdout
             except subprocess.TimeoutExpired:
                 continue
+            except FileNotFoundError:
+                sys.exit("The man command isn't installed. Install man-db, or leave out the man source.")
             out = re.sub(r".\x08", "", out)          # strip bold/underline overstrike
             if out.strip():
                 yield f"man {name}({sec})", out
@@ -76,12 +92,20 @@ SOURCES = {"tldr": tldr_docs, "man": man_docs, "archwiki": archwiki_docs, "notes
 
 def main():
     wanted = sys.argv[1:] or list(SOURCES)
+    if "-h" in wanted or "--help" in wanted:
+        print(__doc__.strip())
+        return
+    unknown = [name for name in wanted if name not in SOURCES]
+    if unknown:
+        sys.exit(f"Unknown source: {', '.join(unknown)}. Choose from: {', '.join(SOURCES)}.")
     chunks = []
     for name in wanted:
         n = 0
         for title, text in SOURCES[name]():
             chunks += chunk(title, text); n += 1
         print(f"{name}: {n} pages")
+    if not chunks:
+        sys.exit(f"Nothing to index. Put docs in {HOME}/docs (see the README). The old index is unchanged.")
     print(f"{len(chunks)} chunks, embedding (this is the slow part)...")
     vecs = []
     for i in range(0, len(chunks), 32):
@@ -89,10 +113,14 @@ def main():
         print(f"\r{min(i + 32, len(chunks))}/{len(chunks)}", end="", flush=True)
     v = np.array(vecs, dtype=np.float32)
     v /= np.linalg.norm(v, axis=1, keepdims=True)
+    os.makedirs(f"{HOME}/index", exist_ok=True)
     np.save(f"{HOME}/index/vectors.npy", v)
-    json.dump(chunks, open(f"{HOME}/index/chunks.json", "w"))
+    with open(f"{HOME}/index/chunks.json", "w", encoding="utf-8") as f:
+        json.dump(chunks, f)
     print("\nindex saved to", f"{HOME}/index")
 
 if __name__ == "__main__":
-    os.makedirs(f"{HOME}/index", exist_ok=True)
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
